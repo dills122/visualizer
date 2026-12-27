@@ -1,0 +1,51 @@
+import { BandAnalyzer } from './bands';
+import { PowerSpectrum } from './fft';
+import type { FeatureFrame } from './types';
+
+const WINDOW = 2048;
+const HOP = 512;
+
+/** Turns a mono stream into feature frames. Knows nothing about where the sound comes from. */
+export class Analyzer {
+  private readonly spectrum = new PowerSpectrum(WINDOW);
+  private readonly ring = new Float32Array(WINDOW);
+  private bands!: BandAnalyzer;
+  private count = 0;
+  private startTime = 0;
+
+  constructor(private readonly sampleRate: number, startTime = 0) {
+    this.reset(startTime);
+  }
+
+  /** Forget everything heard so far, for a seek or a new track. */
+  reset(startTime: number): void {
+    this.ring.fill(0);
+    this.count = 0;
+    this.startTime = startTime;
+    this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP);
+  }
+
+  push(mono: Float32Array): FeatureFrame[] {
+    const frames: FeatureFrame[] = [];
+    for (let i = 0; i < mono.length; i++) {
+      this.ring[this.count % WINDOW] = mono[i];
+      this.count++;
+      if (this.count % HOP === 0) frames.push(this.frame());
+    }
+    return frames;
+  }
+
+  private frame(): FeatureFrame {
+    const time = this.startTime + this.count / this.sampleRate;
+    const b = this.bands.push(this.spectrum.compute(this.ring, this.count % WINDOW));
+    return {
+      time,
+      level: b.level, bass: b.bass, mid: b.mid, high: b.high,
+      kick: b.kick, hat: b.hat,
+      spectrum: b.spectrum,
+      beat: { anchor: 0, period: 0, confidence: 0 },
+      intensity: 0,
+      drop: false,
+    };
+  }
+}

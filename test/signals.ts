@@ -1,0 +1,120 @@
+// Synthetic mono audio at 44.1 kHz, with known tempo and structure.
+export const RATE = 44100;
+
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const buffer = (seconds: number) => new Float32Array(Math.round(seconds * RATE));
+
+export function sine(hz: number, seconds: number, gain = 0.7): Float32Array {
+  return buffer(seconds).map((_, i) => gain * Math.sin((2 * Math.PI * hz * i) / RATE));
+}
+
+export function noise(seconds: number, gain: number, seed = 1): Float32Array {
+  const r = rng(seed);
+  return buffer(seconds).map(() => gain * (r() * 2 - 1));
+}
+
+function addKick(out: Float32Array, at: number, gain = 0.8) {
+  const start = Math.round(at * RATE);
+  let phase = 0;
+  for (let i = 0; i < 0.28 * RATE && start + i < out.length; i++) {
+    const t = i / RATE;
+    phase += (2 * Math.PI * (46 + 130 * Math.exp(-t / 0.025))) / RATE;
+    out[start + i] += gain * Math.sin(phase) * Math.exp(-t / 0.09) * Math.min(1, t / 0.001);
+  }
+}
+
+function addNoiseHit(out: Float32Array, at: number, gain: number, decay: number, r: () => number) {
+  const start = Math.round(at * RATE);
+  let previous = 0;
+  for (let i = 0; i < decay * 6 * RATE && start + i < out.length; i++) {
+    const white = r() * 2 - 1;
+    out[start + i] += gain * (white - previous) * 0.5 * Math.exp(-i / RATE / decay);
+    previous = white;
+  }
+}
+
+function addPad(out: Float32Array, from: number, to: number, gain = 0.12) {
+  const notes = [220, 261.6, 329.6, 440.7];
+  for (let i = Math.round(from * RATE); i < Math.min(out.length, to * RATE); i++) {
+    const t = i / RATE;
+    let v = 0;
+    for (let n = 0; n < notes.length; n++) {
+      v += Math.sin(2 * Math.PI * notes[n] * t) * (0.7 + 0.3 * Math.sin(2 * Math.PI * (0.07 + n * 0.031) * t + n));
+    }
+    const fade = Math.min(1, (t - from) / 1.5, (to - t) / 0.05);
+    out[i] += gain * v * Math.max(0, fade);
+  }
+}
+
+export function pad(seconds: number): Float32Array {
+  const out = buffer(seconds);
+  addPad(out, 0, seconds);
+  return out;
+}
+
+interface GrooveOptions { from?: number; skipKicks?: number[]; seed?: number }
+
+function addGroove(out: Float32Array, bpm: number, from: number, to: number, opts: GrooveOptions = {}) {
+  const r = rng(opts.seed ?? 7);
+  const beat = 60 / bpm;
+  for (let n = 0; from + n * beat < to - 1e-6; n++) {
+    const at = from + n * beat;
+    if (!opts.skipKicks?.includes(n)) addKick(out, at);
+    if (n % 2 === 1) addNoiseHit(out, at, 0.25, 0.05, r);
+    addNoiseHit(out, at + beat / 2, 0.16, 0.02, r);
+  }
+}
+
+export function fourOnFloor(bpm: number, seconds: number, opts: GrooveOptions = {}): Float32Array {
+  const out = buffer(seconds);
+  addGroove(out, bpm, opts.from ?? 0, seconds, opts);
+  return out;
+}
+
+export function breakbeat(bpm: number, seconds: number): Float32Array {
+  const out = buffer(seconds);
+  const r = rng(11);
+  const beat = 60 / bpm;
+  for (let bar = 0; bar * 4 * beat < seconds; bar++) {
+    const at = bar * 4 * beat;
+    addKick(out, at);
+    addKick(out, at + 2.5 * beat);
+    addNoiseHit(out, at + beat, 0.5, 0.06, r);
+    addNoiseHit(out, at + 3 * beat, 0.5, 0.06, r);
+    for (let h = 0; h < 8; h++) addNoiseHit(out, at + (h * beat) / 2, 0.12, 0.015, r);
+  }
+  return out;
+}
+
+/** 32 beats of groove, 32 of breakdown, then 64 of groove with the pad on top. */
+export function songWithDrop(bpm: number) {
+  const beat = 60 / bpm;
+  const breakAt = 32 * beat;
+  const dropAt = 64 * beat;
+  const end = 128 * beat;
+  const samples = buffer(end);
+  addGroove(samples, bpm, 0, breakAt);
+  addPad(samples, breakAt, dropAt);
+  addGroove(samples, bpm, dropAt, end);
+  addPad(samples, dropAt, end, 0.08);
+  return { samples, breakAt, dropAt, end };
+}
+
+export function concat(...parts: Float32Array[]): Float32Array {
+  const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
+export const scale = (x: Float32Array, gain: number) => x.map((v) => v * gain);

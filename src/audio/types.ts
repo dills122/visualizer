@@ -1,0 +1,30 @@
+export const SPECTRUM_BINS = 64;
+
+/** Beats fall at `anchor + n * period`. */
+export interface BeatGrid {
+  /** Stream time of a recent beat, in seconds. */
+  anchor: number;
+  /** Seconds per beat; 0 when no tempo has been found. */
+  period: number;
+  /** 0..1 */
+  confidence: number;
+}
+
+export interface FeatureFrame {
+  /** Stream time of the newest sample in this frame, in seconds. */
+  time: number;
+  /** Loudness and band levels, 0..1, normalised against recent peaks. */
+  level: number;
+  bass: number;
+  mid: number;
+  high: number;
+  /** Strength of an onset in this frame, or 0 when there is none. */
+  kick: number;
+  hat: number;
+  /** Log-spaced from 30 Hz to 16 kHz, 0..1. */
+  spectrum: Float32Array;
+  beat: BeatGrid;
+  /** 0 in a breakdown, 1 at full tilt. */
+  intensity: number;
+  drop: boolean;
+}
