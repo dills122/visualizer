@@ -23,7 +23,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const body = wav(fourOnFloor(124, 20));
 await page.route('**/tracks/test.wav', (r) => r.fulfill({ contentType: 'audio/wav', body }));
 await page.goto(`${server.resolvedUrls.local[0]}?backend=webgl`);
-await page.locator('.library button').click();
+await page.locator('.library ol button').click();
 await page.waitForTimeout(4000);
 const at = await page.locator('.seek').evaluate((e) => Number(e.value));
 check('the built page plays a track', at > 1.5, `${at.toFixed(1)} s in`);

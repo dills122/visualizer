@@ -16,7 +16,7 @@ const problems = [];
 page.on('pageerror', (e) => problems.push(e.message));
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall')) problems.push(m.text()); });
 await page.goto(`${server.url}?backend=${o.backend}`);
-await page.locator('.library button').nth(Number(o.track)).click();
+await page.locator('.library ol button').nth(Number(o.track)).click();
 await page.waitForFunction(() => Number(document.querySelector('.seek').max) > 5);
 await page.locator('.seek').evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }, o.from);
 mkdirSync('shots', { recursive: true });

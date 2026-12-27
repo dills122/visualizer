@@ -1,6 +1,10 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './style.css';
+import credits from '../../CREDITS.md?raw';
+import fontLicense from '../../node_modules/@fontsource-variable/archivo/LICENSE?raw';
+import threeLicense from '../../node_modules/three/LICENSE?raw';
 import { licenseName, licenseUrl, type Track } from '../tracks';
+import { parseCredits } from './credits';
 import { icons } from './icons';
 
 const HIDE_AFTER = 3000;
@@ -29,6 +33,15 @@ export interface UiState {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const label = (name: string) => name[0].toUpperCase() + name.slice(1);
 
+function link(href: string, text: string): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = text;
+  return a;
+}
+
 /** Track list, player and messages. Holds no state of its own beyond what is showing. */
 export class Ui {
   private readonly $: (selector: string) => HTMLElement;
@@ -43,6 +56,7 @@ export class Ui {
       <section class="library" aria-labelledby="pick">
         <h2 id="pick">Pick a track</h2>
         <ol></ol>
+        <button type="button" data-do="credits" class="text">Credits and licenses</button>
       </section>
       <p class="notice" role="status"></p>
       <section class="deck" aria-label="Player" hidden>
@@ -68,7 +82,13 @@ export class Ui {
           <button type="button" data-do="library" class="text">Tracks</button>
           <button type="button" data-do="fullscreen" aria-label="Full screen">${icons.fullscreen}</button>
         </div>
-      </section>`;
+      </section>
+      <dialog class="credits" aria-labelledby="credits">
+        <h2 id="credits">Credits and licenses</h2>
+        <div class="names"></div>
+        <pre></pre>
+        <button type="button" data-do="close" class="text">Close</button>
+      </dialog>`;
     this.$ = (selector) => root.querySelector<HTMLElement>(selector)!;
 
     const list = this.$('ol');
@@ -93,6 +113,7 @@ export class Ui {
     const does: Record<string, () => void> = {
       previous: () => actions.step(-1), next: () => actions.step(1), toggle: () => actions.toggle(),
       auto: () => actions.auto(), fullscreen: () => actions.fullscreen(), library: () => this.showLibrary(!this.libraryOpen),
+      credits: () => this.dialog.showModal(), close: () => this.dialog.close(),
     };
     root.addEventListener('click', (e) => {
       const button = (e.target as Element).closest<HTMLElement>('button[data-do], button[data-scene]');
@@ -101,12 +122,20 @@ export class Ui {
     });
     this.$('[data-do="fullscreen"]').hidden = !document.fullscreenEnabled;
 
+    this.fillCredits();
+    this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.dialog.close(); });
+
     const seek = this.$('.seek') as HTMLInputElement;
     seek.addEventListener('input', () => { this.scrubbing = true; this.paintPosition(Number(seek.value)); });
     seek.addEventListener('change', () => { this.scrubbing = false; actions.seek(Number(seek.value)); });
     const volume = this.$('.volume input') as HTMLInputElement;
     volume.addEventListener('input', () => actions.volume(Number(volume.value)));
 
+    // A control clicked with a mouse or finger should not keep the keyboard, or the shortcuts would act on it.
+    root.addEventListener('pointerup', () => setTimeout(() => {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && root.contains(focused) && !focused.closest('dialog')) focused.blur();
+    }));
     for (const name of ['pointermove', 'pointerdown', 'keydown', 'focusin'] as const) {
       window.addEventListener(name, () => this.wake());
     }
@@ -115,6 +144,14 @@ export class Ui {
 
   get libraryOpen(): boolean {
     return document.body.classList.contains('library-open');
+  }
+
+  get creditsOpen(): boolean {
+    return this.dialog.open;
+  }
+
+  private get dialog(): HTMLDialogElement {
+    return this.$('dialog') as HTMLDialogElement;
   }
 
   showLibrary(open: boolean): void {
@@ -153,10 +190,10 @@ export class Ui {
     volume.style.setProperty('--fill', `${next.volume * 100}%`);
   }
 
-  notice(text: string): void {
+  notice(text: string, { stay = false } = {}): void {
     this.$('.notice').textContent = text;
     clearTimeout(this.noticeTimer);
-    this.noticeTimer = window.setTimeout(() => { this.$('.notice').textContent = ''; }, 6000);
+    if (!stay) this.noticeTimer = window.setTimeout(() => { this.$('.notice').textContent = ''; }, 6000);
   }
 
   setAccent(colour: string): void {
@@ -173,21 +210,24 @@ export class Ui {
 
   private showTrack(track: Track | null, index: number | null): void {
     this.$('.deck').hidden = !track;
-    this.root.querySelectorAll('.library button').forEach((b, i) => {
+    this.root.querySelectorAll('.library ol button').forEach((b, i) => {
       if (i === index) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     });
     if (!track) return;
     this.$('.now .title').textContent = track.title;
-    const link = (href: string, text: string) => {
-      const a = document.createElement('a');
-      a.href = href;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = text;
-      return a;
-    };
     this.$('.credit').replaceChildren(link(track.source, track.artist), ', ', link(licenseUrl(track.license), licenseName(track.license)));
+  }
+
+  private fillCredits(): void {
+    const names = parseCredits(credits).map(({ kind, parts }) => {
+      const p = document.createElement('p');
+      p.className = kind;
+      p.append(...parts.map((part) => (typeof part === 'string' ? part : link(part.href, part.text))));
+      return p;
+    });
+    this.$('.names').replaceChildren(...names);
+    this.$('dialog pre').textContent = `three.js\n\n${threeLicense.trim()}\n\n\nArchivo\n\n${fontLicense.trim()}`;
   }
 
   /** Shows the controls, and hides them again once the music is playing and nobody is using them. */
@@ -196,7 +236,7 @@ export class Ui {
     clearTimeout(this.hideTimer);
     this.hideTimer = window.setTimeout(() => {
       const inUse = this.root.querySelector(':focus-visible') !== null;
-      if (this.state?.playing && !this.libraryOpen && !inUse) document.body.classList.add('hushed');
+      if (this.state?.playing && !this.libraryOpen && !this.creditsOpen && !inUse) document.body.classList.add('hushed');
     }, HIDE_AFTER);
   }
 }

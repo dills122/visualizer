@@ -18,14 +18,22 @@ const r = await page.evaluate(async () => {
   let resets = 0;
   p.onFrames = (f) => frames.push(...f);
   p.onReset = () => resets++;
+  // Safari allows sound only for calls made before the click handler first waits.
+  const calls = [];
+  for (const [on, name] of [[AudioContext.prototype, 'resume'], [HTMLMediaElement.prototype, 'play']]) {
+    const real = on[name];
+    on[name] = function (...args) { calls.push(name); return real.apply(this, args); };
+  }
   p.load('/__test/house.wav');
-  await p.play();
+  const playing = p.play();
+  const withinClick = [...calls];
+  await playing;
   await wait(500);
   frames = [];
   const [clock, wall] = [p.heardTime, performance.now()];
   await wait(7500);
   const seconds = (performance.now() - wall) / 1000;
-  const out = { rate: frames.length / seconds, clockRate: (p.heardTime - clock) / seconds, playing: p.playing };
+  const out = { withinClick, rate: frames.length / seconds, clockRate: (p.heardTime - clock) / seconds, playing: p.playing };
   const last = frames.at(-1);
   out.bpm = 60 / last.beat.period;
   out.confidence = last.beat.confidence;
@@ -41,23 +49,31 @@ const r = await page.evaluate(async () => {
   out.seekResets = resets - before;
   out.position = p.position;
   out.confidenceAfterSeek = frames.at(-1).beat.confidence;
+  await wait(6500);
   p.pause();
   await wait(400);
   frames = [];
-  await wait(300);
-  out.pausedLevel = Math.max(...frames.map((f) => f.level));
+  const held = p.songTime;
+  await wait(5000); // long enough for the return of the bass to look like a drop
+  out.pausedFrames = frames.length;
+  out.pausedDrift = p.songTime - held;
+  await p.play();
+  await wait(1500);
+  out.resumed = { drops: frames.filter((f) => f.drop).length, confidence: Math.min(...frames.map((f) => f.beat.confidence)), n: frames.length, resets: resets - before };
   const failure = new Promise((f) => p.addEventListener('error', () => f(true), { once: true }));
   p.load('/__test/missing.wav');
   p.play().catch(() => {});
   out.error = await Promise.race([failure, wait(2000).then(() => false)]);
   return out;
 });
+check('sound starts within the click itself', r.withinClick.includes('resume') && r.withinClick.includes('play'), r.withinClick.join());
 check('frames arrive about 86 times a second', Math.abs(r.rate - 86.1 * r.clockRate) < 6, r.rate.toFixed(1));
 check('finds the tempo live', Math.abs(r.bpm - 124) < 2.5 && r.confidence > 0.5, `${r.bpm.toFixed(1)} BPM, ${r.confidence.toFixed(2)}`);
 check('frames are ready before they are heard', r.lead > -0.02, `${(r.lead * 1000).toFixed(0)} ms`);
 check('volume 0 still drives the visuals', r.mutedLevel > 0.3, r.mutedLevel.toFixed(2));
 check('a seek resets the analysis once', r.seekResets === 1 && r.confidenceAfterSeek < 0.3 && r.position > 20, `${r.seekResets}, ${r.confidenceAfterSeek.toFixed(2)}`);
-check('pause goes quiet', r.pausedLevel < 0.02, r.pausedLevel.toFixed(3));
+check('nothing is analysed while paused, and the song stands still', r.pausedFrames === 0 && Math.abs(r.pausedDrift) < 0.05, `${r.pausedFrames}, ${r.pausedDrift.toFixed(3)} s`);
+check('playing on keeps the beat, without a false drop', r.resumed.n > 60 && r.resumed.drops === 0 && r.resumed.confidence > 0.35 && r.resumed.resets === 1, JSON.stringify(r.resumed));
 check('a missing file raises an error event', r.error === true);
 check('no page errors', errors.length === 0, errors.join('; '));
 await browser.close();

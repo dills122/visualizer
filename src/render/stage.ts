@@ -9,7 +9,7 @@ import type { Rgb } from './palette';
 import type { Node } from './tsl';
 import { MusicUniforms } from './uniforms';
 
-export interface StageOptions { forceWebGL: boolean; reducedMotion?: boolean; quality?: 'high' | 'low' }
+export interface StageOptions { forceWebGL: boolean; reducedMotion?: boolean; quality?: 'high' | 'low'; onLost?: (reason: unknown) => void }
 
 /** Owns the renderer. Runs the current scene, blends into the next one, and grades the result. */
 export class Stage {
@@ -31,6 +31,11 @@ export class Stage {
 
   static async create(canvas: HTMLCanvasElement, opts: StageOptions): Promise<Stage> {
     const renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL: opts.forceWebGL, powerPreference: 'high-performance' });
+    const report = renderer.onDeviceLost;
+    renderer.onDeviceLost = (info) => {
+      report.call(renderer, info); // also stops the renderer from drawing
+      opts.onLost?.(info);
+    };
     await renderer.init();
     return new Stage(renderer, opts);
   }

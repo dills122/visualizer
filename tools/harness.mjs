@@ -3,7 +3,8 @@ import { createServer } from 'vite';
 import { createRequire } from 'node:module';
 import * as signals from '../test/signals.ts';
 
-const { chromium } = createRequire('/')('playwright');
+// Unlike import, require also finds a copy installed for the whole machine.
+const { chromium } = createRequire(import.meta.url)('playwright');
 
 export function wav(samples, rate = signals.RATE) {
   const b = Buffer.alloc(44 + samples.length * 2);
@@ -48,11 +49,12 @@ export async function serve() {
   return { url: server.resolvedUrls.local[0], close: () => server.close() };
 }
 
-export const launch = () => chromium.launch({
+/** `strict` keeps the browser's rule that sound may only start from a click. */
+export const launch = ({ strict = false } = {}) => chromium.launch({
   // Without the Vulkan flags, software WebGPU crashes when it presents to a canvas.
   args: [
     '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan',
-    '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required',
+    '--use-vulkan=swiftshader', '--use-angle=swiftshader', ...(strict ? [] : ['--autoplay-policy=no-user-gesture-required']),
   ],
 });
 

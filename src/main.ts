@@ -1,11 +1,10 @@
 import { Player } from './audio/player';
 import { Director } from './director';
 import { MusicTracker } from './music/tracker';
-import { PALETTES, blendPalettes, type Palette, type Rgb } from './render/palette';
-import { QualityGovernor } from './render/quality';
-import { Stage } from './render/stage';
 import { SCENES } from './scenes';
+import { runShow } from './show';
 import { TRACKS } from './tracks';
+import { Awake } from './ui/awake';
 import { Ui } from './ui/ui';
 
 const params = new URLSearchParams(location.search);
@@ -15,6 +14,7 @@ const sceneNames = Object.keys(SCENES);
 const player = new Player();
 const tracker = new MusicTracker({ reducedMotion });
 const director = new Director(sceneNames);
+const awake = new Awake(navigator.wakeLock, document);
 let current: number | null = null;
 
 const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, TRACKS, sceneNames, {
@@ -40,13 +40,18 @@ async function resume(): Promise<void> {
   try {
     await player.play();
   } catch (error) {
-    // Choosing another track interrupts this one, and a file that fails to load reports itself.
-    if ((error as DOMException).name === 'NotAllowedError') ui.notice('Your browser blocked the sound. Press play to start.');
+    const { name } = error as DOMException;
+    if (name === 'AbortError' || player.failed) return; // interrupted by another track, or already explained
+    console.error(error);
+    ui.notice(name === 'NotAllowedError'
+      ? 'Your browser blocked the sound. Press play to start.'
+      : 'This browser could not start the sound. Press play to try again.');
   }
 }
 
 function toggle(): void {
   if (current === null) void start(0);
+  else if (player.failed) void start(current);
   else if (player.playing) player.pause();
   else void resume();
 }
@@ -67,13 +72,13 @@ function refresh(): void {
     track: current, playing: player.playing, position: player.position, duration: player.duration,
     volume: player.volume, scene: director.scene, auto: director.auto,
   });
+  awake.set(player.playing);
 }
 
-player.onReset = () => tracker.reset();
+player.onReset = (to) => tracker.reset(to);
 player.onFrames = (frames) => {
   tracker.add(frames);
-  // Nothing is drawn in a hidden tab, so keep up here or the frames would pile up.
-  if (document.hidden) tracker.update(player.heardTime, 0);
+  if (document.hidden) tracker.keepUp(player.heardTime, player.songTime);
 };
 player.addEventListener('state', refresh);
 player.addEventListener('ended', () => { if (current !== null) void start((current + 1) % TRACKS.length); });
@@ -83,10 +88,14 @@ player.addEventListener('error', () => {
   refresh();
 });
 
+player.addEventListener('deaf', () => {
+  ui.notice('The music is playing, but this browser cannot analyse it, so the visuals will not follow.');
+});
+
 window.addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || ui.creditsOpen) return;
   const target = e.target as Element;
-  const onRange = target.matches?.('input[type=range]');
+  const onVolume = target.matches?.('.volume input');
   const onButton = target.matches?.('button, a');
   const keys: Record<string, () => void> = {
     ' ': toggle,
@@ -102,91 +111,19 @@ window.addEventListener('keydown', (e) => {
     Escape: () => ui.showLibrary(false),
   };
   sceneNames.forEach((name, i) => { keys[String(i + 1)] = () => chooseScene(name); });
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if ((onRange && key.startsWith('Arrow')) || (onButton && key === ' ') || !keys[key]) return;
+  let key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (onVolume) key = ({ ArrowLeft: 'ArrowDown', ArrowRight: 'ArrowUp' } as Record<string, string>)[key] ?? key;
+  if ((onButton && key === ' ') || !keys[key]) return;
   e.preventDefault();
   if (!e.repeat || key.startsWith('Arrow')) keys[key]();
 });
 
-/** Eases from one palette to the next. */
-class PaletteFade {
-  private from: Palette = PALETTES[0];
-  private to: Palette = PALETTES[0];
-  private k = 1;
-  private seconds = 1;
-
-  start(index: number, seconds: number): void {
-    this.from = { name: 'current', stops: this.now() };
-    this.to = PALETTES[index];
-    this.k = 0;
-    this.seconds = Math.max(0.4, seconds);
-  }
-
-  advance(dt: number): Rgb[] | null {
-    if (this.k >= 1) return null;
-    this.k = Math.min(1, this.k + dt / this.seconds);
-    return this.now();
-  }
-
-  private now(): Rgb[] {
-    return blendPalettes(this.from, this.to, this.k);
-  }
-}
-
-const css = (c: Rgb) => `color(srgb-linear ${c.map((v) => v.toFixed(4)).join(' ')})`;
-
-async function run(): Promise<void> {
-  const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
-  const stage = await Stage.create(canvas, { forceWebGL: params.get('backend') === 'webgl', reducedMotion });
-  const governor = new QualityGovernor({ min: 0.45, max: 1 });
-  const fade = new PaletteFade();
-  let scale = 1;
-  const fit = () => {
-    const ratio = Math.min(devicePixelRatio || 1, 2);
-    stage.resize(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio), scale);
-  };
-  fit();
-  addEventListener('resize', fit);
-  stage.setPalette(PALETTES[0].stops);
-  stage.setScene(director.scene, 0);
-
-  // Build the other scenes while the page is idle, so the first change does not stutter.
-  const waiting = sceneNames.filter((n) => n !== director.scene);
-  let last = performance.now();
-  let frames = 0;
-  let settling = 1500; // building scenes makes for slow frames that say nothing about the scenes themselves
-  const frame = (now: number) => {
-    const ms = now - last;
-    last = now;
-    const music = tracker.update(player.heardTime, ms / 1000);
-    const change = player.playing || !director.auto ? director.update(music, ms / 1000) : null;
-    if (change) {
-      stage.setScene(change.scene, change.blend);
-      fade.start(change.palette, change.blend);
-      ui.setAccent(css(PALETTES[change.palette].stops[3]));
-      refresh();
-    }
-    const stops = fade.advance(music.dt);
-    if (stops) stage.setPalette(stops);
-    stage.render(music);
-
-    frames++;
-    if (waiting.length > 0) {
-      if (frames % 12 === 0) stage.prepare(waiting.shift()!, music);
-    } else if ((settling -= ms) < 0) {
-      const wanted = governor.frame(ms);
-      if (wanted !== scale) {
-        scale = wanted;
-        fit();
-      }
-    }
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-}
-
 refresh();
-run().catch((error) => {
+runShow({
+  player, tracker, director, scenes: sceneNames, reducedMotion,
+  forceWebGL: params.get('backend') === 'webgl',
+  onScene: (accent) => { ui.setAccent(accent); refresh(); },
+}).catch((error) => {
   console.error(error);
-  ui.notice('This browser could not start the visuals. Try a current version of Chrome, Edge, Safari or Firefox.');
+  ui.notice('The visuals stopped, or this browser cannot draw them. Reload the page, or try a current version of Chrome, Edge, Safari or Firefox.', { stay: true });
 });

@@ -78,6 +78,15 @@ export class MusicUniforms {
     return (texture(this.historyTexture, vec2(u, v)) as Node).level(0).r;
   };
 
+  /**
+   * The same, averaged over a quarter of a second: beats slower than three a second still swell and fade,
+   * anything quicker holds steady. Use it for light that covers much of the screen, which must not flicker.
+   */
+  heardSoftly = (pitch: Node, age: Node): Node => {
+    const taps = [0, 1, 2, 3].map((i) => this.heard(pitch, float(age).add(i / 16)));
+    return taps.reduce((sum, tap) => sum.add(tap)).div(4);
+  };
+
   /** Background at 0, highlight at 1. */
   palette = Fn(([at]: Node[]) => {
     const [a, b, c, d, e] = this.stops as Node[];

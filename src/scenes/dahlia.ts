@@ -42,13 +42,15 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const angle = fract(newest.sub(float(instanceIndex).mul(GOLDEN)).div(TAU)).mul(TAU);
   const chance = fract(angle.mul(13.37));
 
-  const kick = u.heard(0.05, out.mul(0.95));
-  const voice = u.heard(chance.mul(0.7).add(0.2), out.mul(0.6));
+  // Every petal that moves shows a bright tip against a dark base, so quick movement flickers.
+  const kick = u.heardSoftly(float(0.05), out.mul(0.95));
+  const voice = u.heardSoftly(chance.mul(0.7).add(0.2), out.mul(0.6));
+  const swing = kick.mul(0.3);
 
   const radial = vec3(cos(angle), 0, sin(angle));
   const sideways = vec3(sin(angle).negate(), 0, cos(angle));
   // From a closed bud at the heart to flat petals at the rim.
-  const lift = mix(2.7, 0.08, smoothstep(0, 1, pow(out, mix(2.4, 0.58, open)))).add(kick.mul(0.42).mul(out.add(0.25)).mul(u.motion));
+  const lift = mix(2.7, 0.08, smoothstep(0, 1, pow(out, mix(2.4, 0.58, open)))).add(swing.mul(out.add(0.25)).mul(u.motion));
   const alongDirection = radial.mul(cos(lift)).add(vec3(0, 1, 0).mul(sin(lift)));
   const faceDirection = vec3(0, 1, 0).mul(cos(lift)).sub(radial.mul(sin(lift)));
   const base = radial.mul(out.mul(RADIUS)).add(vec3(0, 1, 0).mul(float(1).sub(out.mul(out)).mul(DOME)));
@@ -133,7 +135,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     name: 'dahlia',
     output: target.texture,
     update(m: MusicState, renderer: WebGPURenderer) {
-      grown += Math.max(0, m.flow - (lastFlow ?? m.flow)) * 24;
+      grown += Math.min(Math.max(0, m.flow - (lastFlow ?? m.flow)) * 24, m.dt * 16); // any faster and passing petals flicker
       lastFlow = m.flow;
       newest.value = (Math.floor(grown) * GOLDEN) % TAU;
       growing.value = grown % 1;

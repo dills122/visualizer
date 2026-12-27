@@ -13,17 +13,18 @@ const server = await serve();
 const browser = await launch();
 const errors = [];
 
-async function open(width, height) {
-  const page = await browser.newPage({ viewport: { width, height } });
+async function open(width, height, before = () => {}, from = browser) {
+  const page = await from.newPage({ viewport: { width, height } });
+  await page.addInitScript(before);
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404')) errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/404|Device Lost|on purpose/.test(m.text())) errors.push(m.text()); });
   await page.route('**/src/tracks.ts*', async (route) => {
     const response = await route.fetch();
     const body = (await response.text()).replace(/const TRACKS = \[[\s\S]*?\];/, `const TRACKS = ${JSON.stringify(TRACKS)};`);
     await route.fulfill({ response, body });
   });
   await page.goto(`${server.url}?backend=webgl`);
-  await page.waitForSelector('.library button');
+  await page.waitForSelector('.library ol button');
   return page;
 }
 const text = (page, selector) => page.locator(selector).first().textContent();
@@ -40,7 +41,7 @@ async function desktop() {
   await page.waitForTimeout(2500);
   await page.screenshot({ path: 'shots/ui-idle.png' });
   check('starts with the track list and no player', await page.locator('.deck').isHidden() && await page.locator('.library li').count() === 3);
-  await page.locator('.library button').nth(1).click();
+  await page.locator('.library ol button').nth(1).click();
   // Without a graphics card, building the scenes holds the page up for several seconds.
   check('choosing a track plays it', await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause', 20000));
   check('shows what is playing', (await text(page, '.now .title')).startsWith('Song With a Drop'));
@@ -88,7 +89,7 @@ async function desktop() {
 
 async function keyboardAndErrors() {
   const page = await open(1024, 640);
-  await page.locator('.library button').nth(1).click();
+  await page.locator('.library ol button').nth(1).click();
   check('the list closes when a track is chosen', await until(() => page.evaluate(() => !document.body.classList.contains('library-open'))));
   await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause');
   await page.keyboard.press('Tab');
@@ -104,10 +105,10 @@ async function keyboardAndErrors() {
   check('Tab skips the closed track list', !reached.has('Missing FileNobodyAmbient'));
 
   await page.keyboard.press('t');
-  await page.locator('.library button').nth(2).click();
+  await page.locator('.library ol button').nth(2).click();
   check('a missing track explains itself', await until(async () => (await text(page, '.notice')).includes('Missing File')), await text(page, '.notice'));
   check('and leaves the list open', await page.evaluate(() => document.body.classList.contains('library-open')));
-  await page.locator('.library button').nth(0).click();
+  await page.locator('.library ol button').nth(0).click();
   check('another track then plays', await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause'));
   await page.close();
 }
@@ -117,7 +118,7 @@ async function phone() {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'shots/ui-phone-idle.png' });
   check('nothing runs off the side at 390, idle', (await overflow(page)).length === 0, (await overflow(page)).join());
-  await page.locator('.library button').nth(1).click();
+  await page.locator('.library ol button').nth(1).click();
   await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause');
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'shots/ui-phone-playing.png' });
@@ -129,7 +130,89 @@ async function phone() {
   await page.close();
 }
 
-await Promise.all([desktop(), keyboardAndErrors(), phone()]);
+const playing = (page, ms = 20000) => until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause', ms);
+const at = (page) => page.locator('.seek').evaluate((e) => Number(e.value));
+
+async function mouseThenKeyboard() {
+  const strict = await launch({ strict: true });
+  const page = await open(1200, 700, () => {
+    window.locks = 0;
+    const lock = () => Object.assign(new EventTarget(), { async release() { window.locks--; } });
+    Object.defineProperty(navigator, 'wakeLock', { value: { async request() { window.locks++; return lock(); } } });
+  }, strict);
+  const credits = page.locator('[data-do=credits]');
+  await credits.click();
+  check('credits name the artists and carry the licenses', await page.locator('dialog').evaluate((d) => d.open && ['FoxSynergy', '160 kbps', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE'].every((w) => d.textContent.includes(w))));
+  await page.screenshot({ path: 'shots/ui-credits.png' });
+  await page.keyboard.press('Space');
+  check('shortcuts rest while the credits are open', await page.locator('.deck').isHidden());
+  await page.keyboard.press('Escape');
+  check('Escape closes the credits', await page.locator('dialog').evaluate((d) => !d.open));
+
+  await page.locator('.library ol button').nth(0).click();
+  check('sound starts from one click under the browser\'s own rules', await playing(page) && await until(async () => (await at(page)) > 0.3, 20000));
+  check('the screen stays awake while playing', await until(() => page.evaluate(() => window.locks === 1)));
+  const bar = await page.locator('.seek').boundingBox();
+  await page.mouse.click(bar.x + bar.width * 0.4, bar.y + bar.height / 2);
+  await page.keyboard.press('Space');
+  await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Play');
+  check('and may sleep when paused', await until(() => page.evaluate(() => window.locks === 0)));
+  const before = await at(page);
+  await page.keyboard.press('ArrowRight');
+  check('after clicking the seek bar, Right still skips 5 s', await until(async () => Math.abs((await at(page)) - before - 5) < 0.3), `${before} to ${await at(page)}`);
+  await page.keyboard.press('ArrowDown');
+  check('and Down still lowers the volume', Math.abs((await page.locator('.volume input').evaluate((e) => Number(e.value))) - 0.95) < 0.02);
+  await page.locator('.seek').focus();
+  await page.keyboard.press('ArrowLeft');
+  check('arrows on the seek bar itself move 5 s too', await until(async () => Math.abs((await at(page)) - before) < 0.3), await at(page));
+  await page.locator('[data-do=next]').click();
+  await playing(page);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(500);
+  check('after clicking Next, Space pauses instead of skipping again', (await text(page, '.now .title')).startsWith('Song With') && (await page.locator('.main').getAttribute('aria-label')) === 'Play');
+  await page.locator('.main').click();
+  await page.mouse.move(600, 200);
+  check('controls hide after a click on one', await until(() => hushed(page), 9000));
+  await strict.close();
+}
+
+async function brokenSound() {
+  const noAudio = await open(800, 500, () => { window.AudioContext = class { constructor() { throw new Error('no sound, on purpose'); } }; });
+  await noAudio.locator('.library ol button').nth(0).click();
+  check('says so when sound cannot start', await until(async () => (await text(noAudio, '.notice')).includes('could not start the sound')), await text(noAudio, '.notice'));
+  await noAudio.close();
+  const deaf = await open(800, 500, () => { AudioWorklet.prototype.addModule = async () => { throw new Error('no analysis, on purpose'); }; });
+  await deaf.locator('.library ol button').nth(0).click();
+  check('plays on when analysis cannot start, and says so', await until(async () => (await text(deaf, '.notice')).includes('cannot analyse'), 20000) && await until(async () => (await at(deaf)) > 0.3, 20000), await text(deaf, '.notice'));
+  await deaf.close();
+  const missing = await open(800, 500);
+  await missing.locator('.library ol button').nth(2).click();
+  await until(async () => (await text(missing, '.notice')).includes('Missing File'));
+  await until(async () => (await text(missing, '.notice')) === '', 9000);
+  await missing.keyboard.press('Space');
+  check('pressing play after a failed load explains it again', await until(async () => (await text(missing, '.notice')).includes('Missing File')), await text(missing, '.notice'));
+  await missing.close();
+}
+
+async function lostGraphics() {
+  const page = await open(640, 360);
+  const lose = () => page.evaluate(() => { const c = document.querySelector('#stage'); c.dataset.lost = '1'; c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); });
+  const picture = async () => (await page.locator('#stage').screenshot()).toString('base64');
+  await page.waitForTimeout(12000);
+  await lose();
+  const replaced = await until(() => page.evaluate(() => !document.querySelector('#stage').dataset.lost), 10000);
+  await page.waitForTimeout(4000);
+  const first = await picture();
+  await page.waitForTimeout(1500);
+  check('the picture comes back after the graphics are lost', replaced && (await picture()) !== first);
+  await lose();
+  check('and says so if that keeps happening', await until(async () => (await text(page, '.notice')).includes('Reload the page')), await text(page, '.notice'));
+  await page.close();
+}
+
+const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics };
+const chosen = process.argv.slice(2);
+await Promise.all(Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run()));
 check('no page errors', errors.length === 0, [...new Set(errors)].join('; ').slice(0, 600));
 await browser.close();
 await server.close();

@@ -12,4 +12,6 @@ Thank you to the artists who share this music.
 Changes: each track was converted to 160 kbps MP3 and its volume was adjusted. Licenses were read on the linked
 pages on 27 December 2026.
 
+Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.
+
 Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo) by The Archivo Project Authors, SIL Open Font License 1.1.

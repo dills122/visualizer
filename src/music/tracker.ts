@@ -49,6 +49,8 @@ export class MusicTracker {
   private lastHeard: number | null = null;
   /** Song time of the first sound. Producers start on beat one, even when the drums come later. */
   private firstSound: number | null = null;
+  /** If the song was already sounding when we began to listen, it began at zero as far as we know. */
+  private heardQuiet = false;
   /** Beats into the song, at a song time; null until a tempo has been found. */
   private position: { beats: number; song: number } | null = null;
   /**
@@ -82,6 +84,7 @@ export class MusicTracker {
     this.state.drop = 0;
     if (to === 'song') {
       this.firstSound = null;
+      this.heardQuiet = false;
       this.position = null;
       this.reference = null;
       this.pace = null;
@@ -112,7 +115,8 @@ export class MusicTracker {
     while (taken < this.queue.length && this.queue[taken].time <= heard) {
       const f = this.queue[taken++];
       this.current = f;
-      if (this.firstSound === null && f.level > 0.1) this.firstSound = song - (heard - f.time);
+      if (this.firstSound === null && f.level > 0.1) this.firstSound = this.heardQuiet ? song - (heard - f.time) : 0;
+      this.heardQuiet ||= f.level <= 0.1;
       if (heard - f.time > 0.12) continue; // too old to show as a hit
       kick = Math.max(kick, f.kick);
       hat = Math.max(hat, f.hat);
