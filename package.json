@@ -7,13 +7,18 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:player": "node tools/player-check.mjs",
+    "check:ui": "node tools/ui-check.mjs",
+    "check:build": "node tools/build-check.mjs",
+    "shoot": "node tools/shoot.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
