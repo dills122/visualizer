@@ -1,0 +1,174 @@
+import { HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector2, type WebGPURenderer } from 'three/webgpu';
+import { Fn, abs, atan, cos, dot, exp, float, fract, length, max, mix, normalize, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import type { MusicState } from '../music/tracker';
+import { swirl2 } from '../render/noise';
+import type { Node } from '../render/tsl';
+import type { Scene, SceneFactory } from './scene';
+
+const TAU = Math.PI * 2;
+/** The liquid runs past the edges of the view, so its border is never seen. */
+const OVERSCAN = 1.15;
+
+/**
+ * Descended from MilkDrop: each frame is the last one, warped, with new ink added on the beat.
+ * What is stored is thickness, hue and heat; a second pass lights it as a liquid surface.
+ */
+export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const height = quality === 'high' ? 720 : 480;
+  const target = () => new RenderTarget(2, 2, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
+  let previous = target();
+  let next = target();
+  const lit = target();
+
+  const source = texture(previous.texture) as Node;
+  const texel = uniform(new Vector2(1 / 1280, 1 / 720));
+  const hue = uniform(0);
+  const foldFrom = uniform(1);
+  const foldTo = uniform(1);
+  const foldMix = uniform(1);
+  const turn = uniform(1);
+  /** How far `flow` has moved since the last frame. */
+  const moved = uniform(0);
+  let lastFlow = 0;
+
+  const centred = (at: Node): Node => at.sub(0.5).mul(vec2(u.aspect, 1));
+  const inLiquid = (p: Node): Node => p.div(vec2(u.aspect, 1)).div(OVERSCAN).add(0.5);
+
+  const step = new NodeMaterial();
+  step.fragmentNode = Fn(() => {
+    const p = centred(uv()).mul(OVERSCAN).toVar();
+    const r = length(p).toVar();
+    const drive = u.intensity.mul(0.7).add(0.3);
+
+    // Carry: a slow spiral outwards, a push on each beat, and turbulence.
+    const outward = p.mul(u.beat.mul(0.55).add(u.bass.mul(0.25)).add(u.drop.mul(0.9)).add(0.13));
+    const around = vec2(p.y.negate(), p.x).mul(turn).mul(float(0.22).div(r.add(0.25))).mul(drive);
+    const churn = swirl2(p.mul(1.5), u.flow.mul(0.6)).mul(u.mid.mul(0.2).add(0.12)).mul(smoothstep(0.04, 0.4, r).mul(0.8).add(0.2)).mul(drive);
+    const velocity = outward.add(around).add(churn).mul(u.motion);
+    const from = inLiquid(p.sub(velocity.mul(u.dt)));
+
+    const old = source.sample(from).toVar();
+    const spread = source.sample(from.add(vec2(texel.x, 0))).add(source.sample(from.sub(vec2(texel.x, 0))))
+      .add(source.sample(from.add(vec2(0, texel.y)))).add(source.sample(from.sub(vec2(0, texel.y)))).mul(0.25);
+    old.assign(mix(old, spread, 0.06));
+    const edge = smoothstep(0, 0.02, from.x).mul(smoothstep(1, 0.98, from.x)).mul(smoothstep(0, 0.02, from.y)).mul(smoothstep(1, 0.98, from.y));
+    const thickness = old.r.mul(exp(u.dt.mul(-0.2))).mul(edge);
+
+    // New ink: a ring shaped by the spectrum, and three wandering drops.
+    const angle = atan(p.y, p.x).div(TAU).add(u.flow.mul(0.03));
+    const pitch = abs(fract(angle.mul(2)).mul(2).sub(1));
+    const loud = u.heard(pitch.mul(0.85), 0);
+    const breathe = sin(u.flow.mul(0.31)).mul(0.05).add(0.09);
+    const ringAt = breathe.add(loud.mul(0.24)).add(sin(angle.mul(TAU * 3).add(u.flow)).mul(0.012));
+    const width = loud.mul(0.012).add(0.004);
+    const ring = exp(pow(r.sub(ringAt).div(width), 2).negate()).mul(loud.add(0.12));
+    const ink = ring.mul(u.beat.mul(14).add(u.level.mul(4)).add(0.5)).toVar();
+    for (let i = 0; i < 3; i++) {
+      const t = u.flow.mul(0.55 + i * 0.17).add(i * 2.1);
+      const path = (when: Node) => vec2(sin(when.mul(1.3).add(i)), cos(when.mul(1.7))).mul(vec2(u.aspect.mul(0.42), 0.42));
+      // Drawn as a stroke from where it was last frame, so fast ones leave a line and not dots.
+      const at = path(t);
+      const back = path(t.sub(moved.mul(0.55 + i * 0.17))).sub(at);
+      const along = dot(p.sub(at), back).div(dot(back, back).max(1e-8)).clamp(0, 1);
+      const size = u.hat.mul(0.016).add(0.006);
+      ink.addAssign(exp(pow(length(p.sub(at).sub(back.mul(along))).div(size), 2).negate()).mul(u.hat.mul(14).add(u.mid.mul(4))));
+    }
+    const added = ink.mul(u.dt).mul(1.6);
+    const colour = fract(hue.add(r.mul(0.5)));
+    const share = added.div(thickness.add(added).add(0.02));
+    return vec4(
+      thickness.add(added).min(3),
+      mix(old.g, colour, share.clamp(0, 1)),
+      old.b.mul(exp(u.dt.mul(-4.5))).add(added.mul(2)).min(4),
+      1,
+    );
+  })() as Node;
+
+  /** Folds the plane into `n` mirrored wedges. One wedge leaves it as it is. */
+  const fold = (p: Node, n: Node): Node => {
+    const wedge = float(TAU).div(n);
+    const a = atan(p.y, p.x).add(u.flow.mul(0.05));
+    const folded = abs(fract(a.div(wedge)).sub(0.5)).mul(wedge);
+    const r = length(p);
+    return mix(p, vec2(cos(folded), sin(folded)).mul(r), smoothstep(1.5, 2, n));
+  };
+
+  const surface = Fn(([at]: Node[]) => {
+    const e = vec2(texel).mul(1.5);
+    const here = source.sample(at).toVar();
+    const slope = vec2(
+      source.sample(at.add(vec2(e.x, 0))).r.sub(source.sample(at.sub(vec2(e.x, 0))).r),
+      source.sample(at.add(vec2(0, e.y))).r.sub(source.sample(at.sub(vec2(0, e.y))).r),
+    );
+    const normal = normalize(vec3(slope.mul(-2.6), 0.5)).toVar();
+    const light = normalize(vec3(sin(u.clock.mul(0.21)).mul(0.7), 0.6, 0.55));
+    const body = smoothstep(0, 1.1, here.r).toVar();
+    const veins = pow(abs(sin(here.r.mul(9).add(here.g.mul(6)))), 6).mul(body).mul(0.35);
+    const tone = body.mul(0.42).add(abs(here.g.mul(2).sub(1)).mul(0.42)).add(veins.mul(0.35));
+    const diffuse = max(dot(normal, light), 0).mul(0.85).add(0.2);
+    const gloss = pow(max(dot(normal, normalize(light.add(vec3(0, 0, 1)))), 0), 70).mul(smoothstep(0.05, 0.5, here.r));
+    const rim = pow(float(1).sub(normal.z), 2).mul(body);
+    // Between the ink, dim smoke, so the frame is never empty.
+    const q = at.sub(0.5).mul(vec2(u.aspect, 1));
+    const smoke = swirl2(q.mul(0.9).add(swirl2(q.mul(0.7), u.clock.mul(0.05)).mul(0.6)), u.clock.mul(0.04));
+    const haze = u.palette(length(smoke).mul(0.26).add(0.1)).mul(u.level.mul(0.22).add(0.1)).mul(float(1).sub(body));
+    return haze.add(u.palette(tone).mul(diffuse).mul(body.mul(1.15)))
+      .add(u.palette(fract(here.g.add(0.25)).mul(0.35).add(0.5)).mul(rim).mul(0.55))
+      .add(u.palette(0.95).mul(gloss).mul(0.55))
+      .add(u.palette(0.7).mul(here.b).mul(0.45));
+  }) as Node;
+
+  const light = new NodeMaterial();
+  light.fragmentNode = Fn(() => {
+    const p = centred(uv());
+    const place = (n: Node) => inLiquid(fold(p, n));
+    return vec4(mix(surface(place(foldFrom)), surface(place(foldTo)), foldMix), 1);
+  })() as Node;
+
+  const stepQuad = new QuadMesh(step);
+  const lightQuad = new QuadMesh(light);
+  const folds = [1, 6, 1, 4, 1, 8, 2];
+  let phrase = 0;
+
+  return {
+    name: 'ink',
+    output: lit.texture,
+    update(m: MusicState, renderer: WebGPURenderer) {
+      const now = Math.floor(m.beatCount / 16);
+      if (now !== phrase) {
+        phrase = now;
+        foldFrom.value = foldTo.value;
+        foldTo.value = folds[now % folds.length];
+        foldMix.value = 0;
+        turn.value *= -1;
+      }
+      foldMix.value = Math.min(1, foldMix.value + m.dt / 1.6);
+      hue.value = (m.beatCount * 0.137) % 1;
+      moved.value = m.flow - lastFlow;
+      lastFlow = m.flow;
+
+      source.value = previous.texture;
+      renderer.setRenderTarget(next);
+      stepQuad.render(renderer);
+      [previous, next] = [next, previous];
+      source.value = previous.texture;
+      renderer.setRenderTarget(lit);
+      lightQuad.render(renderer);
+      renderer.setRenderTarget(null);
+    },
+    resize(width: number, h: number) {
+      lit.setSize(width, h);
+      const w = Math.round((height * width) / h);
+      if (Math.abs(previous.width - w) > 2) {
+        previous.setSize(w, height);
+        next.setSize(w, height);
+        texel.value.set(1 / w, 1 / height);
+      }
+    },
+    dispose() {
+      for (const t of [previous, next, lit]) t.dispose();
+      step.dispose();
+      light.dispose();
+    },
+  };
+};

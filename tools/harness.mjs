@@ -49,7 +49,11 @@ export async function serve() {
 }
 
 export const launch = () => chromium.launch({
-  args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--autoplay-policy=no-user-gesture-required'],
+  // Without the Vulkan flags, software WebGPU crashes when it presents to a canvas.
+  args: [
+    '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan',
+    '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required',
+  ],
 });
 
 /** Records failures by name and exits non-zero if there were any. */

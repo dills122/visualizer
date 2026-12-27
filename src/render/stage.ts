@@ -1,0 +1,160 @@
+import { HalfFloatType, NodeMaterial, NoToneMapping, QuadMesh, RenderPipeline, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { Fn, dot, exp, float, length, mix, mx_noise_float, smoothstep, texture, uniform, uv, vec2, vec3, vec4, screenCoordinate } from './tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import type { MusicState } from '../music/tracker';
+import type { Scene } from '../scenes/scene';
+import { SCENES } from '../scenes';
+import { grain } from './noise';
+import type { Rgb } from './palette';
+import type { Node } from './tsl';
+import { MusicUniforms } from './uniforms';
+
+export interface StageOptions { forceWebGL: boolean; reducedMotion?: boolean; quality?: 'high' | 'low' }
+
+/** Owns the renderer. Runs the current scene, blends into the next one, and grades the result. */
+export class Stage {
+  readonly uniforms = new MusicUniforms();
+  readonly backend: 'webgpu' | 'webgl';
+  private readonly quality: 'high' | 'low';
+  private readonly scenes = new Map<string, Scene>();
+  private current: Scene | null = null;
+  private incoming: Scene | null = null;
+  private blendSeconds = 0;
+  private readonly blend = uniform(0);
+  private readonly wipeSeed = uniform(0);
+  private readonly from: Node = texture(emptyTarget().texture);
+  private readonly to: Node = texture(emptyTarget().texture);
+  private readonly mixed = emptyTarget();
+  private readonly mixer: QuadMesh;
+  private readonly pipeline: RenderPipeline;
+  private readonly glow: ReturnType<typeof bloom>;
+
+  static async create(canvas: HTMLCanvasElement, opts: StageOptions): Promise<Stage> {
+    const renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL: opts.forceWebGL, powerPreference: 'high-performance' });
+    await renderer.init();
+    return new Stage(renderer, opts);
+  }
+
+  private constructor(readonly renderer: WebGPURenderer, opts: StageOptions) {
+    this.backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl';
+    this.quality = opts.quality ?? (this.backend === 'webgpu' ? 'high' : 'low');
+    this.uniforms.motion.value = opts.reducedMotion ? 0.45 : 1;
+    renderer.toneMapping = NoToneMapping;
+
+    const material = new NodeMaterial();
+    material.fragmentNode = this.mixNode();
+    this.mixer = new QuadMesh(material);
+
+    const image = texture(this.mixed.texture) as Node;
+    this.glow = bloom(image, 0.5, 0.65, 0.55);
+    this.pipeline = new RenderPipeline(renderer);
+    this.pipeline.outputNode = this.gradeNode(image, this.glow as Node);
+  }
+
+  get sceneName(): string | null {
+    return (this.incoming ?? this.current)?.name ?? null;
+  }
+
+  setScene(name: string, seconds: number): void {
+    if (name === this.sceneName) return;
+    if (this.incoming) this.finishBlend();
+    const scene = this.scene(name);
+    if (!this.current || seconds <= 0) {
+      this.current = scene;
+      return;
+    }
+    this.incoming = scene;
+    this.blendSeconds = seconds;
+    this.blend.value = 0;
+    this.wipeSeed.value = (this.wipeSeed.value + 7.3) % 97;
+  }
+
+  setPalette(stops: Rgb[]): void {
+    this.uniforms.setPalette(stops);
+  }
+
+  /** `width` and `height` are in device pixels; `scale` trades sharpness for speed. */
+  resize(width: number, height: number, scale = 1): void {
+    const w = Math.max(2, Math.round(width * scale));
+    const h = Math.max(2, Math.round(height * scale));
+    this.renderer.setSize(w, h, false);
+    this.mixed.setSize(w, h);
+    this.uniforms.resolution.value.set(w, h);
+    this.uniforms.aspect.value = w / h;
+    for (const scene of this.scenes.values()) scene.resize(w, h);
+  }
+
+  render(m: MusicState): void {
+    if (!this.current) return;
+    this.uniforms.update(m);
+    this.current.update(m, this.renderer);
+    if (this.incoming) {
+      this.incoming.update(m, this.renderer);
+      this.blend.value = Math.min(1, this.blend.value + m.dt / this.blendSeconds);
+    }
+    this.from.value = this.current.output;
+    this.to.value = (this.incoming ?? this.current).output;
+    this.renderer.setRenderTarget(this.mixed);
+    this.mixer.render(this.renderer);
+    this.renderer.setRenderTarget(null);
+    this.glow.strength.value = 0.42 + 0.25 * m.drop;
+    this.pipeline.render();
+    if (this.incoming && this.blend.value >= 1) this.finishBlend();
+  }
+
+  private finishBlend(): void {
+    this.current = this.incoming;
+    this.incoming = null;
+    this.blend.value = 0;
+  }
+
+  private scene(name: string): Scene {
+    let scene = this.scenes.get(name);
+    if (!scene) {
+      if (!SCENES[name]) throw new Error(`No scene called ${name}`);
+      scene = SCENES[name]({ uniforms: this.uniforms, quality: this.quality });
+      const { x, y } = this.uniforms.resolution.value;
+      scene.resize(x, y);
+      this.scenes.set(name, scene);
+    }
+    return scene;
+  }
+
+  /** The new scene soaks in through a cloudy edge, brightest parts first. */
+  private mixNode(): Node {
+    return Fn(() => {
+      // One invalid pixel would spread across the whole screen through the bloom.
+      const a = this.from.sample(uv()).rgb.clamp(0, 40).toVar();
+      const b = this.to.sample(uv()).rgb.clamp(0, 40).toVar();
+      const p = uv().mul(vec2(this.uniforms.aspect, 1)).mul(2.2);
+      const cloud = mx_noise_float(vec3(p, this.wipeSeed)).add(mx_noise_float(vec3(p.mul(2.7), this.wipeSeed)).mul(0.5));
+      const lead = cloud.mul(0.35).add(0.5).add(dot(b, vec3(0.2, 0.5, 0.1)).min(1).mul(0.25)).clamp(0, 1);
+      const edge = this.blend.mul(1.5).sub(0.25);
+      const k = smoothstep(edge.add(0.25), edge.sub(0.25), lead.oneMinus());
+      return vec4(mix(a, b, k), 1);
+    })() as Node;
+  }
+
+  private gradeNode(image: Node, glow: Node): Node {
+    const u = this.uniforms;
+    return Fn(() => {
+      const p = uv().sub(0.5).toVar();
+      const r2 = dot(p, p).toVar();
+      // Lens fringing toward the corners, a touch more on kicks.
+      const fringe = p.mul(r2).mul(u.kick.mul(0.012).add(0.012)).mul(u.motion);
+      const c = vec3(image.sample(uv().sub(fringe)).r, image.sample(uv()).g, image.sample(uv().add(fringe)).b).toVar();
+      c.addAssign(glow.rgb);
+      c.mulAssign(u.flash.mul(0.45).add(1.15));
+      // A soft shoulder per channel, so bright colour burns toward white instead of clipping.
+      c.assign(float(1).sub(exp(c.negate())));
+      c.mulAssign(smoothstep(0.95, 0.25, length(p)).mul(0.45).add(0.55));
+      const noise = grain(screenCoordinate.xy, u.clock.mul(60).floor().mod(64)).sub(0.5);
+      c.addAssign(noise.mul(c.mul(0.05).add(0.002)));
+      return vec4(c.max(0), 1);
+    })() as Node;
+  }
+}
+
+function emptyTarget(): RenderTarget {
+  return new RenderTarget(2, 2, { type: HalfFloatType, depthBuffer: false });
+}
