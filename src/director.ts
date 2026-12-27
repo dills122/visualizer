@@ -36,10 +36,11 @@ export class Director {
     this.chosen = scene === this.current ? null : scene;
   }
 
-  update(m: MusicState): Change | null {
-    this.since += m.dt;
+  /** `elapsed` is real time since the last call; `m.dt` is capped for the scenes and runs slow on slow machines. */
+  update(m: MusicState, elapsed: number): Change | null {
+    this.since += elapsed;
     const phrase = Math.floor(m.beatCount / PHRASE_BEATS);
-    const newPhrase = m.locked && phrase !== this.lastPhrase && m.beatCount % PHRASE_BEATS === 0;
+    const newPhrase = m.locked && phrase !== this.lastPhrase && m.beatCount % PHRASE_BEATS < 2; // a stall may skip the first beat
     const dropped = m.drop > this.lastDrop + 0.5;
     this.lastPhrase = phrase;
     this.lastDrop = m.drop;

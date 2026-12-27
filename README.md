@@ -56,6 +56,8 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 | `npm run check:ui` | The page itself: controls, shortcuts, focus, errors, layout |
 | `npm run check:build` | The production build plays a track |
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
+| `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
+| `node tools/listen.mjs song.mp3` | Prints the tempo, energy and drops heard in any audio file (needs ffmpeg) |
 | `npm run shoot -- --scene ink --flash` | Measures how much of the screen flashes under a very fast beat |
 
 The browser checks need Playwright with Chromium.

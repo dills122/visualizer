@@ -46,6 +46,19 @@ describe('quality governor', () => {
     expect(lateChanges).toBeLessThanOrEqual(6);
   });
 
+  test('helps a machine so slow that every frame looks like a pause', () => {
+    expect(run(new QualityGovernor({ min: 0.5, max: 1 }), 400, 6).at(-1)).toBe(0.5);
+  });
+
+  test('ignores long pauses that come one at a time', () => {
+    const g = new QualityGovernor({ min: 0.5, max: 1 });
+    for (let i = 0; i < 5; i++) {
+      run(g, 16.7, 2);
+      g.frame(900);
+    }
+    expect(run(g, 16.7, 2).at(-1)).toBe(1);
+  });
+
   test('ignores a single long pause', () => {
     const g = new QualityGovernor({ min: 0.5, max: 1 });
     run(g, 16.7, 3);

@@ -154,11 +154,12 @@ async function run(): Promise<void> {
   const waiting = sceneNames.filter((n) => n !== director.scene);
   let last = performance.now();
   let frames = 0;
+  let settling = 1500; // building scenes makes for slow frames that say nothing about the scenes themselves
   const frame = (now: number) => {
     const ms = now - last;
     last = now;
     const music = tracker.update(player.heardTime, ms / 1000);
-    const change = player.playing || !director.auto ? director.update(music) : null;
+    const change = player.playing || !director.auto ? director.update(music, ms / 1000) : null;
     if (change) {
       stage.setScene(change.scene, change.blend);
       fade.start(change.palette, change.blend);
@@ -172,7 +173,7 @@ async function run(): Promise<void> {
     frames++;
     if (waiting.length > 0) {
       if (frames % 12 === 0) stage.prepare(waiting.shift()!, music);
-    } else if (frames > 90) {
+    } else if ((settling -= ms) < 0) {
       const wanted = governor.frame(ms);
       if (wanted !== scale) {
         scale = wanted;

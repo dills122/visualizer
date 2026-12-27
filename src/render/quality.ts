@@ -10,6 +10,7 @@ export class QualityGovernor {
   private quickFor = 0;
   private patience = 5000;
   private raisedAgo = Infinity;
+  private paused = false;
 
   constructor(private readonly limits: { min: number; max: number }) {
     this.scale = limits.max;
@@ -17,7 +18,11 @@ export class QualityGovernor {
 
   /** Takes the time since the last frame and returns the resolution scale to use. */
   frame(dtMs: number): number {
-    if (dtMs > PAUSE_MS) return this.scale; // a hidden tab or a stall, not a slow scene
+    // One long frame is a hidden tab or a stall. Several in a row are a very slow machine.
+    const long = dtMs > PAUSE_MS;
+    const alone = long && !this.paused;
+    this.paused = long;
+    if (alone) return this.scale;
     this.elapsed += dtMs;
     this.frames++;
     if (this.elapsed < 1000) return this.scale;

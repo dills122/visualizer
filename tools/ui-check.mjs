@@ -41,7 +41,8 @@ async function desktop() {
   await page.screenshot({ path: 'shots/ui-idle.png' });
   check('starts with the track list and no player', await page.locator('.deck').isHidden() && await page.locator('.library li').count() === 3);
   await page.locator('.library button').nth(1).click();
-  check('choosing a track plays it', await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause'));
+  // Without a graphics card, building the scenes holds the page up for several seconds.
+  check('choosing a track plays it', await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause', 20000));
   check('shows what is playing', (await text(page, '.now .title')).startsWith('Song With a Drop'));
   const links = await page.locator('.credit a').evaluateAll((as) => as.map((a) => a.href));
   check('credits link to the source and the license', links[0] === 'https://example.com/song' && links[1] === 'https://creativecommons.org/licenses/by/4.0/', links.join(' '));
@@ -121,6 +122,10 @@ async function phone() {
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'shots/ui-phone-playing.png' });
   check('nothing runs off the side at 390, playing', (await overflow(page)).length === 0, (await overflow(page)).join());
+  // The test song drops at 30 seconds.
+  await page.locator('.seek').evaluate((e) => { e.value = 12; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
+  const changed = await until(async () => (await page.locator('[data-scene][aria-pressed=true]').textContent()) !== 'Swarm', 30000);
+  check('the scene changes by itself on the drop', changed, `at ${await text(page, '.time')}`);
   await page.close();
 }
 
