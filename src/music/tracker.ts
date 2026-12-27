@@ -92,7 +92,7 @@ export class MusicTracker {
     this.quietFor = (f?.level ?? 0) > 0.04 ? 0 : this.quietFor + step;
     this.presence = follow(this.presence, this.quietFor < 0.7 ? 1 : 0, 0.05, 0.3);
 
-    s.kick = Math.max(s.kick * Math.exp(-step / 0.16), kick > 0 ? 0.5 + 0.5 * kick : 0);
+    s.kick = Math.max(s.kick * Math.exp(-step / 0.16), kick ** 0.6);
     s.hat = Math.max(s.hat * Math.exp(-step / 0.07), hat > 0 ? 0.4 + 0.6 * hat : 0);
     s.drop = dropped ? 1 : s.drop * Math.exp(-step / 1.8);
 

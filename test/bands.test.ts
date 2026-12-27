@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Analyzer } from '../src/audio/analyzer';
 import { SPECTRUM_BINS, type FeatureFrame } from '../src/audio/types';
-import { RATE, concat, fourOnFloor, noise, scale, sine } from './signals';
+import { RATE, concat, drone, fourOnFloor, noise, scale, sine } from './signals';
 
 const run = (x: Float32Array) => new Analyzer(RATE).push(x);
 const after = (frames: FeatureFrame[], t: number) => frames.filter((f) => f.time > t);
@@ -68,6 +68,10 @@ describe('spectrum features', () => {
       const beat = k.time / 0.5;
       expect(Math.abs(beat - Math.round(beat)) * 0.5).toBeLessThan(0.05);
     }
+  });
+
+  test('a low drone has no kicks', () => {
+    expect(after(run(drone(24)), 3).filter((f) => f.kick > 0).length).toBeLessThan(3);
   });
 
   test('block size does not change the result', () => {

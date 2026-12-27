@@ -12,6 +12,7 @@ const smoothstep = (from: number, to: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+interface Candidate { score: number; lag: number }
 interface Fit { period: number; anchor: number; confidence: number }
 
 /** Finds a steady beat in an onset curve and keeps a smooth, predictable grid locked to it. */
@@ -89,7 +90,7 @@ export class TempoTracker {
     const attack = smoothstep(0.03, 0.12, Math.sqrt(energy / n));
     if (attack === 0) return { period: 0.5, anchor: time, confidence: 0 };
 
-    const maxLag = Math.min(n - 1, Math.ceil((60 / SLOWEST) * this.hopRate * HARMONICS.length) + 2);
+    const maxLag = Math.floor(n * 0.62); // two bars at 100 BPM or faster, once the history is full
     const auto = new Float32Array(maxLag + 1);
     for (let lag = 1; lag <= maxLag; lag++) {
       let sum = 0;
@@ -112,7 +113,7 @@ export class TempoTracker {
       return weight > 0 ? sum / weight : 0;
     };
 
-    let best = { score: -Infinity, lag: 0 };
+    let best: Candidate = { score: -Infinity, lag: 0 };
     const scores: number[] = [];
     const lags: number[] = [];
     for (let bpm = SLOWEST; bpm <= FASTEST; bpm += 0.25) {
@@ -125,16 +126,7 @@ export class TempoTracker {
       lags.push(lag);
       if (score > best.score) best = { score, lag };
     }
-    // Broken beats can repeat more every beat and a half than every beat. The bar gives them away:
-    // it repeats at the true tempo and not at the slower one.
-    const faster = best.lag * (2 / 3);
-    if (faster >= lags[lags.length - 1] && autoAt(faster * 4) > 0.2 && autoAt(faster * 4) > 1.3 * autoAt(best.lag * 4)) {
-      const near = lags.reduce((a, b) => (Math.abs(b - faster) < Math.abs(a - faster) ? b : a));
-      const from = lags.indexOf(near);
-      for (let j = Math.max(0, from - 12); j <= Math.min(lags.length - 1, from + 12); j++) {
-        if (j === Math.max(0, from - 12) || scores[j] > best.score) best = { score: scores[j], lag: lags[j] };
-      }
-    }
+    best = this.relative(best, autoAt, comb, maxLag, lags, scores);
     const i = lags.indexOf(best.lag);
     let lag = best.lag;
     if (i > 0 && i < lags.length - 1) {
@@ -153,6 +145,37 @@ export class TempoTracker {
       anchor: time - offset / this.hopRate - ONSET_DELAY,
       confidence,
     };
+  }
+
+  /**
+   * Riffs and broken beats often repeat more every beat and a half, or every three sixteenths, than
+   * every beat. Whole bars give them away: one and two bars repeat best at the true tempo.
+   */
+  private relative(
+    best: Candidate, autoAt: (lag: number) => number, comb: (lag: number) => number,
+    maxLag: number, lags: number[], scores: number[],
+  ): Candidate {
+    const held = this.grid.confidence > 0.3 ? this.grid.period * this.hopRate : 0;
+    const near = (measure: (lag: number) => number, lag: number) => {
+      const slack = 1 + lag * 0.005;
+      let peak = -1;
+      for (let l = lag - slack; l <= lag + slack; l += 0.5) peak = Math.max(peak, measure(l));
+      return peak;
+    };
+    // Two bars are the better evidence, where the history is long enough to hold them.
+    const beats = best.lag * 8.1 < maxLag ? 8 : 4;
+    const fit = (lag: number) => {
+      const bars = beats === 8 ? near(autoAt, lag * 4) + 2 * near(autoAt, lag * 8) : 2 * near(autoAt, lag * 4);
+      return Math.max(0, 0.7 * near(comb, lag) + bars) * (Math.abs(lag / held - 1) < 0.03 ? 1.15 : 1);
+    };
+    const family = [2 / 3, 3 / 4, 4 / 3, 3 / 2].map((r) => best.lag * r)
+      .filter((lag) => lag >= lags[lags.length - 1] && lag <= lags[0] && lag * (beats + 0.1) < maxLag);
+    const winner = family.reduce((a, b) => (fit(b) > fit(a) * (a === best.lag ? 1.05 : 1) ? b : a), best.lag);
+    if (winner === best.lag) return best;
+    const middle = lags.reduce((at, lag, i) => (Math.abs(lag - winner) < Math.abs(lags[at] - winner) ? i : at), 0);
+    let found = middle;
+    for (let i = Math.max(0, middle - 12); i <= Math.min(lags.length - 1, middle + 12); i++) if (scores[i] > scores[found]) found = i;
+    return { score: scores[found], lag: lags[found] };
   }
 
   /** Hops from the newest sample back to the most recent beat. */

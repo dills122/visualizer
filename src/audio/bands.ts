@@ -2,6 +2,10 @@ import { SPECTRUM_BINS } from './types';
 
 const FLOOR = 0.001; // -60 dBFS: anything quieter is treated as silence
 const RELEASE_SECONDS = 12;
+/** A kick is a jump of at least this many dB, in bass at least this loud next to the whole. */
+const QUICK_JUMP = 3;
+const CLEAR_JUMP = 2;
+const KICK_SHARE = 0.2;
 const LOW_HZ = 30;
 const HIGH_HZ = 16000;
 
@@ -15,21 +19,49 @@ class Peak {
   }
 }
 
+/** How far a band has jumped, in dB. */
+class Jump {
+  private readonly recent: number[] = [];
+  private readonly edge: number;
+  private readonly span: number;
+  constructor(hopRate: number) {
+    this.edge = Math.round(0.05 * hopRate); // a hit takes about this long to fill the analysis window
+    this.span = this.edge + Math.round(0.15 * hopRate);
+  }
+  /**
+   * `quick` is the rise since 50 ms ago. `clear` is the rise above the loudest of the 150 ms before
+   * that: two low notes beating together ripple quickly, but never rise above their last ripple.
+   */
+  push(amplitude: number): { quick: number; clear: number } {
+    const now = 20 * Math.log10(Math.max(amplitude, FLOOR));
+    this.recent.push(now);
+    if (this.recent.length > this.span) this.recent.shift();
+    const before = this.recent.slice(0, -this.edge);
+    return {
+      quick: now - Math.min(...this.recent.slice(-this.edge - 1)),
+      clear: before.length > 0 ? now - Math.max(...before) : 0,
+    };
+  }
+}
+
 /** Reports the rising edge of a peak in an onset curve, once per hit. */
 class OnsetPicker {
   private mean = 0;
   private readonly peak: Peak;
   private wait = 0;
   private previous = 0;
+  private wasSharp = true;
   constructor(private readonly hopRate: number, private readonly gapSeconds: number, decay: number) {
     this.peak = new Peak(decay);
   }
-  push(flux: number): number {
+  /** `sharp` is false while the band has not jumped enough to be a hit. */
+  push(flux: number, sharp = true): number {
     const peak = this.peak.push(flux);
     const threshold = Math.max(this.mean * 1.8, peak * 0.3, 0.02);
     this.mean += (flux - this.mean) / (this.hopRate * 1.2);
     this.wait--;
-    const hit = this.wait <= 0 && flux > threshold && flux > this.previous;
+    const hit = this.wait <= 0 && sharp && flux > threshold && (flux > this.previous || !this.wasSharp);
+    this.wasSharp = sharp;
     this.previous = flux;
     if (!hit) return 0;
     this.wait = Math.round(this.gapSeconds * this.hopRate);
@@ -39,7 +71,11 @@ class OnsetPicker {
 
 export interface BandFrame {
   level: number; bass: number; mid: number; high: number;
-  kick: number; hat: number;
+  /** Every hit in the bass, for music with a beat. */
+  kick: number;
+  /** Only the unmistakable ones, for music without. */
+  clearKick: number;
+  hat: number;
   spectrum: Float32Array;
   /** Onset strength across the whole range, for finding the tempo. */
   onset: number;
@@ -51,7 +87,9 @@ export class BandAnalyzer {
   private readonly previous: Float32Array;
   private readonly peaks: { level: Peak; bass: Peak; mid: Peak; high: Peak; spectrum: Peak; bin: Peak };
   private readonly kicks: OnsetPicker;
+  private readonly clearKicks: OnsetPicker;
   private readonly hats: OnsetPicker;
+  private readonly bassJump: Jump;
   private readonly edges: number[];
 
   constructor(private readonly binHz: number, private readonly binCount: number, hopRate: number) {
@@ -59,7 +97,9 @@ export class BandAnalyzer {
     const peak = () => new Peak(decay);
     this.peaks = { level: peak(), bass: peak(), mid: peak(), high: peak(), spectrum: peak(), bin: peak() };
     this.kicks = new OnsetPicker(hopRate, 0.14, decay);
+    this.clearKicks = new OnsetPicker(hopRate, 0.14, decay);
     this.hats = new OnsetPicker(hopRate, 0.07, decay);
+    this.bassJump = new Jump(hopRate);
     this.previous = new Float32Array(binCount);
     this.edges = Array.from({ length: SPECTRUM_BINS + 1 }, (_, i) =>
       (LOW_HZ * (HIGH_HZ / LOW_HZ) ** (i / SPECTRUM_BINS)) / binHz);
@@ -75,15 +115,21 @@ export class BandAnalyzer {
     // A band is never scaled up past -40 dB below the whole, so leakage is not mistaken for music.
     const share = loudest * 0.01;
     const flux = this.flux(power);
+    const jump = this.bassJump.push(bassRaw);
+    const weight = bassRaw / Math.max(loudest, FLOOR);
+    const heavy = weight > KICK_SHARE;
+    const loudness = Math.min(1, weight / 0.5);
+    const attack = Math.min(1, Math.max(0, jump.quick / 3));
     return {
       level: normalise(levelRaw, loudest),
       bass: normalise(bassRaw, Math.max(p.bass.push(bassRaw), share)),
       mid: normalise(midRaw, Math.max(p.mid.push(midRaw), share)),
       high: normalise(highRaw, Math.max(p.high.push(highRaw), share)),
-      kick: this.kicks.push(flux.low),
+      kick: this.kicks.push(flux.low, heavy && jump.quick >= QUICK_JUMP) * loudness,
+      clearKick: this.clearKicks.push(flux.low, heavy && jump.clear >= CLEAR_JUMP) * loudness,
       hat: this.hats.push(flux.high),
       spectrum: this.spectrum(power),
-      onset: flux.low * 1.5 + flux.mid + flux.high * 0.3,
+      onset: flux.low * 1.5 * attack + flux.mid + flux.high * 0.3,
       bassRaw,
       levelRaw,
     };

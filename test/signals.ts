@@ -120,6 +120,36 @@ export function padWithFaintBass(seconds: number, bass = 0.004): Float32Array {
   return out;
 }
 
+/** Low notes swelling slowly against each other, with no attacks at all. */
+export function drone(seconds: number): Float32Array {
+  const notes = [41.2, 41.9, 55, 55.6, 82.4, 83.5, 110, 111.3];
+  return buffer(seconds).map((_, i) => {
+    const t = i / RATE;
+    let v = 0;
+    notes.forEach((hz, n) => { v += Math.sin(2 * Math.PI * hz * t + n) * (0.6 + 0.4 * Math.sin(2 * Math.PI * (0.11 + n * 0.043) * t + n)); });
+    return 0.07 * v * Math.min(1, t / 2);
+  });
+}
+
+/** Loud chords every three sixteenths, starting over every two bars, over soft kicks: common in trance. */
+export function dottedRiff(bpm: number, seconds: number, kick = 0.25): Float32Array {
+  const out = buffer(seconds);
+  const beat = 60 / bpm;
+  for (let n = 0; n * beat < seconds; n++) addKick(out, n * beat, kick);
+  for (let phrase = 0; phrase * 8 * beat < seconds; phrase++) {
+    for (let step = 0; step < 32; step += 3) {
+      const start = Math.round((phrase * 8 + step / 4) * beat * RATE);
+      for (let i = 0; i < 0.3 * RATE && start + i < out.length; i++) {
+        const t = i / RATE;
+        let v = 0;
+        for (const hz of [220, 330, 440, 660, 880, 1320]) v += Math.sin(2 * Math.PI * hz * t);
+        out[start + i] += 0.09 * v * Math.exp(-t / 0.08) * Math.min(1, t / 0.002);
+      }
+    }
+  }
+  return out;
+}
+
 /** 32 beats of groove, 32 of breakdown, then 64 of groove with the pad on top. */
 export function songWithDrop(bpm: number) {
   const beat = 60 / bpm;

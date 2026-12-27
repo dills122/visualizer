@@ -23,5 +23,14 @@ for (const file of process.argv.slice(2)) {
   }
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   console.log(`${file}\n  ${clock(samples.length / RATE)}  ${tempo.toFixed(1)} BPM for ${Math.round(steady * 100)}% of the track, first locked at ${locked.length ? clock(locked[0].time) : 'never'}`);
+  // Tempo in six-second steps, and how often a kick is heard while the music plays.
+  const steps = [];
+  for (let i = 0; i < frames.length; i += 86 * 6) {
+    const part = frames.slice(i, i + 86 * 6).filter((f) => f.beat.confidence > 0.35 && f.beat.period > 0);
+    const heard = part.length < 200 ? '–' : String(Math.round(median(part.map((f) => 60 / f.beat.period))));
+    if (steps.at(-1)?.heard === heard) steps.at(-1).n++; else steps.push({ heard, n: 1 });
+  }
+  console.log(`  tempo  ${steps.map((x) => `${x.heard}×${x.n * 6}s`).join(' ')}`);
+  console.log(`  kicks  ${Math.round((frames.filter((f) => f.kick > 0).length / frames.length) * 86.13 * 60)} a minute, average strength ${(frames.reduce((a, f) => a + f.kick, 0) / Math.max(1, frames.filter((f) => f.kick > 0).length)).toFixed(2)}`);
   console.log(`  energy ${bars.join('')}\n  drops ${frames.filter((f) => f.drop).map((f) => clock(f.time)).join(' ') || 'none'}`);
 }

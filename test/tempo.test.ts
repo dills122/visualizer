@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Analyzer } from '../src/audio/analyzer';
 import type { FeatureFrame } from '../src/audio/types';
-import { RATE, breakbeat, concat, dottedBreak, fourOnFloor, noise, pad } from './signals';
+import { RATE, breakbeat, concat, dottedBreak, dottedRiff, drone, fourOnFloor, noise, pad } from './signals';
 
 const run = (x: Float32Array) => new Analyzer(RATE).push(x);
 const last = (frames: FeatureFrame[]) => frames[frames.length - 1];
@@ -40,10 +40,23 @@ describe('tempo', () => {
 
   test.each([
     ['a beatless pad', pad(20)],
+    ['a low drone', drone(24)],
     ['white noise', noise(20, 0.3)],
     ['silence', new Float32Array(RATE * 10)],
   ])('%s has no tempo', (_, samples) => {
     for (const f of run(samples).filter((g) => g.time > 3)) expect(f.beat.confidence).toBeLessThan(0.3);
+  });
+
+  test('is not fooled by chords every three sixteenths', () => {
+    const f = last(run(dottedRiff(125, 16)));
+    expect(Math.abs(bpm(f) / 125 - 1), `heard ${bpm(f).toFixed(1)}`).toBeLessThan(0.02);
+  });
+
+  test('keeps the tempo when such a riff takes over from the drums', () => {
+    const frames = run(concat(fourOnFloor(125, 57.6), dottedRiff(125, 24, 0.08)));
+    for (const f of frames.filter((g) => g.time > 60 && g.beat.confidence > 0.35)) {
+      expect(Math.abs(bpm(f) / 125 - 1), `heard ${bpm(f).toFixed(1)} at ${f.time.toFixed(0)} s`).toBeLessThan(0.02);
+    }
   });
 
   test('locks on again after the tempo changes', () => {
