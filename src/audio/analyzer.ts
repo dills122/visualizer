@@ -32,6 +32,11 @@ export class Analyzer {
     this.sections.reset();
   }
 
+  /** Stream time of the next sample to be pushed. */
+  get now(): number {
+    return this.startTime + this.count / this.sampleRate;
+  }
+
   push(mono: Float32Array): FeatureFrame[] {
     const frames: FeatureFrame[] = [];
     for (let i = 0; i < mono.length; i++) {
@@ -43,7 +48,7 @@ export class Analyzer {
   }
 
   private frame(): FeatureFrame {
-    const time = this.startTime + this.count / this.sampleRate;
+    const time = this.now;
     const b = this.bands.push(this.spectrum.compute(this.ring, this.count % WINDOW));
     const section = this.sections.push(b.bassRaw, b.levelRaw, time);
     return {

@@ -1,0 +1,65 @@
+// Shared by the browser checks: a dev server, a browser with WebGPU, and synthetic audio files.
+import { createServer } from 'vite';
+import { createRequire } from 'node:module';
+import * as signals from '../test/signals.ts';
+
+const { chromium } = createRequire('/')('playwright');
+
+export function wav(samples, rate = signals.RATE) {
+  const b = Buffer.alloc(44 + samples.length * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + samples.length * 2, 4); b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(samples.length * 2, 40);
+  for (let i = 0; i < samples.length; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), 44 + i * 2);
+  return b;
+}
+
+const cache = new Map();
+const make = {
+  'house.wav': () => signals.fourOnFloor(124, 40),
+  'song.wav': () => signals.songWithDrop(128).samples,
+  'strobe.wav': () => signals.fourOnFloor(180, 30),
+};
+
+export async function serve() {
+  const server = await createServer({
+    logLevel: 'error',
+    server: { port: 0, host: '127.0.0.1' },
+    plugins: [{
+      name: 'test-audio',
+      configureServer: (s) => { s.middlewares.use('/__test/', (req, res, next) => {
+        const name = req.url.slice(1).split('?')[0];
+        if (!make[name]) return next();
+        if (!cache.has(name)) cache.set(name, wav(make[name]()));
+        const body = cache.get(name);
+        const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
+        const from = range ? Number(range[1]) : 0;
+        const to = range?.[2] ? Number(range[2]) : body.length - 1;
+        res.writeHead(range ? 206 : 200, {
+          'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'content-length': to - from + 1,
+          ...(range && { 'content-range': `bytes ${from}-${to}/${body.length}` }),
+        });
+        res.end(body.subarray(from, to + 1));
+      }); },
+    }],
+  });
+  await server.listen();
+  return { url: server.resolvedUrls.local[0], close: () => server.close() };
+}
+
+export const launch = () => chromium.launch({
+  args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--autoplay-policy=no-user-gesture-required'],
+});
+
+/** Records failures by name and exits non-zero if there were any. */
+export function checks() {
+  let failed = 0;
+  return {
+    check(name, ok, detail = '') {
+      if (!ok) failed++;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail === '' ? '' : ` (${detail})`}`);
+    },
+    done() { if (failed) { console.log(`${failed} failed`); process.exitCode = 1; } else console.log('all passed'); },
+  };
+}
