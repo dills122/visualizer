@@ -1,0 +1,202 @@
+import '@fontsource-variable/archivo/wdth.css';
+import './style.css';
+import { licenseName, licenseUrl, type Track } from '../tracks';
+import { icons } from './icons';
+
+const HIDE_AFTER = 3000;
+
+export interface UiActions {
+  pick(index: number): void;
+  toggle(): void;
+  step(by: number): void;
+  seek(seconds: number): void;
+  volume(level: number): void;
+  scene(name: string): void;
+  auto(): void;
+  fullscreen(): void;
+}
+
+export interface UiState {
+  track: number | null;
+  playing: boolean;
+  position: number;
+  duration: number;
+  volume: number;
+  scene: string;
+  auto: boolean;
+}
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const label = (name: string) => name[0].toUpperCase() + name.slice(1);
+
+/** Track list, player and messages. Holds no state of its own beyond what is showing. */
+export class Ui {
+  private readonly $: (selector: string) => HTMLElement;
+  private hideTimer = 0;
+  private noticeTimer = 0;
+  private state: UiState | null = null;
+  private scrubbing = false;
+
+  constructor(private readonly root: HTMLElement, private readonly tracks: Track[], scenes: string[], actions: UiActions) {
+    root.innerHTML = `
+      <header><h1>Visualizer</h1></header>
+      <section class="library" aria-labelledby="pick">
+        <h2 id="pick">Pick a track</h2>
+        <ol></ol>
+      </section>
+      <p class="notice" role="status"></p>
+      <section class="deck" aria-label="Player" hidden>
+        <div class="scrub">
+          <input type="range" class="seek" min="0" max="1" step="0.1" value="0" aria-label="Position" />
+          <span class="time"></span>
+        </div>
+        <div class="now">
+          <p class="title"></p>
+          <p class="credit"></p>
+        </div>
+        <div class="transport">
+          <button type="button" data-do="previous" aria-label="Previous track">${icons.previous}</button>
+          <button type="button" data-do="toggle" class="main"></button>
+          <button type="button" data-do="next" aria-label="Next track">${icons.next}</button>
+        </div>
+        <div class="options">
+          <div class="scenes" role="group" aria-label="Scene">
+            ${scenes.map((s) => `<button type="button" data-scene="${s}">${label(s)}</button>`).join('')}
+            <button type="button" data-do="auto" class="auto">Auto</button>
+          </div>
+          <label class="volume">${icons.volume}<input type="range" min="0" max="1" step="0.01" aria-label="Volume" /></label>
+          <button type="button" data-do="library" class="text">Tracks</button>
+          <button type="button" data-do="fullscreen" aria-label="Full screen">${icons.fullscreen}</button>
+        </div>
+      </section>`;
+    this.$ = (selector) => root.querySelector<HTMLElement>(selector)!;
+
+    const list = this.$('ol');
+    tracks.forEach((track, i) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      const [title, artist, genre] = ['title', 'artist', 'genre'].map((name) => {
+        const span = document.createElement('span');
+        span.className = name;
+        return span;
+      });
+      title.textContent = track.title;
+      artist.textContent = track.artist;
+      genre.textContent = track.genre;
+      button.append(title, artist, genre);
+      button.addEventListener('click', () => actions.pick(i));
+      item.append(button);
+      list.append(item);
+    });
+
+    const does: Record<string, () => void> = {
+      previous: () => actions.step(-1), next: () => actions.step(1), toggle: () => actions.toggle(),
+      auto: () => actions.auto(), fullscreen: () => actions.fullscreen(), library: () => this.showLibrary(!this.libraryOpen),
+    };
+    root.addEventListener('click', (e) => {
+      const button = (e.target as Element).closest<HTMLElement>('button[data-do], button[data-scene]');
+      if (button?.dataset.scene) actions.scene(button.dataset.scene);
+      else if (button?.dataset.do) does[button.dataset.do]();
+    });
+    this.$('[data-do="fullscreen"]').hidden = !document.fullscreenEnabled;
+
+    const seek = this.$('.seek') as HTMLInputElement;
+    seek.addEventListener('input', () => { this.scrubbing = true; this.paintPosition(Number(seek.value)); });
+    seek.addEventListener('change', () => { this.scrubbing = false; actions.seek(Number(seek.value)); });
+    const volume = this.$('.volume input') as HTMLInputElement;
+    volume.addEventListener('input', () => actions.volume(Number(volume.value)));
+
+    for (const name of ['pointermove', 'pointerdown', 'keydown', 'focusin'] as const) {
+      window.addEventListener(name, () => this.wake());
+    }
+    this.showLibrary(true);
+  }
+
+  get libraryOpen(): boolean {
+    return document.body.classList.contains('library-open');
+  }
+
+  showLibrary(open: boolean): void {
+    if (!open && this.state?.track === null) return; // nothing to go back to yet
+    document.body.classList.toggle('library-open', open);
+    this.$('.library').inert = !open;
+    this.$('[data-do="library"]').setAttribute('aria-expanded', String(open));
+    this.wake();
+  }
+
+  render(next: UiState): void {
+    const before = this.state;
+    this.state = next;
+    const track = next.track === null ? null : this.tracks[next.track];
+    if (before?.track !== next.track) this.showTrack(track, next.track);
+    if (before?.playing !== next.playing) {
+      const main = this.$('.main');
+      main.innerHTML = next.playing ? icons.pause : icons.play;
+      main.setAttribute('aria-label', next.playing ? 'Pause' : 'Play');
+      this.wake();
+    }
+    if (before?.scene !== next.scene || before?.auto !== next.auto) {
+      for (const b of this.root.querySelectorAll<HTMLElement>('[data-scene]')) {
+        b.setAttribute('aria-pressed', String(b.dataset.scene === next.scene));
+      }
+      this.$('.auto').setAttribute('aria-pressed', String(next.auto));
+    }
+    const seek = this.$('.seek') as HTMLInputElement;
+    if (!this.scrubbing) {
+      seek.max = String(next.duration || 1);
+      seek.value = String(next.position);
+      this.paintPosition(next.position);
+    }
+    const volume = this.$('.volume input') as HTMLInputElement;
+    volume.value = String(next.volume);
+    volume.style.setProperty('--fill', `${next.volume * 100}%`);
+  }
+
+  notice(text: string): void {
+    this.$('.notice').textContent = text;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => { this.$('.notice').textContent = ''; }, 6000);
+  }
+
+  setAccent(colour: string): void {
+    document.documentElement.style.setProperty('--accent', colour);
+  }
+
+  private paintPosition(seconds: number): void {
+    const duration = this.state?.duration || 0;
+    const seek = this.$('.seek');
+    seek.style.setProperty('--fill', `${duration ? (seconds / duration) * 100 : 0}%`);
+    seek.setAttribute('aria-valuetext', `${clock(seconds)} of ${clock(duration)}`);
+    this.$('.time').textContent = `${clock(seconds)} / ${clock(duration)}`;
+  }
+
+  private showTrack(track: Track | null, index: number | null): void {
+    this.$('.deck').hidden = !track;
+    this.root.querySelectorAll('.library button').forEach((b, i) => {
+      if (i === index) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    });
+    if (!track) return;
+    this.$('.now .title').textContent = track.title;
+    const link = (href: string, text: string) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = text;
+      return a;
+    };
+    this.$('.credit').replaceChildren(link(track.source, track.artist), ', ', link(licenseUrl(track.license), licenseName(track.license)));
+  }
+
+  /** Shows the controls, and hides them again once the music is playing and nobody is using them. */
+  private wake(): void {
+    document.body.classList.remove('hushed');
+    clearTimeout(this.hideTimer);
+    this.hideTimer = window.setTimeout(() => {
+      const inUse = this.root.querySelector(':focus-visible') !== null;
+      if (this.state?.playing && !this.libraryOpen && !inUse) document.body.classList.add('hushed');
+    }, HIDE_AFTER);
+  }
+}

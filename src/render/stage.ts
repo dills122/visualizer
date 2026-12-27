@@ -69,6 +69,11 @@ export class Stage {
     this.wipeSeed.value = (this.wipeSeed.value + 7.3) % 97;
   }
 
+  /** Builds a scene and draws it once out of sight, so showing it later does not stall. */
+  prepare(name: string, m: MusicState): void {
+    this.scene(name).update(m, this.renderer);
+  }
+
   setPalette(stops: Rgb[]): void {
     this.uniforms.setPalette(stops);
   }
