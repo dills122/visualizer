@@ -1,0 +1,136 @@
+import { describe, expect, test } from 'vitest';
+import { Analyzer } from '../src/audio/analyzer';
+import { SPECTRUM_BINS, type FeatureFrame } from '../src/audio/types';
+import { FlashLimiter } from '../src/music/flash';
+import { MusicTracker, heardTime, type MusicState } from '../src/music/tracker';
+import { RATE, concat, fourOnFloor, pad, songWithDrop } from './signals';
+
+const frame = (time: number, over: Partial<FeatureFrame> = {}): FeatureFrame => ({
+  time, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0,
+  spectrum: new Float32Array(SPECTRUM_BINS),
+  beat: { anchor: 0, period: 0, confidence: 0 }, intensity: 0, drop: false, ...over,
+});
+
+/** Plays samples through the analyzer and tracker at 60 frames a second, as the page does. */
+function play(samples: Float32Array, reducedMotion = false): MusicState[] {
+  const frames = new Analyzer(RATE).push(samples);
+  const tracker = new MusicTracker({ reducedMotion });
+  tracker.add(frames);
+  const states: MusicState[] = [];
+  for (let t = 0; t < samples.length / RATE; t += 1 / 60) states.push({ ...tracker.update(t, 1 / 60) });
+  return states;
+}
+const between = (s: MusicState[], from: number, to: number) => s.filter((m) => m.time >= from && m.time < to);
+
+describe('music tracker', () => {
+  test('a kick shows when it is heard, not when it is analysed', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    tracker.add([frame(0.99), frame(1.0, { kick: 1 }), frame(1.01)]);
+    expect(tracker.update(0.995, 1 / 60).kick).toBe(0);
+    expect(tracker.update(1.001, 1 / 60).kick).toBeGreaterThan(0.9);
+    let later = 1;
+    for (let t = 1.001; t < 1.3; t += 1 / 60) later = tracker.update(t, 1 / 60).kick;
+    expect(later).toBeLessThan(0.3);
+  });
+
+  test('a locked beat carries through a missing kick', () => {
+    const states = play(fourOnFloor(120, 20, { skipKicks: [30] })); // the kick at 15 s
+    const pulse = (t: number) => Math.max(...between(states, t - 0.03, t + 0.06).map((m) => m.beatPulse));
+    expect(pulse(14.5)).toBeGreaterThan(0.8);
+    expect(pulse(15)).toBeGreaterThan(0.8);
+    expect(Math.min(...between(states, 14.6, 14.95).map((m) => m.beatPulse))).toBeLessThan(0.2);
+  });
+
+  test('counts every beat once', () => {
+    const states = play(fourOnFloor(128, 30));
+    const [a, b] = [between(states, 10, 11)[0], between(states, 25, 26)[0]];
+    expect(b.beatCount - a.beatCount).toBeCloseTo((15 * 128) / 60, -0.5);
+    for (let i = 1; i < states.length; i++) {
+      expect(states[i].beatCount - states[i - 1].beatCount).toBeLessThanOrEqual(1);
+      expect(states[i].beatCount).toBeGreaterThanOrEqual(states[i - 1].beatCount);
+    }
+  });
+
+  test('coming back to a hidden tab takes one small step', () => {
+    const samples = fourOnFloor(120, 50);
+    const tracker = new MusicTracker({ reducedMotion: false });
+    tracker.add(new Analyzer(RATE).push(samples));
+    for (let t = 0; t < 12; t += 1 / 60) tracker.update(t, 1 / 60);
+    const before = { ...tracker.update(12, 1 / 60) };
+    const back = { ...tracker.update(42, 30) };
+    expect(back.dt).toBe(0.05);
+    expect(back.flow - before.flow).toBeLessThan(0.3);
+    expect(back.beatCount).toBeGreaterThan(before.beatCount);
+    const pulses = [back.beatPulse];
+    for (let t = 42 + 1 / 60; t < 42.4; t += 1 / 60) pulses.push(tracker.update(t, 1 / 60).beatPulse);
+    const rises = pulses.filter((p, i) => i > 0 && p > pulses[i - 1] + 0.3).length;
+    expect(rises).toBeLessThanOrEqual(1);
+  });
+
+  test('music without a beat does not pulse', () => {
+    expect(Math.max(...between(play(pad(20)), 3, 20).map((m) => m.beatPulse))).toBeLessThan(0.1);
+  });
+
+  test('settles when the music stops', () => {
+    const states = play(concat(fourOnFloor(124, 10), new Float32Array(RATE * 4)));
+    for (const m of between(states, 13, 14)) {
+      for (const v of [m.level, m.bass, m.mid, m.high, m.kick, m.hat, m.beatPulse, m.flash]) expect(v).toBeLessThan(0.02);
+    }
+  });
+
+  test('settles when frames stop arriving, as on pause', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    tracker.add(new Analyzer(RATE).push(fourOnFloor(124, 10)));
+    for (let t = 0; t < 10; t += 1 / 60) tracker.update(t, 1 / 60);
+    let m = tracker.update(10, 1 / 60);
+    for (let i = 0; i < 180; i++) m = tracker.update(10, 1 / 60); // the clock is stopped too
+    for (const v of [m.level, m.bass, m.kick, m.beatPulse, m.flash]) expect(v).toBeLessThan(0.02);
+    expect(Math.max(...m.spectrum)).toBeLessThan(0.02);
+  });
+
+  test('a drop is felt for a few seconds, and motion runs faster in loud parts', () => {
+    const song = songWithDrop(128);
+    const states = play(song.samples);
+    const rate = (from: number, to: number) => {
+      const part = between(states, from, to);
+      return (part[part.length - 1].flow - part[0].flow) / (to - from);
+    };
+    expect(Math.max(...between(states, song.dropAt, song.dropAt + 1.2).map((m) => m.drop))).toBeGreaterThan(0.9);
+    expect(between(states, song.dropAt + 6, song.dropAt + 7)[0].drop).toBeLessThan(0.3);
+    expect(rate(song.dropAt + 2, song.dropAt + 10)).toBeGreaterThan(2 * rate(song.breakAt + 5, song.dropAt - 1));
+  });
+});
+
+describe('heard time', () => {
+  test('allows for output latency', () => {
+    expect(heardTime({ currentTime: 10, baseLatency: 0.01, outputLatency: 0.2 })).toBeCloseTo(9.8);
+  });
+  test('falls back to base latency where output latency is missing', () => {
+    expect(heardTime({ currentTime: 10, baseLatency: 0.01 })).toBeCloseTo(9.99);
+    expect(heardTime({ currentTime: 10, baseLatency: 0.01, outputLatency: 0 })).toBeCloseTo(9.99);
+  });
+});
+
+describe('flash limiter', () => {
+  test('allows at most three flashes in any second', () => {
+    const limiter = new FlashLimiter();
+    const lit: number[] = [];
+    for (let i = 0; i < 160; i++) if (limiter.trigger(1, i / 16) > 0) lit.push(i / 16);
+    expect(lit.length).toBeGreaterThan(20);
+    for (const t of lit) expect(lit.filter((u) => u >= t && u < t + 1).length).toBeLessThanOrEqual(3);
+  });
+
+  test('a drop after a kick still gets its flash', () => {
+    const limiter = new FlashLimiter();
+    expect(limiter.trigger(0.3, 10)).toBeGreaterThan(0);
+    expect(limiter.trigger(1, 10.34)).toBe(1);
+  });
+
+  test('reduced motion keeps flash low', () => {
+    const song = songWithDrop(128);
+    const calm = play(song.samples, true);
+    const full = play(song.samples, false);
+    expect(Math.max(...calm.map((m) => m.flash))).toBeLessThanOrEqual(0.25);
+    expect(Math.max(...full.map((m) => m.flash))).toBeGreaterThan(0.5);
+  });
+});
