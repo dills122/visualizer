@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Analyzer } from '../src/audio/analyzer';
 import type { FeatureFrame } from '../src/audio/types';
-import { RATE, breakbeat, concat, fourOnFloor, noise, pad } from './signals';
+import { RATE, breakbeat, concat, dottedBreak, fourOnFloor, noise, pad } from './signals';
 
 const run = (x: Float32Array) => new Analyzer(RATE).push(x);
 const last = (frames: FeatureFrame[]) => frames[frames.length - 1];
@@ -20,6 +20,12 @@ describe('tempo', () => {
     const error = Math.min(Math.abs(bpm(f) / 174 - 1), Math.abs(bpm(f) / 87 - 1));
     expect(error).toBeLessThan(0.02);
     expect(f.beat.confidence).toBeGreaterThan(0.4);
+  });
+
+  test.each([168, 176])('is not fooled by a rhythm that repeats every beat and a half (%i BPM)', (truth) => {
+    const f = last(run(dottedBreak(truth, 16)));
+    const error = Math.min(Math.abs(bpm(f) / truth - 1), Math.abs(bpm(f) / (truth / 2) - 1));
+    expect(error, `heard ${bpm(f).toFixed(1)}`).toBeLessThan(0.02);
   });
 
   test.each([100, 124, 174])('puts beats on the kicks at %i BPM', (truth) => {

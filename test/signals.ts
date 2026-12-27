@@ -96,6 +96,30 @@ export function breakbeat(bpm: number, seconds: number): Float32Array {
   return out;
 }
 
+/** Kicks on 1, 2.5 and 4: the pattern repeats more every beat and a half than it does every beat. */
+export function dottedBreak(bpm: number, seconds: number): Float32Array {
+  const out = buffer(seconds);
+  const r = rng(12);
+  const beat = 60 / bpm;
+  for (let bar = 0; bar * 4 * beat < seconds; bar++) {
+    const at = bar * 4 * beat;
+    for (const b of [0, 1.5, 3]) addKick(out, at + b * beat);
+    for (let h = 0; h < 8; h++) addNoiseHit(out, at + (h * beat) / 2, h === 2 || h === 6 ? 0.3 : 0.12, 0.02, r);
+  }
+  return out;
+}
+
+/** A steady pad with a faint low note that comes and goes every eight seconds. */
+export function padWithFaintBass(seconds: number, bass = 0.004): Float32Array {
+  const out = pad(seconds);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    const swell = t % 16 < 8 ? Math.min(1, (t % 16) / 0.2) : 0;
+    out[i] += bass * swell * Math.sin(2 * Math.PI * 50 * t);
+  }
+  return out;
+}
+
 /** 32 beats of groove, 32 of breakdown, then 64 of groove with the pad on top. */
 export function songWithDrop(bpm: number) {
   const beat = 60 / bpm;

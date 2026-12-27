@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Analyzer } from '../src/audio/analyzer';
 import type { FeatureFrame } from '../src/audio/types';
-import { RATE, concat, fourOnFloor, pad, songWithDrop } from './signals';
+import { RATE, concat, fourOnFloor, pad, padWithFaintBass, songWithDrop } from './signals';
 
 const run = (x: Float32Array) => new Analyzer(RATE).push(x);
 const drops = (frames: FeatureFrame[]) => frames.filter((f) => f.drop).map((f) => f.time);
@@ -36,6 +36,10 @@ describe('sections', () => {
 
   test('a pad on its own has no drops', () => {
     expect(drops(run(pad(40)))).toEqual([]);
+  });
+
+  test.each([0.004, 0.02])('faint bass coming and going under a pad is not a drop (%f)', (bass) => {
+    expect(drops(run(padWithFaintBass(64, bass)))).toEqual([]);
   });
 
   test('seeking to a groove finds the beat again without a false drop', () => {

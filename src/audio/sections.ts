@@ -1,6 +1,11 @@
 const RANGE_SECONDS = 45;
 const SAMPLES_PER_SECOND = 10;
 const SILENCE_DB = -60;
+/** How much louder a drop is than the breakdown before it, and how far below everything its bass may sit, in dB. */
+const DROP_LIFT = 3;
+const BASS_BELOW = 10;
+/** Seconds the rest of the sound may take to arrive after the bass. */
+const DROP_WINDOW = 0.5;
 
 const db = (amplitude: number) => Math.max(SILENCE_DB, 20 * Math.log10(amplitude + 1e-9));
 
@@ -9,11 +14,15 @@ export class SectionTracker {
   private smoothBass = 0;
   private smoothLevel = 0;
   private bassPeak = 0;
+  private levelPeak = 0;
   private intensity = 0;
   private nextSample = -Infinity;
   private last = -Infinity;
   private lowSince = Infinity;
   private lastDrop = -Infinity;
+  /** Loudness through the current breakdown, and the bass return being judged against it. */
+  private quiet: number[] = [];
+  private returned = { at: -Infinity, quiet: 0 };
   /** Fullness and bass, in dB, sampled ten times a second. */
   private fullness: number[] = [];
   private bass: number[] = [];
@@ -30,6 +39,7 @@ export class SectionTracker {
     this.smoothLevel += (levelRaw - this.smoothLevel) * k;
     // Holds between kicks, so a groove reads as steady bass.
     this.bassPeak = Math.max(bassRaw, this.bassPeak * Math.exp(-dt / 0.35));
+    this.levelPeak = Math.max(levelRaw, this.levelPeak * Math.exp(-dt / 0.35));
 
     if (time < this.nextSample) return { intensity: this.intensity, drop: false };
     this.nextSample = Math.max(this.nextSample + 1 / SAMPLES_PER_SECOND, time);
@@ -46,18 +56,23 @@ export class SectionTracker {
     return { intensity: this.intensity, drop: this.dropped(time) };
   }
 
+  /** A drop is bass returning after at least four seconds away, and lifting everything with it. */
   private dropped(time: number): boolean {
-    const now = this.bass[this.bass.length - 1];
+    const bass = this.bass[this.bass.length - 1];
+    const level = db(this.levelPeak);
     const top = Math.max(...this.bass);
-    if (now < top - 9) {
+    if (bass < top - 9) {
       this.lowSince = Math.min(this.lowSince, time);
-      return false;
+      remember(this.quiet, level);
+    } else if (bass >= top - 4) {
+      if (time - this.lowSince >= 4) this.returned = { at: time, quiet: percentile(this.quiet, 0.5) };
+      this.lowSince = Infinity;
+      this.quiet = [];
     }
-    if (now < top - 4) return false;
-    const lowFor = time - this.lowSince;
-    this.lowSince = Infinity;
-    if (now < -40 || lowFor < 4 || time - this.lastDrop < 15) return false;
+    const lifted = level - this.returned.quiet >= DROP_LIFT && bass > level - BASS_BELOW;
+    if (time - this.returned.at > DROP_WINDOW || !lifted || bass < -40 || time - this.lastDrop < 15) return false;
     this.lastDrop = time;
+    this.returned.at = -Infinity;
     return true;
   }
 }

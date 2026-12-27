@@ -125,6 +125,16 @@ export class TempoTracker {
       lags.push(lag);
       if (score > best.score) best = { score, lag };
     }
+    // Broken beats can repeat more every beat and a half than every beat. The bar gives them away:
+    // it repeats at the true tempo and not at the slower one.
+    const faster = best.lag * (2 / 3);
+    if (faster >= lags[lags.length - 1] && autoAt(faster * 4) > 0.2 && autoAt(faster * 4) > 1.3 * autoAt(best.lag * 4)) {
+      const near = lags.reduce((a, b) => (Math.abs(b - faster) < Math.abs(a - faster) ? b : a));
+      const from = lags.indexOf(near);
+      for (let j = Math.max(0, from - 12); j <= Math.min(lags.length - 1, from + 12); j++) {
+        if (j === Math.max(0, from - 12) || scores[j] > best.score) best = { score: scores[j], lag: lags[j] };
+      }
+    }
     const i = lags.indexOf(best.lag);
     let lag = best.lag;
     if (i > 0 && i < lags.length - 1) {
