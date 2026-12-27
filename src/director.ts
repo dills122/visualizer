@@ -9,7 +9,6 @@ export interface Change {
   palette: number;
 }
 
-const PHRASE_BEATS = 32;
 const PHRASE_GAP = 20;
 const DROP_GAP = 8;
 const DRIFT_GAP = 45;
@@ -39,10 +38,9 @@ export class Director {
   /** `elapsed` is real time since the last call; `m.dt` is capped for the scenes and runs slow on slow machines. */
   update(m: MusicState, elapsed: number): Change | null {
     this.since += elapsed;
-    const phrase = Math.floor(m.beatCount / PHRASE_BEATS);
-    const newPhrase = m.locked && phrase !== this.lastPhrase && m.beatCount % PHRASE_BEATS < 2; // a stall may skip the first beat
+    const newPhrase = m.locked && m.phrase !== this.lastPhrase && m.phraseBeat < 2; // a stall may skip the first beat
     const dropped = m.drop > this.lastDrop + 0.5;
-    this.lastPhrase = phrase;
+    this.lastPhrase = m.phrase;
     this.lastDrop = m.drop;
 
     if (this.chosen) return this.change(this.chosen, 1.2);

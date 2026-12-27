@@ -1,4 +1,4 @@
-import { Analyzer } from './analyzer';
+import { LiveAnalyzer } from './live';
 
 declare const sampleRate: number;
 declare const currentTime: number;
@@ -7,12 +7,12 @@ declare function registerProcessor(name: string, processor: new () => AudioWorkl
 
 /** Runs the analyzer on the audio thread, so a busy page cannot make it miss a beat. */
 class AnalyzerProcessor extends AudioWorkletProcessor {
-  private analyzer: Analyzer | null = null;
+  private readonly analyzer = new LiveAnalyzer(sampleRate);
   private mono = new Float32Array(128);
 
   constructor() {
     super();
-    this.port.onmessage = () => { this.analyzer = null; };
+    this.port.onmessage = (e: MessageEvent<'reset' | 'hold' | 'release'>) => this.analyzer[e.data]();
   }
 
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
@@ -23,12 +23,7 @@ class AnalyzerProcessor extends AudioWorkletProcessor {
     for (const channel of channels) {
       for (let i = 0; i < length; i++) this.mono[i] += channel[i] / channels.length;
     }
-    // The browser may skip calls while nothing is playing. Counting samples would then run
-    // behind the clock and every hit would show late, so start again whenever they disagree.
-    if (!this.analyzer || Math.abs(this.analyzer.now - currentTime) > 0.005) {
-      this.analyzer = new Analyzer(sampleRate, currentTime);
-    }
-    const frames = this.analyzer.push(this.mono);
+    const frames = this.analyzer.process(this.mono, currentTime);
     if (frames.length > 0) this.port.postMessage(frames, frames.map((f) => f.spectrum.buffer));
     return true;
   }

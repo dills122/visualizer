@@ -2,6 +2,9 @@ import { SPECTRUM_BINS, type FeatureFrame } from '../audio/types';
 import { FlashLimiter } from './flash';
 
 const MAX_STEP = 1 / 20;
+const PHRASE_BEATS = 32;
+/** Seconds a new tempo takes to become exact enough to count by. */
+const SETTLE = 5;
 
 /** Everything a scene may react to, for one rendered frame. */
 export interface MusicState {
@@ -17,7 +20,12 @@ export interface MusicState {
   /** Like `kick`, but predicted from the tempo, so it lands on time. */
   beatPulse: number;
   beatPhase: number;
+  /** Beats since the first sound of the song. */
   beatCount: number;
+  /** Goes up every 32 beats, counted from the first sound or the latest drop. */
+  phrase: number;
+  /** 0..31 */
+  phraseBeat: number;
   bpm: number;
   locked: boolean;
   /** Accumulated motion. Runs faster when the music is bigger. */
@@ -38,8 +46,23 @@ export class MusicTracker {
   private starved = 0;
   private presence = 0;
   private quietFor = Infinity;
-  private position = 0;
   private lastHeard: number | null = null;
+  /** Song time of the first sound. Producers start on beat one, even when the drums come later. */
+  private firstSound: number | null = null;
+  /** Beats into the song, at a song time; null until a tempo has been found. */
+  private position: { beats: number; song: number } | null = null;
+  /**
+   * After a jump the count is worked out from song time, starting here, until the tempo has settled.
+   * From then on it is carried forward beat by beat.
+   */
+  private reference: { beats: number; song: number } | null = null;
+  private lockedFor = 0;
+  /** Beats per second over a long stretch: far more exact than the tempo of the moment. */
+  private pace: number | null = null;
+  private paceFrom: { beats: number; song: number } | null = null;
+  private dropAt: number | null = null;
+  private phraseStart = 0;
+  private phrasesBefore = 0;
 
   constructor(private readonly opts: { reducedMotion: boolean }) {}
 
@@ -47,18 +70,36 @@ export class MusicTracker {
     this.queue.push(...frames);
   }
 
-  /** For a seek or a new track. Motion carries on from where it was. */
-  reset(): void {
+  /** Forget the sound, for a new song or a jump within one. Motion carries on from where it was. */
+  reset(to: 'song' | 'seek' = 'song'): void {
     this.queue = [];
     this.current = null;
     this.lastHeard = null;
+    this.lockedFor = 0;
+    this.dropAt = null;
+    this.reference = this.position;
     this.state.locked = false;
     this.state.drop = 0;
-    this.flashes.reset();
+    if (to === 'song') {
+      this.firstSound = null;
+      this.position = null;
+      this.reference = null;
+      this.pace = null;
+      this.phraseStart = 0;
+      this.phrasesBefore = this.state.phrase + 1;
+    }
   }
 
-  /** `heard` is the stream time now reaching the listener's ears; `dt` is wall time since the last call. */
-  update(heard: number, dt: number): MusicState {
+  /** For when nothing is being drawn: stay in time, so nothing is left over when drawing starts again. */
+  keepUp(heard: number, song = heard): void {
+    this.update(heard, this.lastHeard === null ? 0 : heard - this.lastHeard, song);
+  }
+
+  /**
+   * `heard` is the stream time now reaching the listener's ears, `dt` is wall time since the last
+   * call, and `song` is how far into the song that is. Pausing and seeking move `song` but not `heard`.
+   */
+  update(heard: number, dt: number, song = heard): MusicState {
     const s = this.state;
     const step = Math.min(MAX_STEP, Math.max(0, dt));
     s.time = heard;
@@ -71,6 +112,7 @@ export class MusicTracker {
     while (taken < this.queue.length && this.queue[taken].time <= heard) {
       const f = this.queue[taken++];
       this.current = f;
+      if (this.firstSound === null && f.level > 0.1) this.firstSound = song - (heard - f.time);
       if (heard - f.time > 0.12) continue; // too old to show as a hit
       kick = Math.max(kick, f.kick);
       hat = Math.max(hat, f.hat);
@@ -96,30 +138,66 @@ export class MusicTracker {
     s.hat = Math.max(s.hat * Math.exp(-step / 0.07), hat > 0 ? 0.4 + 0.6 * hat : 0);
     s.drop = dropped ? 1 : s.drop * Math.exp(-step / 1.8);
 
-    this.followBeat(heard);
+    this.followBeat(heard, song, dropped, step);
     s.flow += step * (0.12 + (0.5 * s.level + 0.6 * s.bass) * (0.3 + 1.1 * s.intensity) + 1.2 * s.drop);
     this.flash(kick, dropped, heard, step);
     return s;
   }
 
-  private followBeat(heard: number): void {
+  private followBeat(heard: number, song: number, dropped: boolean, step: number): void {
     const s = this.state;
-    const grid = this.current?.beat;
+    const grid = this.starved < 0.15 ? this.current?.beat : undefined;
     const elapsed = this.lastHeard === null ? 0 : heard - this.lastHeard;
     this.lastHeard = heard;
+    if (dropped) {
+      // Scenes feel the new phrase at once; which beat it began on is settled when there is a tempo.
+      this.dropAt = song;
+      s.phrase++;
+      s.phraseBeat = 0;
+      this.phrasesBefore = s.phrase;
+    }
     s.locked = !!grid && grid.period > 0 && grid.confidence > (s.locked ? 0.3 : 0.4);
     if (!grid || !s.locked) {
       s.beatPulse = s.kick;
       s.beatPhase = 0;
+      // Keep counting through a breakdown, though not through a pause, when the clock runs on without the music.
+      if (grid && this.position && this.lockedFor >= SETTLE) {
+        this.position = { beats: this.position.beats + (elapsed * s.bpm) / 60, song };
+      }
       return;
     }
-    s.bpm = 60 / grid.period;
-    const beats = (heard - grid.anchor) / grid.period;
-    s.beatPhase = beats - Math.floor(beats);
-    // Follow the grid's phase, but only ever count forwards.
-    const expected = this.position + elapsed / grid.period;
-    this.position = Math.round(expected - s.beatPhase) + s.beatPhase;
-    s.beatCount = Math.max(s.beatCount, Math.floor(this.position));
+    const beatsPerSecond = 1 / grid.period;
+    s.bpm = 60 * beatsPerSecond;
+    const phase = (heard - grid.anchor) * beatsPerSecond;
+    s.beatPhase = phase - Math.floor(phase);
+
+    // The grid says where in the beat we are. This says which beat it is.
+    const settled = this.lockedFor >= SETTLE && this.position !== null;
+    let expected: number;
+    if (settled) {
+      expected = this.position!.beats + elapsed * beatsPerSecond;
+    } else {
+      const from = this.reference ?? { beats: 0, song: this.firstSound ?? song };
+      const pace = this.pace !== null && Math.abs(this.pace / beatsPerSecond - 1) < 0.03 ? this.pace : beatsPerSecond;
+      expected = from.beats + (song - from.song) * pace;
+    }
+    const beats = Math.round(expected - s.beatPhase) + s.beatPhase;
+    this.position = { beats, song };
+    s.beatCount = settled ? Math.max(s.beatCount, Math.floor(beats)) : Math.floor(beats);
+    this.lockedFor += step;
+
+    if (!settled) {
+      this.paceFrom = this.position;
+    } else if (this.paceFrom && song - this.paceFrom.song > 8) {
+      this.pace = (beats - this.paceFrom.beats) / (song - this.paceFrom.song);
+    }
+    if (this.dropAt !== null) {
+      this.phraseStart = Math.round(beats - (song - this.dropAt) * beatsPerSecond);
+      this.dropAt = null;
+    }
+    const since = s.beatCount - this.phraseStart;
+    s.phrase = this.phrasesBefore + Math.floor(since / PHRASE_BEATS);
+    s.phraseBeat = since - Math.floor(since / PHRASE_BEATS) * PHRASE_BEATS;
 
     const fullness = 0.3 + 0.7 * Math.min(1, Math.max(0, (s.intensity - 0.15) / 0.4));
     s.beatPulse = Math.exp((-s.beatPhase * grid.period) / 0.13) * this.presence * fullness;
@@ -141,7 +219,7 @@ export function heardTime(ctx: { currentTime: number; baseLatency: number; outpu
 function emptyState(): MusicState {
   return {
     time: 0, dt: 0, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0,
-    beatPulse: 0, beatPhase: 0, beatCount: 0, bpm: 0, locked: false,
+    beatPulse: 0, beatPhase: 0, beatCount: 0, phrase: 0, phraseBeat: 0, bpm: 0, locked: false,
     flow: 0, intensity: 0, drop: 0, flash: 0, spectrum: new Float32Array(SPECTRUM_BINS),
   };
 }

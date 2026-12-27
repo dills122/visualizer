@@ -35,6 +35,11 @@ export class TempoTracker {
     this.challenger = { period: 0, votes: 0 };
   }
 
+  /** Move the grid along the clock. */
+  shift(seconds: number): void {
+    this.grid.anchor += seconds;
+  }
+
   push(onset: number, time: number): BeatGrid {
     this.history[this.count % this.length] = onset;
     this.count++;
@@ -75,8 +80,25 @@ export class TempoTracker {
     }
   }
 
+  /** How much of the history to use: only back to where the drums came in, so a breakdown does not count against them. */
+  private usable(): number {
+    const all = Math.min(this.count, this.length);
+    const chunk = Math.round(this.hopRate / 2);
+    const chunks = Math.floor(all / chunk);
+    const activity = Array.from({ length: chunks }, (_, c) => {
+      let sum = 0;
+      for (let i = 0; i < chunk; i++) sum += this.history[(this.count - 1 - c * chunk - i) % this.length] ** 2;
+      return sum;
+    });
+    const recent = (activity[0] + activity[1] + activity[2]) / 3;
+    const quiet = (c: number) => activity[c] < recent * 0.15 && (c + 1 >= chunks || activity[c + 1] < recent * 0.15);
+    let since = 0;
+    while (since < chunks && !quiet(since)) since++;
+    return since < chunks && since * chunk >= 2.5 * this.hopRate ? since * chunk : all;
+  }
+
   private fit(time: number): Fit {
-    const n = Math.min(this.count, this.length);
+    const n = this.usable();
     const x = new Float32Array(n);
     let mean = 0;
     for (let i = 0; i < n; i++) {
@@ -135,8 +157,10 @@ export class TempoTracker {
       if (curve < 0) lag += ((a - c) / (2 * curve)) * ((lags[i + 1] - lags[i - 1]) / 2);
     }
 
-    // A broken beat repeats by the half bar or bar more than by the beat, so accept either as evidence.
-    const repeats = (beats: number) => (lag * beats + 1 < maxLag ? 0.8 * autoAt(lag * beats) : 0);
+    // A broken beat repeats by the half bar or bar more than by the beat, so accept either as evidence,
+    // once there has been time for more than one repeat.
+    const trust = Math.min(1, Math.max(0, (n / this.hopRate - 3) / 3));
+    const repeats = (beats: number) => (lag * beats + 1 < maxLag ? 0.8 * trust * autoAt(lag * beats) : 0);
     const strength = Math.max(comb(lag), repeats(2), repeats(4));
     const confidence = attack * Math.min(1, Math.max(0, (strength - 0.12) / 0.35));
     const offset = this.phase(x, lag);
@@ -162,6 +186,7 @@ export class TempoTracker {
       for (let l = lag - slack; l <= lag + slack; l += 0.5) peak = Math.max(peak, measure(l));
       return peak;
     };
+    if (best.lag * 4.1 >= maxLag) return best; // not even one bar to judge by yet
     // Two bars are the better evidence, where the history is long enough to hold them.
     const beats = best.lag * 8.1 < maxLag ? 8 : 4;
     const fit = (lag: number) => {

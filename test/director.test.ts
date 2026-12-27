@@ -5,6 +5,9 @@ import type { MusicState } from '../src/music/tracker';
 const SCENES = ['ink', 'swarm', 'dahlia', 'passage'];
 const STEP = 1 / 20;
 
+const music = (beat: number, locked = true, drop = 0) =>
+  ({ dt: 0.05, phrase: Math.floor(beat / 32), phraseBeat: beat % 32, locked, drop, intensity: 0.8 }) as MusicState;
+
 interface Event { at: number; change: Change; beat: number }
 /** Runs the director over `seconds` of music at 120 BPM. */
 function run(director: Director, seconds: number, opts: { locked?: boolean; drops?: number[] } = {}): Event[] {
@@ -15,7 +18,7 @@ function run(director: Director, seconds: number, opts: { locked?: boolean; drop
     drop = opts.drops?.some((d) => Math.abs(d - at) < STEP / 2) ? 1 : drop * 0.97;
     const locked = opts.locked ?? true;
     const beat = locked ? Math.floor(at * 2 + 1e-6) : 0;
-    const change = director.update({ dt: STEP, beatCount: beat, locked, drop, intensity: 0.8 } as MusicState, STEP);
+    const change = director.update(music(beat, locked, drop), STEP);
     if (change) events.push({ at, change, beat });
   }
   return events;
@@ -65,22 +68,21 @@ describe('director', () => {
     const at: number[] = [];
     for (let t = 0; t < 100; t += 0.25) {
       // The scenes' own step is capped, so it says less time has passed than really has.
-      const m = { dt: 0.05, beatCount: Math.floor(t * 2), locked: true, drop: 0, intensity: 0.8 } as MusicState;
-      if (director.update(m, 0.25)) at.push(t);
+      if (director.update(music(Math.floor(t * 2)), 0.25)) at.push(t);
     }
     expect(at).toEqual([32, 64, 96]);
   });
 
   test('a stalled frame does not lose a phrase change', () => {
     const director = new Director(SCENES);
-    const step = (beatCount: number, seconds: number) => director.update({ dt: 0.05, beatCount, locked: true, drop: 0, intensity: 0.8 } as MusicState, seconds);
+    const step = (beatCount: number, seconds: number) => director.update(music(beatCount), seconds);
     expect(step(63, 31.5)).toBeNull();
     expect(step(65, 1)).not.toBeNull();
   });
 
   test('coming back halfway through a phrase does not change scene', () => {
     const director = new Director(SCENES);
-    const step = (beatCount: number, seconds: number) => director.update({ dt: 0.05, beatCount, locked: true, drop: 0, intensity: 0.8 } as MusicState, seconds);
+    const step = (beatCount: number, seconds: number) => director.update(music(beatCount), seconds);
     step(63, 31.5);
     expect(step(80, 8)).toBeNull();
   });

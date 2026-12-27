@@ -59,6 +59,14 @@ describe('tempo', () => {
     }
   });
 
+  test.each([100, 128, 140])('stays right as the drums return after a breakdown (%i BPM)', (truth) => {
+    const beat = 60 / truth;
+    const frames = run(concat(fourOnFloor(truth, 32 * beat), pad(20 * beat), fourOnFloor(truth, 40 * beat)));
+    for (const f of frames.filter((g) => g.time > 54 * beat && g.beat.confidence > 0.35)) {
+      expect(Math.abs(bpm(f) / truth - 1), `heard ${bpm(f).toFixed(1)}, beat ${(f.time / beat).toFixed(0)}`).toBeLessThan(0.02);
+    }
+  });
+
   test('locks on again after the tempo changes', () => {
     const f = last(run(concat(fourOnFloor(124, 20), fourOnFloor(140, 10))));
     expect(Math.abs(bpm(f) / 140 - 1)).toBeLessThan(0.02);

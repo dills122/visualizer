@@ -134,7 +134,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     name: 'ink',
     output: lit.texture,
     update(m: MusicState, renderer: WebGPURenderer) {
-      const now = Math.floor(m.beatCount / 16);
+      const now = m.phrase * 2 + Math.floor(m.phraseBeat / 16);
       if (now !== phrase) {
         phrase = now;
         foldFrom.value = foldTo.value;

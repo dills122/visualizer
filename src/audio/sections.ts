@@ -31,6 +31,15 @@ export class SectionTracker {
     Object.assign(this, new SectionTracker());
   }
 
+  /** Move everything remembered along the clock. */
+  shift(seconds: number): void {
+    this.last += seconds;
+    this.nextSample += seconds;
+    this.lowSince += seconds;
+    this.lastDrop += seconds;
+    this.returned.at += seconds;
+  }
+
   push(bassRaw: number, levelRaw: number, time: number): { intensity: number; drop: boolean } {
     const dt = Number.isFinite(this.last) ? Math.max(0, time - this.last) : 0;
     this.last = time;

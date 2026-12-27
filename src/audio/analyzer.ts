@@ -32,6 +32,13 @@ export class Analyzer {
     this.sections.reset();
   }
 
+  /** Carry on after a gap: `gap` seconds of clock went by without any music, and it is now `time`. */
+  resume(time: number, gap: number): void {
+    this.startTime += time - this.now;
+    this.tempo.shift(gap);
+    this.sections.shift(gap);
+  }
+
   /** Stream time of the next sample to be pushed. */
   get now(): number {
     return this.startTime + this.count / this.sampleRate;

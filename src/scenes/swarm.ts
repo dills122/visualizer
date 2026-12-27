@@ -126,7 +126,7 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
     name: 'swarm',
     output: target.texture,
     update(m: MusicState, renderer: WebGPURenderer) {
-      const now = Math.floor(m.beatCount / 32);
+      const now = m.phrase;
       if (now !== phrase && morph.value >= 1) {
         shapeTo.value = now % SHAPES;
         if (phrase < 0) shapeFrom.value = shapeTo.value;
@@ -137,7 +137,7 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
         morph.value = Math.min(1, morph.value + m.dt / 3.5);
         if (morph.value === 1) shapeFrom.value = shapeTo.value;
       }
-      if (m.kick > 0.8 && shock.value > 0.9) {
+      if (m.kick > 0.65 && shock.value > 0.9) {
         shock.value = 0;
         shockPower.value = m.kick * (0.35 + 0.65 * m.intensity);
       }

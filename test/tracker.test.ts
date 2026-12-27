@@ -3,7 +3,7 @@ import { Analyzer } from '../src/audio/analyzer';
 import { SPECTRUM_BINS, type FeatureFrame } from '../src/audio/types';
 import { FlashLimiter } from '../src/music/flash';
 import { MusicTracker, heardTime, type MusicState } from '../src/music/tracker';
-import { RATE, concat, fourOnFloor, pad, songWithDrop } from './signals';
+import { RATE, concat, drone, fourOnFloor, pad, songWithDrop } from './signals';
 
 const frame = (time: number, over: Partial<FeatureFrame> = {}): FeatureFrame => ({
   time, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0,
@@ -45,7 +45,7 @@ describe('music tracker', () => {
     const states = play(fourOnFloor(128, 30));
     const [a, b] = [between(states, 10, 11)[0], between(states, 25, 26)[0]];
     expect(b.beatCount - a.beatCount).toBeCloseTo((15 * 128) / 60, -0.5);
-    for (let i = 1; i < states.length; i++) {
+    for (let i = states.findIndex((m) => m.locked) + 1; i < states.length; i++) {
       expect(states[i].beatCount - states[i - 1].beatCount).toBeLessThanOrEqual(1);
       expect(states[i].beatCount).toBeGreaterThanOrEqual(states[i - 1].beatCount);
     }
@@ -69,6 +69,12 @@ describe('music tracker', () => {
 
   test('music without a beat does not pulse', () => {
     expect(Math.max(...between(play(pad(20)), 3, 20).map((m) => m.beatPulse))).toBeLessThan(0.1);
+  });
+
+  test('a low drone does not pulse either', () => {
+    const states = between(play(drone(24)), 3, 24);
+    const rises = states.filter((m, i) => i > 0 && m.beatPulse > states[i - 1].beatPulse + 0.2).length;
+    expect(rises).toBeLessThan(3);
   });
 
   test('settles when the music stops', () => {
@@ -98,6 +104,94 @@ describe('music tracker', () => {
     expect(Math.max(...between(states, song.dropAt, song.dropAt + 1.2).map((m) => m.drop))).toBeGreaterThan(0.9);
     expect(between(states, song.dropAt + 6, song.dropAt + 7)[0].drop).toBeLessThan(0.3);
     expect(rate(song.dropAt + 2, song.dropAt + 10)).toBeGreaterThan(2 * rate(song.breakAt + 5, song.dropAt - 1));
+  });
+});
+
+describe('phrases', () => {
+  /** Song times at which a new phrase began, while playing `from`..`to` of the song. */
+  function phrases(tracker: MusicTracker, samples: Float32Array, stream: number, from: number, to: number): number[] {
+    const part = samples.subarray(Math.round(from * RATE), Math.round(to * RATE));
+    const analyzer = new Analyzer(RATE, stream);
+    tracker.add(analyzer.push(part));
+    const at: number[] = [];
+    let last: number | null = null;
+    for (let t = 0; t < to - from; t += 1 / 60) {
+      const { phrase, phraseBeat } = tracker.update(stream + t, 1 / 60, from + t);
+      if (last !== null && phrase !== last && phraseBeat < 2) at.push(from + t); // as the director sees it
+      last = phrase;
+    }
+    return at;
+  }
+  const beatsOff = (t: number, start: number, bpm: number) => {
+    const phrase = ((t - start) * bpm) / 60 / 32;
+    return (phrase - Math.round(phrase)) * 32;
+  };
+
+  test.each([100, 124, 128, 140, 174])('begin every 32 beats from the first sound at %i BPM', (bpm) => {
+    const samples = fourOnFloor(bpm, 70, { from: 0.21 });
+    const at = phrases(new MusicTracker({ reducedMotion: false }), samples, 5, 0, 70);
+    expect(at.length).toBeGreaterThanOrEqual(3);
+    for (const t of at) expect(Math.abs(beatsOff(t, 0.21, bpm)), `at ${t.toFixed(2)} s`).toBeLessThan(0.2);
+  });
+
+  test('stay in step after a seek', () => {
+    const samples = fourOnFloor(126, 120, { from: 0.1 });
+    const tracker = new MusicTracker({ reducedMotion: false });
+    phrases(tracker, samples, 5, 0, 20);
+    tracker.reset('seek');
+    const at = phrases(tracker, samples, 40, 71.3, 119);
+    expect(at.length).toBeGreaterThanOrEqual(2);
+    for (const t of at) expect(Math.abs(beatsOff(t, 0.1, 126)), `at ${t.toFixed(2)} s`).toBeLessThan(0.2);
+  });
+
+  test('stay in step after a pause', () => {
+    const samples = fourOnFloor(126, 60, { from: 0.1 });
+    const tracker = new MusicTracker({ reducedMotion: false });
+    const analyzer = new Analyzer(RATE, 0);
+    tracker.add(analyzer.push(samples.subarray(0, 20 * RATE)));
+    for (let t = 0; t < 20; t += 1 / 60) tracker.update(t, 1 / 60, t);
+    for (let t = 20; t < 27.3; t += 1 / 60) tracker.update(t, 1 / 60, 20); // no frames, and the song stands still
+    analyzer.resume(27.3, 7.3);
+    tracker.add(analyzer.push(samples.subarray(20 * RATE)));
+    let last = tracker.update(27.3, 1 / 60, 20).phrase;
+    const at: number[] = [];
+    for (let t = 27.3; t < 67; t += 1 / 60) {
+      const { phrase, phraseBeat } = tracker.update(t, 1 / 60, t - 7.3);
+      if (phrase !== last && phraseBeat < 2) at.push(t - 7.3);
+      last = phrase;
+    }
+    expect(at.length).toBeGreaterThanOrEqual(2);
+    for (const t of at) expect(Math.abs(beatsOff(t, 0.1, 126)), `at ${t.toFixed(2)} s`).toBeLessThan(0.2);
+  });
+
+  test('start again at a drop', () => {
+    const beat = 60 / 128;
+    const groove = fourOnFloor(128, 60 * beat);
+    const samples = concat(groove, pad(20 * beat), fourOnFloor(128, 100 * beat));
+    const at = phrases(new MusicTracker({ reducedMotion: false }), samples, 0, 0, 175 * beat);
+    const drop = 80 * beat;
+    const after = at.filter((t) => t > drop - 0.1);
+    expect(Math.abs(after[0] - drop)).toBeLessThan(0.6);
+    for (const t of after.slice(1)) expect(Math.abs(beatsOff(t, drop, 128))).toBeLessThan(0.2);
+    expect(after.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('a hidden tab', () => {
+  test('a drop that passed while hidden is over when the page returns', () => {
+    const song = songWithDrop(128);
+    const tracker = new MusicTracker({ reducedMotion: false });
+    const frames = new Analyzer(RATE).push(song.samples);
+    let hiddenAt = 0;
+    for (const f of frames) {
+      tracker.add([f]);
+      if (f.time < song.dropAt - 3) tracker.update(f.time, 1 / 60);
+      else if (f.time < song.dropAt + 15) tracker.keepUp(f.time);
+      else { hiddenAt = f.time; break; }
+    }
+    const back = tracker.update(hiddenAt, 18);
+    expect(back.drop).toBeLessThan(0.05);
+    expect(back.flash).toBeLessThan(0.36);
   });
 });
 
