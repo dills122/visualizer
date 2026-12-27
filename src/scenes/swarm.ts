@@ -1,5 +1,5 @@
 import { AdditiveBlending, HalfFloatType, PerspectiveCamera, RenderTarget, Scene as Graph, Sprite, SpriteNodeMaterial, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cos, cross, exp, float, floor, fract, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sin, smoothstep, sqrt, uniform, uv, vec2, vec3, vec4, cameraViewMatrix, screenUV } from '../render/tsl';
+import { Fn, abs, cos, cross, exp, float, floor, fract, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sin, smoothstep, sqrt, square, uniform, uv, vec2, vec3, vec4, cameraViewMatrix, screenUV } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { swirl3 } from '../render/noise';
 import type { Node } from '../render/tsl';
@@ -40,7 +40,7 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const k = turn.mul(2);
     const ring = cos(k.mul(1.5)).mul(0.75).add(1.75);
     const core = vec3(cos(k).mul(ring), sin(k.mul(1.5)).mul(0.95), sin(k).mul(ring));
-    const tube = u.heard(fract(a.mul(6)), b.mul(0.2)).mul(0.45).add(0.1).mul(sqrt(c));
+    const tube = u.heard(abs(fract(a.mul(6)).mul(2).sub(1)), b.mul(0.2)).mul(0.45).add(0.1).mul(sqrt(c));
     const knot = core.add(vec3(cos(b.mul(TAU)), sin(b.mul(TAU)), sin(b.mul(TAU).add(1.6))).mul(tube));
 
     // A spiral disc. Sound leaves the centre and runs out along the arms.
@@ -82,7 +82,7 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const pull = goal.sub(p).mul(loose.mul(24).add(1.2));
     const wind = swirl3(p.mul(0.55), u.flow.mul(0.4)).mul(u.mid.mul(1.5).add(u.drop.mul(7)).add(0.6));
     const r = length(p).max(0.05).toVar();
-    const front = exp(pow(r.sub(shock).div(0.4), 2).negate()).mul(shockPower);
+    const front = exp(square(r.sub(shock).div(0.4)).negate()).mul(shockPower);
     const push = p.div(r).mul(front.mul(chance(7).mul(chance(7)).mul(46).add(9))).mul(u.motion);
     const spin = cross(vec3(0, 1, 0), p).mul(u.drop.mul(1.6));
     v.addAssign(pull.add(wind).add(push).add(spin).mul(u.dt));

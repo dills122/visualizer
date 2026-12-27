@@ -1,5 +1,5 @@
 import { HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector2, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, atan, cos, dot, exp, float, fract, length, max, mix, normalize, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, abs, atan, cos, dot, exp, float, fract, length, max, mix, normalize, pow, sin, smoothstep, square, texture, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
@@ -29,7 +29,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const turn = uniform(1);
   /** How far `flow` has moved since the last frame. */
   const moved = uniform(0);
-  let lastFlow = 0;
+  let lastFlow: number | null = null;
 
   const centred = (at: Node): Node => at.sub(0.5).mul(vec2(u.aspect, 1));
   const inLiquid = (p: Node): Node => p.div(vec2(u.aspect, 1)).div(OVERSCAN).add(0.5);
@@ -61,7 +61,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const breathe = sin(u.flow.mul(0.31)).mul(0.05).add(0.09);
     const ringAt = breathe.add(loud.mul(0.24)).add(sin(angle.mul(TAU * 3).add(u.flow)).mul(0.012));
     const width = loud.mul(0.012).add(0.004);
-    const ring = exp(pow(r.sub(ringAt).div(width), 2).negate()).mul(loud.add(0.12));
+    const ring = exp(square(r.sub(ringAt).div(width)).negate()).mul(loud.add(0.12));
     const ink = ring.mul(u.beat.mul(14).add(u.level.mul(4)).add(0.5)).toVar();
     for (let i = 0; i < 3; i++) {
       const t = u.flow.mul(0.55 + i * 0.17).add(i * 2.1);
@@ -71,7 +71,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const back = path(t.sub(moved.mul(0.55 + i * 0.17))).sub(at);
       const along = dot(p.sub(at), back).div(dot(back, back).max(1e-8)).clamp(0, 1);
       const size = u.hat.mul(0.016).add(0.006);
-      ink.addAssign(exp(pow(length(p.sub(at).sub(back.mul(along))).div(size), 2).negate()).mul(u.hat.mul(14).add(u.mid.mul(4))));
+      ink.addAssign(exp(square(length(p.sub(at).sub(back.mul(along))).div(size)).negate()).mul(u.hat.mul(14).add(u.mid.mul(4))));
     }
     const added = ink.mul(u.dt).mul(1.6);
     const colour = fract(hue.add(r.mul(0.5)));
@@ -107,7 +107,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const tone = body.mul(0.42).add(abs(here.g.mul(2).sub(1)).mul(0.42)).add(veins.mul(0.35));
     const diffuse = max(dot(normal, light), 0).mul(0.85).add(0.2);
     const gloss = pow(max(dot(normal, normalize(light.add(vec3(0, 0, 1)))), 0), 70).mul(smoothstep(0.05, 0.5, here.r));
-    const rim = pow(float(1).sub(normal.z), 2).mul(body);
+    const rim = square(float(1).sub(normal.z)).mul(body);
     // Between the ink, dim smoke, so the frame is never empty.
     const q = at.sub(0.5).mul(vec2(u.aspect, 1));
     const smoke = swirl2(q.mul(0.9).add(swirl2(q.mul(0.7), u.clock.mul(0.05)).mul(0.6)), u.clock.mul(0.04));
@@ -144,7 +144,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       foldMix.value = Math.min(1, foldMix.value + m.dt / 1.6);
       hue.value = (m.beatCount * 0.137) % 1;
-      moved.value = m.flow - lastFlow;
+      moved.value = m.flow - (lastFlow ?? m.flow);
       lastFlow = m.flow;
 
       source.value = previous.texture;

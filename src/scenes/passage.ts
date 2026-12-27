@@ -80,10 +80,10 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     const beatHere = u.heard(0.05, travelled.div(PULSE_SPEED)).toVar();
     // Lines engraved at even depths of the folding. Each answers to its own pitch.
     const depth = log(found.z.add(0.02)).mul(2.6).toVar();
-    const line = smoothstep(0.1, 0.02, abs(fract(depth).sub(0.5))).mul(exp(travelled.mul(-0.4)));
+    const line = smoothstep(0.1, 0.02, abs(fract(depth).sub(0.5))).mul(exp(travelled.mul(-0.75)));
     const voiceHere = u.heard(fract(floor(depth).mul(0.37)).mul(0.7).add(0.2), travelled.div(PULSE_SPEED)).toVar();
 
-    const colour = u.palette(tone).mul(pow(lamp, 1.5).mul(0.95).add(side.mul(0.5)).add(0.03)).mul(pow(crevice, 2.2)).toVar();
+    const colour = u.palette(tone).mul(pow(lamp, 1.5).mul(1.5).add(side.mul(0.75)).add(0.03)).mul(pow(crevice, 2.2)).toVar();
     colour.addAssign(u.palette(0.95).mul(pow(lamp, 24)).mul(0.3).mul(crevice));
     const inlay = exp(seam.mul(-14));
     colour.addAssign(u.palette(0.68).mul(inlay).mul(pow(beatHere, 2).mul(3.2).add(0.1)));

@@ -48,7 +48,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const radial = vec3(cos(angle), 0, sin(angle));
   const sideways = vec3(sin(angle).negate(), 0, cos(angle));
   // From a closed bud at the heart to flat petals at the rim.
-  const lift = mix(2.7, 0.08, smoothstep(0, 1, pow(out, mix(0.95, 0.58, open)))).add(kick.mul(0.42).mul(out.add(0.25)).mul(u.motion));
+  const lift = mix(2.7, 0.08, smoothstep(0, 1, pow(out, mix(2.4, 0.58, open)))).add(kick.mul(0.42).mul(out.add(0.25)).mul(u.motion));
   const alongDirection = radial.mul(cos(lift)).add(vec3(0, 1, 0).mul(sin(lift)));
   const faceDirection = vec3(0, 1, 0).mul(cos(lift)).sub(radial.mul(sin(lift)));
   const base = radial.mul(out.mul(RADIUS)).add(vec3(0, 1, 0).mul(float(1).sub(out.mul(out)).mul(DOME)));
@@ -109,7 +109,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const tip = smoothstep(0.35, 1, vAlong);
     colour.addAssign(u.palette(0.74).mul(pow(vKick, 3)).mul(tip).mul(u.intensity.mul(0.9).add(0.25)));
     colour.addAssign(u.palette(0.9).mul(pow(vVoice, 4)).mul(pow(vAlong, 5)).mul(1.4));
-    return colour;
+    return colour.mul(u.intensity.mul(0.45).add(0.55));
   })();
 
   const mesh = new InstancedMesh(petalGrid(6, 9), material, count);
@@ -137,7 +137,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       lastFlow = m.flow;
       newest.value = (Math.floor(grown) * GOLDEN) % TAU;
       growing.value = grown % 1;
-      const wanted = Math.min(1, 0.12 + 0.75 * m.intensity + 0.3 * m.drop);
+      const wanted = Math.min(1, 0.05 + 0.85 * m.intensity + 0.3 * m.drop);
       open.value += (wanted - open.value) * (started ? 1 - Math.exp(-m.dt / 0.8) : 1);
       started = true;
 

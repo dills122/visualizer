@@ -11,3 +11,6 @@ export const {
   instanceIndex, instancedArray, int, length, log, max, min, mix, mod, mx_noise_float, mx_noise_vec3, normalize, normalLocal, positionGeometry, pow,
   reflect, screenCoordinate, screenUV, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } = tsl;
+
+/** Use this and not `pow(x, 2)`: graphics drivers disagree about raising a negative number to a power. */
+export const square = (x: Node): Node => x.mul(x);
