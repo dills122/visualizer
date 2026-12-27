@@ -1,0 +1,15 @@
+# Credits
+
+Thank you to the artists who share this music.
+
+- **[Electric Exodus](https://opengameart.org/content/electric-exodus)** by FoxSynergy. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- **[Cybermatic pulse](https://opengameart.org/content/cybermatic-pulse)** by Alexandr Zhelanov. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Artist: [SoundCloud](https://soundcloud.com/alexandr-zhelanov).
+- **[Atmospheric House II](https://opengameart.org/content/atmospheric-house-ii)** by Bogart VGM. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Artist: [Facebook](https://www.facebook.com/BogartVGM/).
+- **[Liquid Flame](https://opengameart.org/content/liquid-flame)** by Of Far Different Nature. [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Artist: [website](https://fardifferent.carrd.co).
+- **[Hyper Ultra-Racing](https://opengameart.org/content/hyper-ultra-racing)** by cynicmusic. [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Artist: [cynicmusic.com](http://cynicmusic.com), [pixelsphere.org](http://pixelsphere.org).
+- **[Drifting Beyond the Stars](https://opengameart.org/content/drifting-beyond-the-stars-background-ambient)** by Hitctrl. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+Changes: each track was converted to 160 kbps MP3 and its volume was adjusted. Licenses were read on the linked
+pages on 27 December 2026.
+
+Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo) by The Archivo Project Authors, SIL Open Font License 1.1.
