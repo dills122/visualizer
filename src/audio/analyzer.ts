@@ -1,5 +1,6 @@
 import { BandAnalyzer } from './bands';
 import { PowerSpectrum } from './fft';
+import { TempoTracker } from './tempo';
 import type { FeatureFrame } from './types';
 
 const WINDOW = 2048;
@@ -10,10 +11,12 @@ export class Analyzer {
   private readonly spectrum = new PowerSpectrum(WINDOW);
   private readonly ring = new Float32Array(WINDOW);
   private bands!: BandAnalyzer;
+  private readonly tempo: TempoTracker;
   private count = 0;
   private startTime = 0;
 
   constructor(private readonly sampleRate: number, startTime = 0) {
+    this.tempo = new TempoTracker(sampleRate / HOP);
     this.reset(startTime);
   }
 
@@ -23,6 +26,7 @@ export class Analyzer {
     this.count = 0;
     this.startTime = startTime;
     this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP);
+    this.tempo.reset();
   }
 
   push(mono: Float32Array): FeatureFrame[] {
@@ -43,7 +47,7 @@ export class Analyzer {
       level: b.level, bass: b.bass, mid: b.mid, high: b.high,
       kick: b.kick, hat: b.hat,
       spectrum: b.spectrum,
-      beat: { anchor: 0, period: 0, confidence: 0 },
+      beat: this.tempo.push(b.onset, time),
       intensity: 0,
       drop: false,
     };
