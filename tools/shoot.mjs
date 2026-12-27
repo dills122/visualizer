@@ -63,7 +63,7 @@ const result = await page.evaluate(async ({ o, width, height }) => {
       light.push([t, cell]);
     }
     const due = moments.findIndex((x) => Math.abs(x - t) <= 0.5 / fps);
-    if (due >= 0 && !shots[due]) shots[due] = canvas.toDataURL('image/png');
+    if (labels.length && due >= 0 && !shots[due]) shots[due] = canvas.toDataURL('image/png');
     await stage.renderer.backend.device?.queue.onSubmittedWorkDone();
     await new Promise((f) => setTimeout(f, 0));
   }
