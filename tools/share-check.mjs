@@ -114,7 +114,79 @@ async function timing() {
   await browser.close();
 }
 
-const all = { timing };
+/** The page itself, under the browser's own rules about sound. */
+async function wholePage() {
+  const { browser, music, page, play, pause } = await tabs({ strict: true });
+  await page.addInitScript(() => {
+    const real = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getDisplayMedia = async (options) => {
+      if (window.answer === 'no') throw new DOMException('Permission denied by user', 'NotAllowedError');
+      const stream = await real(options);
+      if (window.answer === 'without sound') for (const t of stream.getAudioTracks()) { t.stop(); stream.removeTrack(t); }
+      return (window.shared = stream);
+    };
+  });
+  await page.goto(`${server.url}?backend=webgl`);
+  const text = (selector) => page.locator(selector).first().textContent();
+  const title = () => text('.now .title');
+  const button = () => page.locator('.main').getAttribute('aria-label');
+  const listOpen = () => page.evaluate(() => document.body.classList.contains('library-open'));
+  const sharing = () => page.evaluate(() => window.shared.getAudioTracks()[0].readyState === 'live');
+  const share = () => page.getByRole('button', { name: 'follow another tab' }).click({ timeout: 5000 });
+  const following = () => until(async () => await page.locator('.deck').isVisible() && await button() === 'Stop listening' && !(await listOpen()), 20000);
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: 'shots/share-idle.png' });
+
+  await page.evaluate(() => { window.answer = 'no'; });
+  await share();
+  await page.waitForTimeout(300);
+  check('saying no changes nothing', await listOpen() && await page.locator('.deck').isHidden() && (await text('.notice')) === '');
+  await page.evaluate(() => { window.answer = 'without sound'; });
+  await share();
+  check('sharing without the sound is explained', await until(async () => /sound/.test(await text('.notice'))), await text('.notice'));
+  check('and leaves the list open', await listOpen());
+
+  await page.evaluate(() => { window.answer = ''; });
+  await share();
+  check('sharing a silent tab says what to do', await until(async () => /tab/.test(await title()) && /press play/i.test(await text('.credit')), 20000), await text('.credit'));
+  await play();
+  check('and then follows its music', await until(async () => /recorded/.test(await text('.credit'))), await text('.credit'));
+  check('nothing to seek in, skip or turn down', await page.evaluate(() => ['.scrub', '[data-do=previous]', '[data-do=next]', '.volume'].every((s) => document.querySelector(s).getClientRects().length === 0)));
+  check('controls hide, as for any music', await until(() => page.evaluate(() => document.body.classList.contains('hushed')), 9000));
+  for (const key of ['Space', 'n', 'p', 'ArrowRight', 'ArrowDown']) await page.keyboard.press(key);
+  await page.waitForTimeout(300);
+  check('keys for songs do nothing', await button() === 'Stop listening' && /tab/.test(await title()) && await sharing(), await title());
+  await page.screenshot({ path: 'shots/share-following.png' });
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'shots/share-following-narrow.png' });
+  await page.setViewportSize({ width: 960, height: 600 });
+  await pause();
+  check('says so when the music there stops', await until(async () => /press play/i.test(await text('.credit'))));
+  await play();
+
+  await page.locator('.main').click();
+  check('the stop button ends the sharing and returns to the list', await until(listOpen) && await page.locator('.deck').isHidden() && !(await sharing()));
+  await share();
+  await following();
+  await page.keyboard.press('t');
+  await page.locator('.library ol button').first().click({ timeout: 5000 });
+  check('picking a track plays it and ends the sharing', await until(async () => await button() === 'Pause', 20000) && !(await sharing()), await title());
+  await page.keyboard.press('t');
+  await share();
+  check('following again stops the track', await following() && await page.locator('.library [aria-current]').count() === 0);
+  await music.close();
+  check('closing the other tab returns to the list, and says why', await until(listOpen) && /other tab/.test(await text('.notice')), await text('.notice'));
+
+  const elsewhere = await page.context().newPage();
+  await elsewhere.addInitScript(() => { delete window.CaptureController; });
+  await elsewhere.goto(`${server.url}?backend=webgl`);
+  await elsewhere.waitForSelector('.library ol button');
+  check('a browser that cannot share sound names one that can', await elsewhere.getByRole('button', { name: 'follow another tab' }).count() === 0 && /Chrome/.test(await elsewhere.locator('.library').textContent()));
+  await browser.close();
+}
+
+const all = { timing, wholePage };
 const chosen = process.argv.slice(2);
 await Promise.all(Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run()));
 check('no page errors', errors.length === 0, [...new Set(errors)].join('; ').slice(0, 600));

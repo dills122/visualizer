@@ -4,7 +4,8 @@ import credits from '../../CREDITS.md?raw';
 import fontLicense from '../../node_modules/@fontsource-variable/archivo/LICENSE?raw';
 import threeLicense from '../../node_modules/three/LICENSE?raw';
 import type { Listing } from '../director';
-import { licenseName, licenseUrl, type Track } from '../tracks';
+import type { Credit } from '../songs';
+import type { Track } from '../tracks';
 import { parseCredits } from './credits';
 import { icons } from './icons';
 
@@ -23,8 +24,24 @@ export interface UiActions {
   fullscreen(): void;
 }
 
+/** What the player section is about. */
+export interface Showing {
+  title: string;
+  credit: Credit;
+  /** Its place in the list of tracks, if it is one of them. */
+  listed?: number;
+  /** Sound from elsewhere: nothing to seek in, skip or turn down here. */
+  live?: boolean;
+}
+
+/** Somewhere else for the music to come from, as it reads after “Pick a track, ”. */
+export interface Way {
+  text: string;
+  go(): void;
+}
+
 export interface UiState {
-  track: number | null;
+  showing: Showing | null;
   playing: boolean;
   position: number;
   duration: number;
@@ -52,8 +69,9 @@ export class Ui {
   private noticeTimer = 0;
   private state: UiState | null = null;
   private scrubbing = false;
+  private main = '';
 
-  constructor(private readonly root: HTMLElement, private readonly tracks: Track[], scenes: readonly Listing[], actions: UiActions) {
+  constructor(private readonly root: HTMLElement, tracks: Track[], scenes: readonly Listing[], actions: UiActions, ways: Way[] = [], hint = '') {
     const groups = [...new Set(scenes.map((s) => s.group))];
     root.innerHTML = `
       <header>
@@ -61,7 +79,10 @@ export class Ui {
         <button type="button" data-do="credits" class="text">Credits</button>
       </header>
       <section class="library" aria-labelledby="pick">
-        <h2 id="pick">Pick a track</h2>
+        <div class="lead">
+          <h2 id="pick">Pick a track</h2><span class="ways"></span>
+          <p class="hint"></p>
+        </div>
         <ol></ol>
       </section>
       <section class="picker" id="scenes" aria-label="Scenes">
@@ -101,6 +122,15 @@ export class Ui {
         <button type="button" data-do="close" class="text">Close</button>
       </dialog>`;
     this.$ = (selector) => root.querySelector<HTMLElement>(selector)!;
+
+    this.$('.ways').append(...ways.flatMap(({ text, go }, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+      button.addEventListener('click', go);
+      return [i === ways.length - 1 ? ', or ' : ', ', button];
+    }));
+    this.$('.hint').textContent = hint;
 
     const list = this.$('ol');
     tracks.forEach((track, i) => {
@@ -172,7 +202,7 @@ export class Ui {
   }
 
   showLibrary(open: boolean): void {
-    if (!open && this.state?.track === null) return; // nothing to go back to yet
+    if (!open && !this.state?.showing) return; // nothing to go back to yet
     document.body.classList.toggle('library-open', open);
     this.$('.library').inert = !open;
     this.$('[data-do="library"]').setAttribute('aria-expanded', String(open));
@@ -182,7 +212,7 @@ export class Ui {
 
   /** The list of scenes stays open while choosing, so several can be tried in a row. */
   showScenes(open: boolean): void {
-    if (open && this.state?.track == null) return; // the button for it is not showing yet
+    if (open && !this.state?.showing) return; // the button for it is not showing yet
     document.body.classList.toggle('scenes-open', open);
     this.$('.picker').inert = !open;
     this.$('[data-do="scenes"]').setAttribute('aria-expanded', String(open));
@@ -193,14 +223,14 @@ export class Ui {
   render(next: UiState): void {
     const before = this.state;
     this.state = next;
-    const track = next.track === null ? null : this.tracks[next.track];
-    if (before?.track !== next.track) this.showTrack(track, next.track);
-    if (before?.playing !== next.playing) {
-      const main = this.$('.main');
-      main.innerHTML = next.playing ? icons.pause : icons.play;
-      main.setAttribute('aria-label', next.playing ? 'Pause' : 'Play');
-      this.wake();
+    if (!before || JSON.stringify(before.showing) !== JSON.stringify(next.showing)) this.show(next.showing);
+    const main = next.showing?.live ? 'stop' : next.playing ? 'pause' : 'play';
+    if (this.main !== main) {
+      this.main = main;
+      this.$('.main').innerHTML = icons[main];
+      this.$('.main').setAttribute('aria-label', { stop: 'Stop listening', pause: 'Pause', play: 'Play' }[main]);
     }
+    if (before?.playing !== next.playing) this.wake();
     if (before?.scene !== next.scene || before?.auto !== next.auto) {
       for (const b of this.root.querySelectorAll<HTMLElement>('[data-scene]')) {
         b.setAttribute('aria-pressed', String(b.dataset.scene === next.scene));
@@ -237,15 +267,16 @@ export class Ui {
     this.$('.time').textContent = `${clock(seconds)} / ${clock(duration)}`;
   }
 
-  private showTrack(track: Track | null, index: number | null): void {
-    this.$('.deck').hidden = !track;
+  private show(showing: Showing | null): void {
+    this.$('.deck').hidden = !showing;
+    this.$('.deck').classList.toggle('live', !!showing?.live);
     this.root.querySelectorAll('.library ol button').forEach((b, i) => {
-      if (i === index) b.setAttribute('aria-current', 'true');
+      if (i === showing?.listed) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     });
-    if (!track) return;
-    this.$('.now .title').textContent = track.title;
-    this.$('.credit').replaceChildren(link(track.source, track.artist), ', ', link(licenseUrl(track.license), licenseName(track.license)));
+    if (!showing) return;
+    this.$('.now .title').textContent = showing.title;
+    this.$('.credit').replaceChildren(...showing.credit.map((part) => (typeof part === 'string' ? part : link(part.href, part.text))));
   }
 
   private fillCredits(): void {
