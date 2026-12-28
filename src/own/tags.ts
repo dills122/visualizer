@@ -18,7 +18,7 @@ export async function readTags(file: Blob): Promise<Tags> {
   if (start.startsWith('fLaC')) return { ...tags, ...await flac(pieces, end) };
   if (start.startsWith('OggS')) return ogg(pieces);
   if (start.startsWith('ftyp', 4)) return mp4(pieces);
-  if (/^RIFF.{4}WAVE/s.test(start)) return wav(pieces);
+  if (/^(RIFF|RF64).{4}WAVE/s.test(start)) return wav(pieces);
   return { ...await id3v1(new Pieces(file)), ...tags };
 }
 

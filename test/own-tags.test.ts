@@ -198,6 +198,11 @@ describe('WAV tags', () => {
     expect(await read(wav(format, bytes(latin('LIST'), little(info.length), info)))).toEqual({ title: 'Song', artist: 'Band' });
   });
 
+  test('in the variant for files over 4 GB', async () => {
+    const rest = chunk('LIST', latin('INFO'), chunk('INAM', latin('Song')));
+    expect(await read(latin('RF64'), little(0xffffffff), latin('WAVE'), chunk('ds64', new Uint8Array(28)), rest)).toEqual({ title: 'Song' });
+  });
+
   test('kept as ID3', async () => {
     const tag = id3(3, frame(3, 'TIT2', text.latin('Song')));
     expect(await read(wav(format, chunk('data', music), chunk('id3 ', tag)))).toEqual({ title: 'Song' });
