@@ -3,6 +3,20 @@
 Music visuals for the browser, in the spirit of the ones that shipped with desktop players in the 2000s.
 Twenty scenes follow the tempo, the beat, the pitch and the shape of a song.
 
+**[Open it](https://dills122.github.io/visualizer/)**
+
+## Any music, from another tab
+
+In Chrome or Edge on a computer, the scenes can follow whatever plays in another tab, such as YouTube:
+
+1. Start the music in its own tab.
+2. On the page, choose “follow another tab”, pick that tab, and leave the switch for its sound on.
+
+The page listens and draws. It records nothing, sends nothing, and leaves the other tab as it is. On Windows and ChromeOS,
+sharing the entire screen with its sound lets it follow a music app as well.
+
+## The scenes
+
 | Classics | How the originals worked, rebuilt |
 |---|---|
 | Warp | MilkDrop: the last frame is warped, dimmed and drawn over with the live sound |
@@ -46,7 +60,7 @@ It needs Node 22.18 or newer. It uses WebGPU where the browser has it and WebGL 
 
 | Key | Does |
 |---|---|
-| Space | Play or pause |
+| Space | Play or pause (songs played here only) |
 | ← → | Back or forward 5 seconds |
 | ↑ ↓ | Volume |
 | N, P | Next or previous track |
@@ -80,11 +94,14 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   graphics driver restarts.
 - `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat. The order is
   shuffled, and scenes marked `calm` are never chosen for a drop.
+- `src/audio/share.ts` asks the browser for the sound of another tab.
 
 **To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`. Then look at it on both backends with
 `npm run shoot`, and measure its flashing.
 
-**To add another sound source**, such as a shared browser tab, pass it to `Player.connect()`.
+**To add another sound source**, pass its stream to `follow()` in `src/main.ts`. That sound is analysed and never played,
+since it can be heard already. Nobody says when a song starts or stops there, so `LiveAnalyzer` takes a silence for the end
+of one and finds the beat afresh.
 
 ## Checks
 
@@ -93,6 +110,7 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 | `npm test` | Tempo, drops, timing, flash limit, scene changes, against synthetic music with known answers |
 | `npm run check:player` | Live playback and analysis in a real browser |
 | `npm run check:ui` | The page itself: controls, shortcuts, focus, errors, layout |
+| `npm run check:share` | Follows the music in one real browser tab from another: tempo, timing, starting and stopping |
 | `npm run check:build` | The production build plays a track |
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
@@ -115,11 +133,13 @@ Everything so far ran in Chromium on Linux, drawing without a graphics card. The
 - speed and smoothness on real graphics cards, laptops and phones, and how long the page takes to start on them
 - Safari and Firefox
 - timing through real wireless headphones: browsers differ in how well they report the delay
+- following YouTube itself: the checks share a tab of their own, and never a real site
+- following a whole computer on Windows and ChromeOS, which other systems do not offer
 - flashing is measured from small pictures of a few moments, which is a guide and not a medical guarantee
 
 ## What comes next
 
-Other places for the music to come from: a shared browser tab first, then YouTube and others. They are listed under
+More places for the music to come from. They are listed under
 [integrations](https://github.com/dills122/visualizer/issues?q=is%3Aissue+label%3Aintegration).
 
 ## Credits
