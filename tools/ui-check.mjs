@@ -267,17 +267,19 @@ async function trackList() {
     const r = b.getBoundingClientRect();
     return [r.top + 4, r.bottom - 4].some((y) => document.elementFromPoint(r.left + 12, y)?.closest('button') !== b);
   }).map((b) => b.querySelector('.title').textContent));
-  await Promise.all([[1920, 1080], [1440, 900], [1024, 768], [1280, 640], [844, 390], [390, 844]].map(async ([width, height]) => {
-    const page = await open(width, height, () => {}, browser, null);
+  const page = await open(1920, 1080, () => {}, browser, null);
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1024, 768], [1280, 640], [844, 390], [390, 844]]) {
+    await page.setViewportSize({ width, height });
     // The player takes up room below the list once something plays. On phones the list then scrolls.
     const small = Math.min(width, height) < 460;
-    const player = () => page.evaluate(() => { document.querySelector('.deck').hidden = false; });
-    if (!small) await player();
+    const player = (shown) => page.evaluate((on) => { document.querySelector('.deck').hidden = !on; }, shown);
+    await player(!small);
+    await page.locator('.library').evaluate((e) => { e.scrollTop = 0; });
     await page.screenshot({ path: `shots/ui-tracks-${width}.png` });
     const size = `${width} by ${height}`;
     const first = await covered(page);
     if (width > 460) check(`every track can be seen at ${size}`, first.length === 0, first.join());
-    await player();
+    await player(true);
     const last = page.locator('.library ol button').last();
     await last.scrollIntoViewIfNeeded();
     await page.locator('.library').evaluate((e) => { e.scrollTop = e.scrollHeight; });
@@ -285,8 +287,8 @@ async function trackList() {
     check(`the last track can be reached at ${size}`, !end.includes(await last.locator('.title').textContent()), end.join());
     const cut = await page.evaluate(() => [...document.querySelectorAll('.library .title, .library .genre')].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.textContent));
     check(`no track runs off the side at ${size}`, cut.length === 0, cut.join());
-    await page.close();
-  }));
+  }
+  await page.close();
 }
 
 /** Runs alone: with other pages drawing, a machine without a graphics card can fall seconds behind and miss the drop. */

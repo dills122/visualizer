@@ -97,6 +97,7 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
 | `node tools/listen.mjs song.mp3` | Prints the tempo, energy and drops heard in any audio file (needs ffmpeg) |
+| `npm run shoot -- --scene ink --track 7 --at 30,95` | Draws one scene at chosen seconds of a bundled track, in `shots/` |
 | `npm run shoot -- --scene ink --flash` | Measures flashing against the limit in WCAG 2.3.1, under a very fast beat, or a bundled track with `--track 0 --from 37` |
 
 The browser checks use Playwright, which `npm install` adds. It needs its own browser once:
