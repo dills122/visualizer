@@ -60,6 +60,10 @@ The scenes were written for this project, on ideas other people worked out and s
 - Magma: distances to the edges of cells as taught by Inigo Quilez, on the cells of Steven Worley.
 - Frost: the growing rule of Clifford Reiter, for the crystals Wilson Bentley photographed.
 - Slime: cells that sense, turn and leave a trail, after Jeff Jones's model of Physarum.
+- Cascade: Fountain Music by Binary Minded Software, and the fountains of Windows Media Player and Advanced Visualization
+  Studio, for the idea; ripples by the wave equation of Jean le Rond d'Alembert.
+- Silk: the waves behind the menus of the PlayStation 3 and the Ribbons of Windows Media Player, for the idea; the gleam
+  along threads after James Kajiya and Timothy Kay.
 - Plasma: the globe Nikola Tesla first lit, and Bill Parker later made.
 
 Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.
