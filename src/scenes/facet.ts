@@ -3,10 +3,10 @@ import { Fn, atan, attribute, cos, exp, float, floor, fract, length, max, min, m
 import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
-import { gold, heightAt } from '../render/voice';
+import { gold } from '../render/voice';
 import { AXES, EVEN, blocksIn } from './penrose';
 import type { Scene, SceneFactory } from './scene';
-import { Notes } from './singer';
+import { Notes, heightOf } from './singer';
 
 /** Half the width of the floor. Curled up all the way, its two edges meet overhead. */
 const HALF = 13;
@@ -15,7 +15,7 @@ const FULL = Math.PI / HALF;
 const SLOW = 0.075;
 
 /** Where a block is drawn, on its way to where it belongs. */
-interface Glide { x: number; y: number; seen: number }
+interface Glide { x: number; y: number; seen: number; gold: number }
 
 /**
  * A floor of Penrose's tiles, raised into blocks that never repeat. On the beat the pattern shifts and blocks glide past
@@ -27,8 +27,6 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const most = quality === 'high' ? 1500 : 1100;
   const curl = uniform(0.01);
   const time = uniform(0);
-  /** Seconds since the last new note. */
-  const since = uniform(9);
 
   const geometry = blockShape();
   const places = new InstancedBufferAttribute(new Float32Array(most * 4), 4);
@@ -45,21 +43,19 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   material.side = DoubleSide;
   const middle = place.xy.add(axes.xy.add(axes.zw).mul(0.5));
   const away = length(middle);
-  const kind = place.w; // which of the ten ways a block can lie
+  const kind = floor(place.w); // which of the ten ways a block can lie
   const own = fract(kind.mul(0.2));
-  // Blocks are heavy: what they hear is spread over half a second, or their edges would flicker.
+  // Blocks are heavy: what they hear is spread over a second, or their edges would flicker.
   const heavy = (pitch: Node): Node => {
     const age = away.mul(SLOW);
-    return u.heardSoftly(pitch, age).add(u.heardSoftly(pitch, age.add(0.14))).add(u.heardSoftly(pitch, age.add(0.28))).div(3);
+    return [0, 0.18, 0.36, 0.54, 0.72].map((later) => u.heardSoftly(pitch, age.add(later))).reduce((a, b) => a.add(b)).div(5);
   };
   const voice = heavy(fract(kind.mul(0.137)).mul(0.75).add(0.03));
   const beat = heavy(float(0.05));
-  // The singer writes its tune on the floor: a ridge of golden blocks that sets out in front of the viewer and runs away
-  // down the hall, to the left for low notes and to the right for high ones.
-  const written = u.sung(middle.y.sub(4).max(0).mul(0.2));
-  const ridge = smoothstep(0.1, 0.6, written.x).mul(exp(square(middle.x.sub(heightAt(written.y).mul(6)).div(1.7)).negate())).mul(smoothstep(2, 6, middle.y));
-  const call = exp(since.mul(-5)).mul(exp(square(length(middle.sub(vec2(heightAt(u.pitch).mul(6), 6))).sub(since.mul(9)).div(1.6)).negate()));
-  const tall = ridge.mul(2.8).add(call.mul(1.1)).add(square(voice).mul(1.3).add(beat.mul(0.2)).add(0.3)).add(place.z);
+  // The singer raises the blocks it touches, further to the right for higher notes, and turns them to gold. They sink
+  // again slowly, so its tune stays standing for a while.
+  const raised = fract(place.w).div(0.99);
+  const tall = smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.4).add(beat.mul(0.05)).add(0.3)).add(place.z);
 
   material.positionNode = Fn(() => {
     const at = vec2(positionGeometry.x, positionGeometry.y).sub(0.5).mul(0.955).add(0.5).toVar();
@@ -76,10 +72,9 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const which = varying(face);
   const hue = varying(own);
   const loud = varying(voice);
-  const thump = varying(beat);
   const distance = varying(away);
   const high = varying(tall);
-  const gilt = varying(ridge.add(call.mul(0.5)).min(1));
+  const gilt = varying(smoothstep(0.1, 0.5, raised));
   material.colorNode = Fn(() => {
     const edge = min(min(across.x, across.x.oneMinus()), min(across.y, across.y.oneMinus())).mul(2).clamp(0, 1).toVar(); // at the rim it can be read from just outside
     const clear = smoothstep(22, 9, distance).toVar();
@@ -91,18 +86,18 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     top.mulAssign(smoothstep(0, 0.1, min(within, within.oneMinus())).mul(0.3).add(0.7).max(clear.oneMinus()));
     // A ball in the middle of every block, lit from one side, that swells with its pitch.
     const c = across.sub(0.5).toVar();
-    const ball = length(c).div(loud.mul(0.2).add(0.16)).toVar();
-    const shine = smoothstep(1.4, 0, length(c.sub(vec2(-0.05, 0.06))).div(loud.mul(0.2).add(0.16)));
+    const ball = length(c).div(loud.mul(0.05).add(0.22)).toVar();
+    const shine = smoothstep(1.4, 0, length(c.sub(vec2(-0.05, 0.06))).div(loud.mul(0.05).add(0.22)));
     top.assign(mix(top, u.dye(hue.add(0.5)).mul(shine.mul(0.8).add(0.3)), smoothstep(1.03, 0.97, ball)));
-    top.mulAssign(loud.mul(0.35).add(thump.mul(0.12)).add(0.56));
+    top.mulAssign(loud.mul(0.1).add(0.7));
     // Each side its own shade, so every block stands up.
     const shade = fract(which.mul(0.37).add(0.1)).mul(0.25).add(0.5);
     const rungs = fract(lift.mul(high).mul(3.5)).toVar();
     const wall = u.dye(hue.add(0.2).add(floor(lift.mul(high).mul(3.5)).mul(0.2))).mul(shade).mul(rungs.mul(0.25).add(0.75)).mul(lift.mul(0.55).add(0.45));
     const paint = mix(wall, top, smoothstep(0.5, 0.4, which)).toVar();
-    const gilded = gold(within).mul(mix(shade, float(0.95), smoothstep(0.5, 0.4, which)));
+    const gilded = gold(within).mul(mix(square(shade).mul(lift.mul(0.6).add(0.4)), float(1.05), smoothstep(0.5, 0.4, which)));
     paint.assign(mix(paint, gilded, gilt.mul(0.9)));
-    paint.mulAssign(max(paint.r, max(paint.g, paint.b)).mul(0.65).add(0.65)); // deeper darks, brighter lights
+    paint.mulAssign(max(paint.r, max(paint.g, paint.b)).mul(1).add(0.52)); // deeper darks, brighter lights
     const night = u.dye(0.6).mul(0.06);
     return mix(night, paint, exp(square(distance.div(far * 0.62)).negate()));
   })();
@@ -133,6 +128,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const glides = new Map<string, Glide>();
   const notes = new Notes();
+  let reach = 1.5;
   let ahead = 0;
   let shifted = 0;
   let due = 0;
@@ -154,15 +150,19 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.35 + 0.65 * u.motion.value;
-      ahead += m.dt * (0.22 + 0.33 * m.intensity + 0.2 * m.level + 0.8 * m.drop) * calm;
+      ahead += m.dt * (0.2 + 0.24 * m.intensity + 0.08 * m.level + 0.8 * m.drop) * calm;
       wander = (wander + m.dt * (0.18 + 0.2 * m.intensity) * calm) % (Math.PI * 200);
       time.value = wander;
-      since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
+      // A new note strikes a wider patch than one that is held.
+      reach = notes.begins(m) ? 2.6 : 1.5 + (reach - 1.5) * Math.exp(-m.dt * 5);
+      const voice = Math.min(1, m.lead * 1.5);
+      const [singerX, singerY] = [heightOf(m.pitch) * 5.5, 6 + 2.2 * Math.sin(wander * 1.7)];
+      const [rise, sink] = [1 - Math.exp(-m.dt * 7), 1 - Math.exp(-m.dt * 0.55)];
       if (m.beatCount !== beatSeen) {
         beatSeen = m.beatCount;
         due += (0.035 + 0.05 * m.bass) * calm;
       }
-      due += m.dt * (0.02 + 0.09 * m.lead + 0.35 * m.drop) * calm;
+      due += m.dt * (0.02 + 0.35 * m.drop) * calm;
       const step = due * (1 - Math.exp(-m.dt * 9));
       due -= step;
       shifted += step;
@@ -174,12 +174,15 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       for (const b of blocks) {
         if (n >= most) break;
         let g = glides.get(b.name);
-        if (!g) glides.set(b.name, g = { x: b.x, y: b.y, seen: stamp });
+        if (!g) glides.set(b.name, g = { x: b.x, y: b.y, seen: stamp, gold: 0 });
         g.seen = stamp;
         g.x += (b.x - g.x) * settle;
         g.y += (b.y - g.y) * settle;
+        const [offX, offY] = [g.x + (AXES[b.r][0] + AXES[b.s][0]) / 2 - singerX, g.y - ahead + (AXES[b.r][1] + AXES[b.s][1]) / 2 - singerY];
+        const touched = voice * Math.exp(-(offX * offX + offY * offY) / (reach * reach));
+        g.gold += (touched - g.gold) * (touched > g.gold ? rise : sink);
         const left = Math.min(1, Math.hypot(b.x - g.x, b.y - g.y));
-        places.setXYZW(n, g.x, g.y - ahead, 3.2 * left * (1 - left), b.r + b.s + (b.s - b.r === 1 || b.s - b.r === 4 ? 0 : 5));
+        places.setXYZW(n, g.x, g.y - ahead, 3.2 * left * (1 - left), b.r + b.s + (b.s - b.r === 1 || b.s - b.r === 4 ? 0 : 5) + 0.99 * g.gold);
         sides.setXYZW(n, AXES[b.r][0], AXES[b.r][1], AXES[b.s][0], AXES[b.s][1]);
         n++;
       }
@@ -200,7 +203,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       renderer.setRenderTarget(target);
       renderer.render(graph, camera);
       renderer.setRenderTarget(null);
-      fresh.value = begun ? afterglow(m.dt, 0.07) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.06) : 1;
       begun = true;
       canvas.advance(renderer, () => quad.render(renderer));
     },
