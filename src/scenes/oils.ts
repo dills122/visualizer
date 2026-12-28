@@ -109,15 +109,19 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const body = float(0).toVar();
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU;
-      body.addAssign(read(Math.cos(a) * 9, Math.sin(a) * 9).r.div(6));
+      const far = i % 2 ? 24 : 8;
+      body.addAssign(read(Math.cos(a) * far, Math.sin(a) * far).r.div(6));
     }
     const is = smoothstep(0.42, 0.58, seen.r).toVar();
     // Two families of colour at a time, one for oil and one for water. Every pour differs a little within its own.
-    const oil = u.dye(family.add(seen.y.mul(0.2)).add(other * 0.12));
-    const water = u.dye(family.add(0.5).add(seen.z.mul(0.15)).add(other * 0.1));
+    // A pool is never one flat colour: the hue drifts from its rim to its middle, and across the plate.
     const thick = mix(body.oneMinus(), body, is).toVar();
-    // Dye lets less light through the thicker it lies.
-    const colour = mix(water.mul(thick.mul(-0.65).add(1.0)), oil.mul(thick.mul(-0.8).add(1.45)), is).toVar();
+    const drift = thick.mul(0.16).add(sin(dot(vec2(at), vec2(3.1, 4.3 - other * 6)).add(seen.y.mul(2))).mul(0.09)).toVar();
+    const oil = u.dye(family.add(seen.y.mul(0.24)).add(other * 0.38).add(drift));
+    const water = u.dye(family.add(0.5).add(seen.z.mul(0.2)).add(other * 0.31).sub(drift));
+    // Dye lets less light through the thicker it lies, and some pours are stronger than others.
+    const strong = seen.z.mul(0.28).add(1);
+    const colour = mix(water.mul(thick.mul(-0.75).add(1.05)), oil.mul(thick.mul(-0.95).add(1.5)), is).mul(strong).toVar();
     const edge = seen.r.mul(seen.r.oneMinus()).mul(4).toVar();
     return { colour, bend, edge, seen };
   };
@@ -142,7 +146,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
     light.mulAssign(lower.edge.mul(0.5).oneMinus());
     light.addAssign(u.dye(fract(upper.seen.a.mul(0.3).add(r))).add(0.12).mul(pow(max(caught, 0), 3)).mul(0.9));
     // Real dyes are purer than a product of three numbers makes them.
-    light.assign(max(mix(vec3(dot(light, vec3(0.3, 0.5, 0.2))), light, 1.5), 0));
+    light.assign(max(mix(vec3(dot(light, vec3(0.3, 0.5, 0.2))), light, 1.22), 0));
     light.mulAssign(max(light.r, max(light.g, light.b)).mul(1.3).add(0.6));
     return vec4(mix(lit.picture.sample(uv()).rgb, light.clamp(0, 6), fresh), 1);
   })() as Node;
@@ -174,7 +178,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
         hue.value = (Math.floor(count / 6) * 2.51 + (count % 6) * 0.35) % TAU;
         presses[count % PRESSES].value.set(Math.cos(a) * r * u.aspect.value, Math.sin(a) * r, (0.035 + 0.06 * m.bass + 0.03 * m.intensity) * calm, hue.value + (count % 3 === 2 ? 2.7 : 0));
       }
-      if (due) spray.value.set(count % 97, 0, 0.05 + 0.13 * m.high + 0.06 * m.intensity, 1);
+      if (due) spray.value.set(count % 97, 0, 0.1 + 0.14 * m.high + 0.06 * m.intensity, 1);
       if (m.drop > 0.97) spray.value.set((count + 40) % 97, 0, 0.6, 1);
       spray.value.y = Math.min(1, spray.value.y + m.dt * 4);
       if (spray.value.y >= 1) spray.value.w = 0;
@@ -193,7 +197,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
         early = 40;
         fresh.value = 1;
       } else {
-        fresh.value = afterglow(m.dt, 0.05);
+        fresh.value = afterglow(m.dt, 0.02);
       }
       const steps = 1 + Math.min(early, 4);
       early = Math.max(0, early - 4);

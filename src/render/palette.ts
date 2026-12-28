@@ -57,7 +57,10 @@ export function dyes(stops: Rgb[]): Rgb[] {
   const widest = gaps.indexOf(Math.max(...gaps));
   const added = [1, 2].map((i) => (own[widest] + (gaps[widest] * i) / 3) % 1);
   return [...own, ...added].sort((a, b) => a - b).map((hue) => {
-    const c = pure(hue).map((v) => 0.015 + 0.985 * v) as Rgb;
+    // Pure red flashes more dangerously than any other colour, so near red the rest is never quite missing.
+    const red = Math.max(0, 1 - 6 * Math.min(hue, 1 - hue));
+    const least = 0.015 + 0.15 * red;
+    const c = pure(hue).map((v) => least + (1 - least) * v) as Rgb;
     const k = (0.22 / luminance(c)) ** 0.25;
     return c.map((v) => v * k) as Rgb;
   });

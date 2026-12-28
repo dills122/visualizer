@@ -25,7 +25,7 @@ describe('palettes', () => {
       expect(mixed).toHaveLength(DYES);
       const hues = mixed.map(hueOf);
       for (let i = 1; i < DYES; i++) expect(hues[i], `${p.name} dye ${i}`).toBeGreaterThanOrEqual(hues[i - 1]);
-      for (const c of mixed) expect(Math.min(...c) / Math.max(...c), p.name).toBeLessThan(0.05);
+      for (const c of mixed) expect(Math.min(...c) / Math.max(...c), p.name).toBeLessThan(0.17);
     }
   });
 
@@ -37,5 +37,9 @@ describe('palettes', () => {
       const light = mixed.map(luminance);
       expect(Math.max(...light) / Math.min(...light), p.name).toBeLessThan(6);
     }
+  });
+
+  test('no dye is the saturated red that must not flash', () => {
+    for (const p of PALETTES) for (const [r, g, b] of dyes(p.stops)) expect(r / (r + g + b), p.name).toBeLessThan(0.78);
   });
 });
