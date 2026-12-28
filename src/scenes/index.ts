@@ -13,6 +13,7 @@ import { createJulia } from './julia';
 import { createMagnet } from './magnet';
 import { createMandala } from './mandala';
 import { createMarble } from './marble';
+import { createMeadow } from './meadow';
 import { createNest } from './nest';
 import { createOils } from './oils';
 import { createPassage } from './passage';
@@ -56,4 +57,5 @@ export const SCENES: readonly Entry[] = [
   { name: 'gaze', group: 'Trips', make: createGaze },
   { name: 'oils', group: 'Trips', make: createOils },
   { name: 'mandala', group: 'Trips', make: createMandala },
+  { name: 'meadow', group: 'Trips', make: createMeadow },
 ];
