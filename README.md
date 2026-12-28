@@ -117,8 +117,18 @@ Everything so far ran in Chromium on Linux, drawing without a graphics card. The
 - timing through real wireless headphones: browsers differ in how well they report the delay
 - flashing is measured from small pictures of a few moments, which is a guide and not a medical guarantee
 
+## What comes next
+
+Other places for the music to come from: a shared browser tab first, then YouTube and others. They are listed under
+[integrations](https://github.com/dills122/visualizer/issues?q=is%3Aissue+label%3Aintegration).
+
 ## Credits
 
 Tracks and their licenses, and the people whose ideas the scenes build on, are listed in [CREDITS.md](CREDITS.md), which
 the page also shows under “Credits”. The typeface is
 [Archivo](https://github.com/Omnibus-Type/Archivo), under the SIL Open Font License.
+
+## License
+
+The code is under the [MIT License](LICENSE). The songs in `public/tracks/` are not: each keeps its own license, listed in
+[CREDITS.md](CREDITS.md).
