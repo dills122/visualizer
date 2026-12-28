@@ -26,7 +26,7 @@ The scenes were written for this project, on ideas other people worked out and s
   [Butterchurn](https://github.com/jberg/butterchurn). The sums for its warp are MilkDrop's.
 - Phosphor: [Geiss](https://github.com/geissomatik/geiss) by Ryan Geiss.
 - Scope: superscopes from [Advanced Visualization Studio](https://github.com/grandchild/vis_avs) by Nullsoft.
-- Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group.
+- Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group, for the motes and for the many ways of drawing them.
 - Flame: fractal flames by Scott Draves, after [flam3](https://github.com/scottdraves/flam3) and Electric Sheep.
 - Dive: perturbation by K. I. Martin, with rebasing by Zhuoran; sizes of the small copies after Robert Munafo and
   Claude Heiland-Allen.

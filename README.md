@@ -43,7 +43,7 @@ more than about four seconds sounds like a fan to it.
 | Phosphor | Geiss: pure brightness, smeared along one flow after another, then coloured |
 | Scope | AVS superscopes: the sound wound around globes, tunnels and knots |
 | Range | Windows Media Player's bars, as a landscape that remembers |
-| Magnet | Magnetosphere, once the iTunes visualizer: charged dust and field lines |
+| Magnet | Magnetosphere, once the iTunes visualizer: charged motes round magnets, drawn in seven ways, from field lines to cut paper |
 
 | Fractals | |
 |---|---|
