@@ -175,10 +175,10 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const from = length(q.sub(vec2(singer.x, singer.y.mul(-0.8).add(0.34)))).sub(singer.z.mul(1.25)).toVar();
     sung.addAssign(exp(square(from.div(0.035)).negate()).mul(exp(singer.z.mul(-3))).mul(singer.w));
     sung.assign(sung.min(1.3));
-    const song = mix(vec3(0.75), turnHue(u.palette(0.9), 2.4), 0.75).toVar();
-    // Little brighter than what it lies over, or quick singing would flash.
+    const song = mix(vec3(0.75), turnHue(u.palette(0.9), 2.4), 0.9).toVar();
+    // Brighter than what it lies over by a fixed share. One brightness for all of it would flash with quick singing.
     const light = vec3(0.2126, 0.7152, 0.0722);
-    const near = song.mul(dot(skin, light).mul(1.15).add(0.1).div(dot(song, light))).min(2);
+    const near = song.mul(dot(skin, light).mul(2).add(0.35).div(dot(song, light))).min(2.4);
     skin.assign(mix(skin, near, sung.mul(0.95).min(1)));
     const c = skin.mul(lit.mul(1.45).add(0.22)).mul(flesh).mul(h.mul(0.3).add(0.55)).toVar();
     // Wherever it is thickest it glows from inside, and it is wet.
