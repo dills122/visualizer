@@ -45,6 +45,8 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const press = uniform(0);
   let sweep = 0;
   let written = false;
+  let lastNote = 0;
+  let rested = 9;
   let reached = 0.2;
 
   const step = new NodeMaterial();
@@ -148,7 +150,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const sung = (n: Node): Node => {
       const off = length(fold(p, n).sub(fold(pen, n))).toVar();
       const bead = exp(off.mul(-30)).mul(0.8).add(exp(square(off.div(press.mul(0.02).add(0.012))).negate()).mul(1.6)).mul(press);
-      return bead.add(exp(square(off.sub(u.note.oneMinus().mul(0.16)).div(0.007)).negate()).mul(u.note).mul(press).mul(0.9));
+      return bead.add(exp(square(off.sub(u.note.oneMinus().mul(0.24)).div(0.011)).negate()).mul(u.note).mul(press).mul(0.9));
     };
     now.addAssign(turnHue(u.palette(0.84), 1.7).mul(mix(sung(foldFrom), sung(foldTo), foldMix)));
     return vec4(mix(lit.picture.sample(uv()).rgb, now, fresh), 1);
@@ -183,7 +185,15 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       penBefore.value.copy(pen.value);
       reached += (0.07 + 0.36 * m.pitch - reached) * (1 - Math.exp(-m.dt / 0.06));
       pen.value.set(Math.cos(sweep) * reached * 1.15, Math.sin(sweep) * reached);
-      if (!written || press.value < 0.02) penBefore.value.copy(pen.value); // it was lifted in between
+      rested += m.dt;
+      const struck = m.note > lastNote + 0.2 && rested > 0.15;
+      if (struck) { // every note is a new stroke, begun somewhere else round the ring
+        rested = 0;
+        sweep += 2.39996;
+        pen.value.set(Math.cos(sweep) * reached * 1.15, Math.sin(sweep) * reached);
+      }
+      lastNote = m.note;
+      if (struck || !written || press.value < 0.02) penBefore.value.copy(pen.value); // it was lifted in between
       written = true;
       press.value = Math.min(1, m.lead * 1.3) * (0.4 + 0.6 * u.motion.value);
 

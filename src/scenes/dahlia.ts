@@ -167,7 +167,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
         shed.value.set(sungAt.value, Math.min(1, m.lead * 1.35));
       }
       lastNote = m.note;
-      shed.value.x += m.dt * 0.55;
+      shed.value.x = Math.min(2, shed.value.x + m.dt * 0.7);
       shed.value.y *= Math.exp(-m.dt / 0.35);
       orbit += m.dt * (0.05 + 0.09 * m.intensity) * calm;
       const tilt = 0.62 + Math.sin(orbit * 1.3) * 0.28;

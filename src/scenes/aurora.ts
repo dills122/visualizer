@@ -23,6 +23,8 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const jitter = uniform(0);
   const drift = uniform(new Vector2());
   const fresh = uniform(1);
+  /** Seconds since the singer's last note, and how much of it is left. */
+  const noted = uniform(new Vector2(9, 0));
 
   /** The folds: bright along the lines where this is zero. */
   const fold = (p: Node): Node => {
@@ -88,9 +90,12 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const past = abs(seen.x).mul(1.9).toVar();
     const tune = u.sung(past).toVar();
     const foot = seen.y.sub(tune.y.mul(0.42).add(0.13)).add(sin(seen.x.mul(9).add(time.angle(1.1))).mul(0.008)).toVar();
+    // Each new note runs out along it from the middle, and the rays shoot up as it passes.
+    const surge = exp(square(past.sub(noted.x.mul(3.2)).div(0.2)).negate()).mul(noted.y).toVar();
     const rays = sin(seen.x.mul(130)).mul(sin(seen.x.mul(71).add(2))).mul(0.3).add(0.7);
-    const hang = exp(foot.max(0).mul(-9)).mul(rays).mul(0.6).add(exp(foot.max(0).mul(-42)).mul(1.1)).mul(smoothstep(-0.014, 0.004, foot));
-    const strong = smoothstep(0.06, 0.5, tune.x).mul(exp(past.mul(-0.45))).toVar();
+    const hang = exp(foot.max(0).mul(float(-10).add(surge.mul(6)))).mul(rays).mul(0.6).add(exp(foot.max(0).mul(-42)).mul(1.1)).mul(smoothstep(-0.014, 0.004, foot));
+    const strong = smoothstep(0.06, 0.5, tune.x).mul(exp(past.mul(-0.7))).toVar();
+    strong.mulAssign(surge.mul(0.8).add(1));
     const sung = turnHue(u.palette(float(0.92).sub(foot.max(0).mul(1.6)).max(0.45)), past.mul(0.5).sub(0.2)).mul(hang).mul(strong);
     c.addAssign(sung.mul(mix(1, 0.75, water)).mul(0.95));
     // Each new note lets go of a star, which spreads along the foot as it fades.
@@ -112,6 +117,7 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const quad = new QuadMesh(draw);
   let first = true;
   let frame = 0;
+  let lastNote = 0;
 
   return {
     name: 'aurora',
@@ -120,6 +126,11 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const calm = 0.4 + 0.6 * u.motion.value;
       time.now += m.dt * (0.22 + 0.4 * m.intensity) * calm;
       drift.value.set(Math.sin(time.now * 0.05) * 1.6, (time.now * 0.06) % DRIFT);
+      const note = noted.value as Vector2;
+      if (m.note > lastNote + 0.2 && note.x > 0.15) note.set(0, Math.min(1, m.lead * 1.4) * calm);
+      lastNote = m.note;
+      note.x = Math.min(9, note.x + m.dt);
+      note.y *= Math.exp(-m.dt / 0.3);
       frame = (frame + 1) % 4;
       jitter.value = ((frame * 0.5) % 1) + (frame > 1 ? 0.25 : 0);
       fresh.value = first ? 1 : afterglow(m.dt, 0.12);

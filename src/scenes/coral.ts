@@ -98,13 +98,13 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const past = abs(p.x.sub(stand)).mul(1.8).toVar();
     const tune = u.sung(past).toVar();
     const lane = p.y.add(tune.y.sub(0.45).mul(0.82)).add(sin(p.x.mul(8).add(u.clock.angle(0.9))).mul(0.012)).div(tune.x.mul(0.05).add(0.035)).toVar();
-    const lit2 = smoothstep(0.06, 0.45, tune.x).mul(exp(past.mul(-0.5))).toVar();
+    const lit2 = smoothstep(0.06, 0.45, tune.x).mul(exp(past.mul(-0.75))).toVar();
     const swim = exp(square(lane).negate()).mul(lit2).toVar();
     const song = turnHue(u.palette(0.86), past.mul(0.7).add(2.1)).toVar();
     c.assign(mix(c, song.mul(lamp.mul(1.1).add(0.35)), swim.mul(flesh).mul(0.9)));
     c.addAssign(song.mul(exp(abs(lane).mul(-1.1))).mul(lit2).mul(0.16));
-    const burst = exp(square(length(p.sub(vec2(stand, u.pitch.sub(0.45).mul(-0.82)))).sub(u.note.oneMinus().mul(0.2)).div(0.02)).negate());
-    c.addAssign(song.mul(burst).mul(u.note).mul(u.lead.min(1)).mul(0.9));
+    const burst = exp(square(length(p.sub(vec2(stand, u.pitch.sub(0.45).mul(-0.82)))).sub(u.note.oneMinus().mul(0.34)).div(0.028)).negate());
+    c.addAssign(song.mul(burst).mul(u.note).mul(u.lead.min(1)).mul(1.5));
     c.mulAssign(smoothstep(1.15, 0.3, r).mul(0.5).add(0.5));
     return vec4(mix(lit.picture.sample(at).rgb, c, fresh), 1);
   })() as Node;

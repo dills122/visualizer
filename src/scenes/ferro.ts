@@ -50,7 +50,7 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const from = p.sub(singer.xy).toVar();
     const off = length(from).toVar();
     const cone = exp(off.mul(off).mul(-13)).mul(0.72).add(exp(off.mul(-3.4)).mul(0.28)).mul(singer.z).toVar();
-    const ring = exp(square(off.sub(noted.x.mul(1.9)).div(0.085)).negate()).mul(noted.y).mul(exp(noted.x.mul(-1.7))).mul(0.15);
+    const ring = exp(square(off.sub(noted.x.mul(1.9)).div(0.085)).negate()).mul(noted.y).mul(exp(noted.x.mul(-1.7))).mul(0.24);
     return all.div(all.max(0).div(TOP).add(1)).add(cone).add(ring);
   });
 
@@ -141,8 +141,8 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
       });
       // In front of the others, where it can be seen; quick enough to follow a tune.
       const side = orbit + 0.55 + 0.3 * Math.sin(wander * 0.5);
-      const tall = Math.min(SPIRE, m.lead * (0.22 + 1.15 * m.pitch)) * (0.4 + 0.6 * calm);
-      singer.value.set(Math.sin(side) * 1.35, Math.cos(side) * 1.35, singer.value.z + (tall - singer.value.z) * (1 - Math.exp(-m.dt / 0.07)));
+      const tall = Math.min(SPIRE, m.lead * (0.16 + 0.95 * m.pitch + 0.34 * m.note)) * (0.4 + 0.6 * calm);
+      singer.value.set(Math.sin(side) * 1.35, Math.cos(side) * 1.35, singer.value.z + (tall - singer.value.z) * (1 - Math.exp(-m.dt / 0.045)));
       noted.value.x = Math.min(9, noted.value.x + m.dt);
       if (m.note > lastNote + 0.2 && noted.value.x > 0.15) noted.value.set(0, m.lead * calm);
       lastNote = m.note;
