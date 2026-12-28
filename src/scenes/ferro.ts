@@ -6,14 +6,14 @@ import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
 const MAGNETS = 3;
-const TOP = 1.9;
+const TOP = 1.35;
 
 /**
  * Ferrofluid: black liquid iron over magnets nobody can see. The stronger the field, the taller the spikes, and
  * each ring of spikes stands as high as a pitch was loud a moment ago. All its colour is the lights it reflects.
  */
 export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
-  const steps = quality === 'high' ? 90 : 56;
+  const steps = quality === 'high' ? 130 : 84;
   const scale = quality === 'high' ? 0.75 : 0.5;
   const canvas = new Feedback();
   const eye = uniform(new Vector3(0, 2, 5));
@@ -35,9 +35,11 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const q = vec2(p.x.mul(lattice.x).sub(p.y.mul(lattice.y)), p.x.mul(lattice.y).add(p.y.mul(lattice.x))).mul(field.mul(1.5).add(15)).toVar();
     const comb = cos(q.x).add(cos(q.x.mul(0.5).add(q.y.mul(0.866)))).add(cos(q.x.mul(-0.5).add(q.y.mul(0.866)))).add(1.5).div(4.5).clamp(0, 1).toVar();
     const loud = u.heardSoftly(r.mul(0.27).min(1), r.mul(0.2)).mul(0.6).add(u.heard(r.mul(0.27).min(1), r.mul(0.2)).mul(0.25)).toVar();
-    const spikes = pow(comb, 2.1).mul(field).mul(loud.mul(1.05).add(0.16));
+    const spikes = pow(comb, 1.7).mul(field).mul(loud.mul(0.95).add(0.16));
     const ripple = sin(r.mul(9).sub(u.clock.mul(3))).mul(0.012).mul(u.heardSoftly(0.08, r.mul(0.25))).mul(smoothstep(0.6, 2, r));
-    return field.mul(0.26).add(spikes).add(ripple).min(TOP - 0.05);
+    // However strong the field, the liquid runs out before the spikes reach the ceiling.
+    const all = field.mul(0.26).add(spikes).add(ripple).toVar();
+    return all.div(all.max(0).div(TOP).add(1));
   });
 
   /** A dark studio: a wide lamp above, and tall coloured ones around, each lit by its own pitch. */
@@ -75,7 +77,7 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const at = eye.add(ray.mul(t));
         over.assign(at.y.sub(height(at.xz)));
         If(over.lessThan(t.mul(0.0008)).or(t.greaterThan(floor.add(0.2))), () => { Break(); });
-        t.addAssign(max(over.mul(0.42), 0.002));
+        t.addAssign(max(over.mul(0.24), 0.0015));
       });
       const at = eye.add(ray.mul(t)).toVar();
       const e = t.mul(0.0011).toVar();
@@ -85,10 +87,11 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const facing = max(dot(n, ray.negate()), 0).toVar();
       const sheen = pow(facing.oneMinus(), 4).mul(0.75).add(0.25);
       // Between spikes a reflection mostly shows another spike, which is black.
-      const valley = smoothstep(-0.25, 0.35, bounced.y).mul(smoothstep(0.02, 0.45, h).mul(0.93).add(0.07));
-      const metal = studio(bounced).mul(sheen).mul(valley).mul(2.4).toVar();
+      const valley = smoothstep(-0.75, 0.3, bounced.y).mul(smoothstep(0.02, 0.45, h).mul(0.985).add(0.015));
+      const metal = studio(bounced).mul(sheen).mul(valley).mul(3.1).toVar();
       metal.addAssign(u.palette(0.98).mul(pow(max(dot(bounced, normalize(vec3(0.35, 0.85, 0.4))), 0), 90)).mul(1.6));
-      metal.addAssign(u.palette(0.3).mul(0.02));
+      const edge = pow(facing.oneMinus(), 2.5).mul(smoothstep(0.05, 0.5, h));
+      metal.addAssign(u.palette(h.mul(0.45).add(0.3)).mul(edge).mul(u.heardSoftly(0.12, 0).mul(0.5).add(0.28)));
       const far = smoothstep(2.4, 6, length(at.xz)).toVar();
       colour.assign(mix(metal, back, far));
     });
