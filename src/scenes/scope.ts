@@ -7,7 +7,9 @@ import { Feedback } from '../render/feedback';
 import { Trace } from '../render/trace';
 import { heightAt } from '../render/voice';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
+import { Notes } from './singer';
 
 const TAU = Math.PI * 2;
 const COPIES = 40;
@@ -34,6 +36,12 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tilt = uniform(0);
   const fade = uniform(0.9);
   const flight = new Clock();
+  const notes = new Notes();
+  /** 1 when a note or syllable begins, then dying away. */
+  const struck = uniform(0);
+  const snares = new Snares();
+  /** The snare rattles the lines, as it does its own wires. */
+  const rattled = uniform(0);
 
   /** A place in space for step `t` along line `c`, both 0..1. */
   const form = (which: Node, t: Node, c: Node): Node => {
@@ -58,7 +66,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // "Spiral graph fun".
     const r = a.mul(9).add(time.angle(1));
     const small = c.mul(0.55).add(0.08).add(thump.mul(0.12));
-    const graph = vec3(cos(a).mul(0.85).add(sin(r).mul(small)), sin(a).mul(0.85).add(cos(r).mul(small)), sin(a.mul(3).add(c.mul(4)).add(time.angle(1))).mul(0.35).add(beatWave.mul(0.1)));
+    const graph = vec3(cos(a).mul(0.85).add(sin(r).mul(small)), sin(a).mul(0.85).add(cos(r).mul(small)), sin(a.mul(3).add(c.mul(4)).add(time.angle(1))).mul(0.35).add(beatWave.mul(0.15)));
 
     // "Rotating bow thing", forty times over.
     const bowSize = sin(a.mul(3)).add(beatWave.mul(0.4)).mul(0.95);
@@ -86,7 +94,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** How strongly line `c` is sung at `t`. The bend runs round it both ways, and meets itself on the far side. */
   const sung = (t: Node, c: Node): Node => {
     const tune = u.sungSmoothly(abs(t.sub(0.5)).mul(-1.4).add(0.7));
-    return exp(square(c.sub(lineOf(tune.y)).mul(9)).negate()).mul(tune.x);
+    return exp(square(c.sub(lineOf(tune.y)).mul(7)).negate()).mul(tune.x).mul(struck.mul(0.9).add(0.35));
   };
 
   /** Where a place in space is seen, and how far off. */
@@ -104,7 +112,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const seen = (t: Node, copy: Node): Node => {
     const c = copy.add(0.5).div(COPIES);
     const k = smoothstep(c.mul(0.5), c.mul(0.5).add(0.5), morph);
-    return view(mix(form(formFrom, t, c), form(formTo, t, c), k).mul(sung(t, c).mul(0.35).add(1)));
+    return view(mix(form(formFrom, t, c), form(formTo, t, c), k).mul(sung(t, c).mul(0.5).add(sin(t.mul(TAU * 40).add(copy.mul(2))).mul(rattled).mul(0.07)).add(1)));
   };
   const lines = new Trace({
     uniforms: u, points: quality === 'high' ? 360 : 200, copies: COPIES,
@@ -113,9 +121,10 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     light: (t, copy) => {
       const c = copy.add(0.5).div(COPIES);
       const loud = u.heardSoftly(abs(c.mul(2).sub(1)), 0).mul(0.75).add(0.35);
-      const runs = pow(max(cos(t.mul(TAU).mul(2).sub(time.angle(2)).add(c.mul(9))), 0), 12).mul(u.high.mul(1.4).add(u.snare));
-      return tameRed(turnHue(cycle(u, c.mul(0.5).add(time.turns(0.04))), c.sub(0.5).mul(0.9))).mul(loud.add(runs).add(sung(t, c)))
-        .mul(nearness(seen(t, copy).z)).mul(0.44);
+      const runs = pow(max(cos(t.mul(TAU).mul(2).sub(time.angle(2)).add(c.mul(9))), 0), 12).mul(u.high.mul(1.4));
+      const pure = turnHue(cycle(u, c.mul(0.5).add(time.turns(0.04))), c.sub(0.5).mul(0.9));
+      return mix(pure, tameRed(pure), 0.5).mul(loud.add(runs).add(sung(t, c).mul(1.4)))
+        .mul(nearness(seen(t, copy).z)).mul(0.5);
     },
   });
 
@@ -123,16 +132,16 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const age = t.mul(TAIL);
     const tune = u.sungSmoothly(age);
     const a = flight.angle(FLIGHT).sub(age.mul(u.motion).mul(FLIGHT));
-    const apart = strand.sub((STRANDS - 1) / 2).mul(tune.x.mul(0.05).add(0.006));
+    const apart = strand.sub((STRANDS - 1) / 2).mul(tune.x.mul(struck.mul(0.05).add(0.04)).add(0.006));
     return view(vec3(cos(a).mul(1.15), heightAt(tune.y).mul(0.7).add(0.15).add(apart), sin(a).mul(1.15)));
   };
   const voice = new Trace({
     uniforms: u, points: quality === 'high' ? 240 : 160, copies: STRANDS,
     place: (t, strand) => flown(t, strand).xy,
-    width: (t, strand) => float(0.0045).div(flown(t, strand).z),
+    width: (t, strand) => float(0.0055).div(flown(t, strand).z),
     light: (t, strand) => {
       const loud = u.sungSmoothly(t.mul(TAIL)).x;
-      const head = u.note.mul(exp(t.mul(-14))).mul(1.5);
+      const head = struck.mul(exp(t.mul(-14))).mul(1.5);
       return mix(u.palette(0.92), u.palette(0.7), t.mul(2).min(1)).mul(loud).mul(square(t.oneMinus()).add(head))
         .mul(nearness(flown(t, strand).z).min(1.3)).mul(0.7);
     },
@@ -159,15 +168,18 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
         phrase = m.phrase;
       }
       morph.value = Math.min(1, morph.value + m.dt / 3);
-      time.now += m.dt * (0.35 + 1.1 * m.intensity + 1.5 * m.drop) * u.motion.value;
+      time.now += m.dt * (0.35 + 1.1 * m.intensity + 0.4 * m.lead + 1.5 * m.drop) * u.motion.value;
       flight.now += m.dt * u.motion.value;
+      snares.strikes(m);
+      rattled.value = snares.jolt * u.motion.value;
+      struck.value = notes.begins(m) ? 1 : struck.value * Math.exp(-m.dt / 0.22);
       // The tunnel is looked down, the rest are walked around.
       const down = formTo.value === 1 ? morph.value : formFrom.value === 1 ? 1 - morph.value : 0;
       yaw.value = (yaw.value + m.dt * (0.12 + 0.3 * m.intensity) * u.motion.value * (1 - down)) % TAU;
       const turn = ((yaw.value + Math.PI) % TAU) - Math.PI;
       if (down > 0) yaw.value = turn * Math.exp(-m.dt * 3 * down);
       tilt.value = (0.42 + 0.3 * Math.sin(time.now * 0.21)) * (1 - down);
-      fade.value = Math.exp(-m.dt * 14);
+      fade.value = Math.exp(-m.dt * 17);
 
       canvas.advance(renderer, () => {
         trailQuad.render(renderer);
