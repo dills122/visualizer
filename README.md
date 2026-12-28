@@ -42,6 +42,9 @@ sharing the entire screen with its sound lets it follow a music app as well.
 | Ferro | Ferrofluid spikes over hidden magnets |
 | Sand | Cymatics: sand gathering where a sounding plate stands still |
 | Coral | Two chemicals growing coral, cells and mazes |
+| Lava | A lava lamp: wax that heats, stretches, pinches off, rises and merges |
+| Soap | Bubbles with the true colours of thin film, on a film that flows |
+| Blaze | A row of burners, one for each pitch, with real fire and smoke |
 | Aurora | Northern lights over water, for the quiet parts |
 
 ## Run it

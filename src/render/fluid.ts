@@ -24,6 +24,8 @@ export interface FluidOptions {
   push: (here: Here) => Node;
   /** What the fluid carries, given what has just been carried here. */
   paint: (here: Here) => Node;
+  /** Where the fluid swells, as hot gas does, in shares of its size a second. */
+  swell?: (here: Here) => Node;
   /** Whether the fluid can leave through the top. Otherwise it is closed all round. */
   open?: boolean;
 }
@@ -49,6 +51,11 @@ export class Fluid {
     const wide = vec2(o.aspect, 1);
     const cell = this.cell;
     const flow = (at: Node): Node => this.flow.picture.sample(at);
+    /** Where what is here now was a moment ago, following the flow half way first, so that fast bends stay smooth. */
+    const from = (at: Node): Node => {
+      const half = at.sub(flow(at).xy.mul(o.uniforms.dt).mul(0.5).div(wide));
+      return at.sub(flow(half).xy.mul(o.uniforms.dt).div(wide));
+    };
     const next = (x: number, y: number): Node => uv().add(vec2(x, y).mul(cell).div(wide));
     const draw = (node: Node): QuadMesh => {
       const material = new NodeMaterial();
@@ -58,7 +65,7 @@ export class Fluid {
 
     const move = draw(Fn(() => {
       const at = uv();
-      const back = at.sub(flow(at).xy.mul(o.uniforms.dt).div(wide));
+      const back = from(at);
       const v = flow(back).xy.toVar();
       // Each whirl pulls the flow round itself a little harder.
       const spin = (x: number, y: number): Node => flow(next(x + 1, y)).y.sub(flow(next(x - 1, y)).y).sub(flow(next(x, y + 1)).x).add(flow(next(x, y - 1)).x);
@@ -75,8 +82,9 @@ export class Fluid {
     // Pressure in red. Where more flows in than out it rises, and pushes back.
     const ease = draw(Fn(() => {
       const p = (x: number, y: number): Node => this.pressure.picture.sample(next(x, y)).r;
-      const swell = flow(next(1, 0)).x.sub(flow(next(-1, 0)).x).add(flow(next(0, 1)).y).sub(flow(next(0, -1)).y).mul(0.5);
-      return vec4(p(1, 0).add(p(-1, 0)).add(p(0, 1)).add(p(0, -1)).sub(swell).mul(0.25).clamp(-50, 50).mul(this.clear.oneMinus()), 0, 0, 1);
+      const bunch = flow(next(1, 0)).x.sub(flow(next(-1, 0)).x).add(flow(next(0, 1)).y).sub(flow(next(0, -1)).y).mul(0.5).toVar();
+      if (o.swell) bunch.subAssign(o.swell({ at: uv(), velocity: flow(uv()).xy, dye: this.dye.picture.sample(uv()) }).mul(cell));
+      return vec4(p(1, 0).add(p(-1, 0)).add(p(0, 1)).add(p(0, -1)).sub(bunch).mul(0.25).clamp(-50, 50).mul(this.clear.oneMinus()), 0, 0, 1);
     })());
 
     const settle = draw(Fn(() => {
@@ -91,7 +99,7 @@ export class Fluid {
     const carry = draw(Fn(() => {
       const at = uv();
       const velocity = flow(at).xy.toVar();
-      const dye = this.dye.picture.sample(at.sub(velocity.mul(o.uniforms.dt).div(wide))).mul(this.clear.oneMinus()).toVar();
+      const dye = this.dye.picture.sample(from(at)).mul(this.clear.oneMinus()).toVar();
       return vec4(o.paint({ at, velocity, dye }));
     })());
     this.quads = { move, ease, settle, carry };

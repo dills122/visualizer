@@ -1,5 +1,6 @@
 import type { Listing } from '../director';
 import { createAurora } from './aurora';
+import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
 import { createCoral } from './coral';
 import { createDahlia } from './dahlia';
@@ -38,6 +39,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'coral', group: 'Matter', make: createCoral },
   { name: 'lava', group: 'Matter', make: createLava },
   { name: 'soap', group: 'Matter', make: createSoap },
+  { name: 'blaze', group: 'Matter', make: createBlaze },
   { name: 'aurora', group: 'Matter', calm: true, make: createAurora },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },
