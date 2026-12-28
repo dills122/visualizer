@@ -101,9 +101,10 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const wall = u.dye(hue.add(0.2).add(floor(lift.mul(high).mul(3.5)).mul(0.2))).mul(shade).mul(rungs.mul(0.25).add(0.75)).mul(lift.mul(0.55).add(0.45));
     const paint = mix(wall, top, smoothstep(0.5, 0.4, which)).toVar();
     const gilded = gold(within).mul(mix(square(shade).mul(lift.mul(0.6).add(0.4)), float(1.05), smoothstep(0.5, 0.4, which)));
-    // As bright as the block was, more or less: a voice gilds many of them at once.
+    // All in all as bright as the block was, since a voice gilds many of them at once. What shines are thin polished rims.
     const light = vec3(0.2126, 0.7152, 0.0722);
-    const near = gilded.mul(dot(paint, light).add(0.05).div(dot(gilded, light).add(0.02)).clamp(0.55, 1.4));
+    const rim = smoothstep(0.72, 0.86, within).mul(smoothstep(1, 0.95, within)).mul(clear).mul(smoothstep(0.5, 0.4, which));
+    const near = gilded.mul(dot(paint, light).add(0.05).div(dot(gilded, light).add(0.02)).clamp(0.55, 1.4)).mul(rim.mul(2.2).add(0.8));
     paint.assign(mix(paint, near, gilt.mul(0.9)));
     paint.mulAssign(max(paint.r, max(paint.g, paint.b)).mul(1.3).add(0.42)); // deeper darks, brighter lights
     const night = u.dye(0.6).mul(0.06);
