@@ -22,7 +22,7 @@ const HANDOVER = [1, 1.8];
 const SETTLED = 3.6;
 const STILLS = 6;
 /** Seconds a sung note takes from the middle of the view to its upper edge. */
-const RISE = 1.1;
+const RISE = 1.6;
 
 /** A square picture of the set, each half as wide as the one before. */
 interface Still { dive: number; halvings: number }
@@ -150,12 +150,13 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const height = sung.y.mul(0.3).add(0.5);
     // How fast a value changes across the screen, which tells how far off the contour is in heights of the view.
     const steep = (of: Node): Node => sqrt(dot(dFdx(of), dFdx(of)).add(dot(dFdy(of), dFdy(of)))).mul(u.resolution.y).max(1e-3).toVar();
-    const outside = abs(fract(turn.mul(2)).sub(height)).mul(TAU / 2).div(steep(seen.xy));
-    const off = mix(outside, abs(ring.sub(height)).div(steep(vec2(ring, 0)).min(6)), land).toVar();
+    const leaping = steep(vec2(height, 0));
+    const outside = abs(fract(turn.mul(2)).sub(height)).mul(TAU / 2).div(max(steep(seen.xy), leaping.mul(TAU / 2)));
+    const off = mix(outside, abs(ring.sub(height)).div(max(steep(vec2(ring, 0)).min(6), leaping)), land).toVar();
     // Near the shore the bands are too narrow to hold a line each.
     const room = pow(seen.z, 1 / 0.3).mul(400);
     const thread = exp(square(off.div(sung.x.mul(0.004).add(0.0012).add(tune.justNow.mul(0.002)))).negate()).add(exp(off.mul(-60)).mul(0.1))
-      .mul(sung.x).mul(max(square(pure).mul(smoothstep(4, 16, room)), smoothstep(0.6, 1, land))).toVar();
+      .mul(sung.x).mul(square(sung.z)).mul(max(square(pure).mul(smoothstep(10, 34, room)), smoothstep(0.6, 1, land))).toVar();
     c.addAssign(mix(singerColour(u), u.palette(1), square(thread).min(1)).mul(thread).mul(1.1));
     return vec4(c, 1);
   })() as Node;
