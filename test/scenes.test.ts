@@ -60,4 +60,19 @@ describe.each(SCENES)('$name', (entry) => {
       expect(grown, `after ${(t / 3600).toFixed(1)} hours`).toEqual([]);
     }
   });
+
+  test('gives it only numbers, whatever the music does', () => {
+    const { play, given } = open(entry);
+    const states = [
+      music({ dt: 0 }), // two frames at the same moment
+      music({ dt: 0, level: 0, bass: 0, mid: 0, high: 0, intensity: 0, locked: false }),
+      music({ dt: 1 / 20, drop: 1, kick: 1, flash: 1 }),
+      // Back to the start of a song after counting phrases from a drop late in it.
+      ...[-1, -2, -3, -9, -10].map((phrase) => music({ dt: 1 / 20, phrase, phraseBeat: 17, beatCount: 5 })),
+    ];
+    for (const m of states) {
+      for (let t = 0; t <= 5; t += m.dt || 1) play(m); // long enough for one pattern to have changed into the next
+      expect(given().filter(({ size }) => !Number.isFinite(size)), `at phrase ${m.phrase}`).toEqual([]);
+    }
+  });
 });

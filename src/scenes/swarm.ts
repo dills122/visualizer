@@ -128,7 +128,7 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       const now = m.phrase;
       if (now !== phrase && morph.value >= 1) {
-        shapeTo.value = now % SHAPES;
+        shapeTo.value = ((now % SHAPES) + SHAPES) % SHAPES;
         if (phrase < 0) shapeFrom.value = shapeTo.value;
         else morph.value = 0;
         phrase = now;

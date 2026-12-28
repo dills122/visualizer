@@ -1,7 +1,7 @@
 import { HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector2, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, atan, cos, dot, exp, float, fract, length, max, mix, normalize, pow, sin, smoothstep, square, texture, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { Feedback, afterglow } from '../render/feedback';
+import { Feedback, afterglow, healed } from '../render/feedback';
 import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
@@ -23,7 +23,8 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const lit = new Feedback();
   const fresh = uniform(1);
 
-  const source = texture(previous.texture) as Node;
+  const held = texture(previous.texture) as Node;
+  const source = { sample: (at: Node): Node => healed(held.sample(at)) };
   const texel = uniform(new Vector2(1 / 1280, 1 / 720));
   const hue = uniform(0);
   const foldFrom = uniform(1);
@@ -143,7 +144,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       if (now !== phrase) {
         phrase = now;
         foldFrom.value = foldTo.value;
-        foldTo.value = folds[now % folds.length];
+        foldTo.value = folds[((now % folds.length) + folds.length) % folds.length];
         foldMix.value = 0;
         turn.value *= -1;
       }
@@ -153,11 +154,11 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       fresh.value = lastFlow === null ? 1 : afterglow(m.dt, 0.07);
       lastFlow = m.flow;
 
-      source.value = previous.texture;
+      held.value = previous.texture;
       renderer.setRenderTarget(next);
       stepQuad.render(renderer);
       [previous, next] = [next, previous];
-      source.value = previous.texture;
+      held.value = previous.texture;
       lit.advance(renderer, () => lightQuad.render(renderer));
     },
     resize(width: number, h: number) {
