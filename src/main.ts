@@ -2,9 +2,10 @@ import { Player } from './audio/player';
 import { NoSound, TAB_DELAY, shareSound, sharing } from './audio/share';
 import { Director } from './director';
 import { MusicTracker } from './music/tracker';
+import { OwnMusic } from './own/music';
 import { SCENES } from './scenes';
 import { runShow } from './show';
-import { BUNDLED, type Song } from './songs';
+import { BUNDLED, beside, type Song } from './songs';
 import { TRACKS } from './tracks';
 import { Awake } from './ui/awake';
 import { Ui, type Way } from './ui/ui';
@@ -22,9 +23,15 @@ const awake = new Awake(navigator.wakeLock, document);
 let songs: readonly Song[] = BUNDLED;
 let current: number | null = null;
 let elsewhere: Elsewhere | null = null;
+/** Which way the listener last went through the songs. */
+let going = 1;
 
 const hears = sharing(window as unknown as Parameters<typeof sharing>[0]);
-const ways: Way[] = hears === 'yes' ? [{ text: 'follow another tab', go: () => void followTab() }] : [];
+const own = new OwnMusic({ play: playList, show: (list) => ui.showInstead(list), refresh, notice: (text) => ui.notice(text) });
+const ways: Way[] = [
+  { text: 'play your own', go: () => own.open() },
+  ...(hears === 'yes' ? [{ text: 'follow another tab', go: () => void followTab() }] : []),
+];
 const hint = {
   yes: 'For another tab, such as YouTube, start the music there first, then share that tab with its sound.',
   'other browser': 'Chrome and Edge on a computer can also follow another tab, such as YouTube.',
@@ -44,11 +51,14 @@ const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, TRACKS, SCENES, {
 
 function playList(list: readonly Song[], at: number): void {
   songs = list;
+  going = 1;
   void start(at);
 }
 
 function step(by: number): void {
-  if (current !== null) void start((current + by + songs.length) % songs.length);
+  going = by;
+  const next = current === null ? null : beside(songs, current, by);
+  if (next !== null) void start(next);
 }
 
 async function start(index: number): Promise<void> {
@@ -65,7 +75,8 @@ async function resume(): Promise<void> {
     await player.play();
   } catch (error) {
     const { name } = error as DOMException;
-    if (name === 'AbortError' || player.failed) return; // interrupted by another track, or already explained
+    // Interrupted by another track, or a file that cannot be played, which the player's `error` event explains.
+    if (name === 'AbortError' || name === 'NotSupportedError' || player.failed) return;
     console.error(error);
     ui.notice(name === 'NotAllowedError'
       ? 'Your browser blocked the sound. Press play to start.'
@@ -134,6 +145,7 @@ function refresh(): void {
     playing: player.playing, position: player.position, duration: player.duration,
     volume: player.volume, scene: director.scene, auto: director.auto,
   });
+  own.mark(songs, current);
   awake.set(player.playing);
 }
 
@@ -149,7 +161,11 @@ player.addEventListener('left', () => {
   leave();
 });
 player.addEventListener('error', () => {
-  if (current !== null) ui.notice(`Could not load “${songs[current].title}”. Pick another track.`);
+  if (current !== null) {
+    const failed = own.failed(songs, current);
+    ui.notice(failed?.notice ?? `Could not load “${songs[current].title}”. Pick another track.`);
+    if (failed?.goOn) return step(going);
+  }
   ui.showLibrary(true);
   refresh();
 });

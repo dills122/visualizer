@@ -70,6 +70,21 @@ body:not(.library-open) .library { opacity: 0; transform: translateY(12px); poin
 .library ol:has(button:hover) button:not(:hover) { opacity: 0.45; }
 .library ol button:hover .title, .library [aria-current] .title { color: var(--accent); }
 
+/* The listener's own songs, which may be thousands, with names of any length */
+.own ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.own li { content-visibility: auto; contain-intrinsic-size: auto 60px; }
+.own ol button { width: 100%; grid-template-columns: 1fr; }
+.own .title { overflow-wrap: anywhere; }
+
+/* Shown while files are held over the page */
+.invitation {
+  position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; padding: calc(var(--edge) * 1.5);
+  background: rgb(5 2 8 / 0.88); text-align: center; text-wrap: balance;
+  font-size: clamp(25px, 4vw, 56px); line-height: 1.1; font-weight: 620; font-stretch: 118%; letter-spacing: -0.02em;
+}
+.invitation p { pointer-events: none; } /* or passing over the words would count as leaving */
+.invitation::before { content: ''; position: absolute; inset: calc(var(--edge) * 0.6); border: 2px solid var(--accent); border-radius: 10px; }
+
 header button { min-height: 44px; }
 
 .credits {
