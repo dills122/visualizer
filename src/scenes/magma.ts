@@ -133,7 +133,9 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const tilt = dot(slab, big.luck.sub(0.5)).mul(0.42);
     const rough = mx_noise_float(vec3(slab.mul(5), big.luck.x.mul(9))).mul(0.6).add(mx_noise_float(vec3(slab.mul(13), 3)).mul(0.4)).toVar();
     const ropes = sin(length(slab.add(big.luck)).mul(38).add(rough.mul(5))).mul(0.012);
-    const heave = wave.mul(big.luck.y.mul(0.35).add(small.luck.y.mul(0.2)).add(0.08)).add(shatter.mul(small.luck.x.sub(0.3)).mul(0.2));
+    const heave = wave.mul(big.luck.y.mul(0.35).add(small.luck.y.mul(0.2)).add(0.08)).add(shatter.mul(small.luck.x.sub(0.3)).mul(0.2))
+      // A snare makes loose stones hop, each by itself, while the plates lie still.
+      .add(smoothstep(0.42, 0.5, small.luck.x).mul(u.snare).mul(u.motion).mul(small.luck.y.mul(0.32).add(0.14)));
     const bob = sin(grind.mul(1.7).add(big.luck.x.mul(20))).mul(0.03).add(u.heardSoftly(0.05, away.mul(0.16).add(0.05)).mul(0.06));
     const crust = big.luck.y.mul(0.13).add(0.13).add(tilt).add(rough.mul(0.05)).add(ropes).add(heave).add(bob).max(0.03).toVar();
     // Edges are pushed up where plates have ground together.
@@ -146,7 +148,11 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const surveyQuad = new QuadMesh(survey);
 
-  const ground = (at: Node): Node => map.picture.peek(toMap(vec2(at)));
+  /** The ground at a place. A snare is a short quake, which runs through it in zigzags. */
+  const ground = (at: Node): Node => {
+    const p = vec2(at);
+    return map.picture.peek(toMap(p.add(vec2(sin(p.y.mul(8)).mul(u.snare).mul(u.motion).mul(0.1), 0))));
+  };
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {

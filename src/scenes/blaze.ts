@@ -39,7 +39,9 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const air = swirl2(p.mul(3.2).add(vec2(0, drift.mul(0.9))), drift).mul(u.high.mul(1.1).add(0.35)).mul(dye.r.min(1).add(0.08));
       const blast = p.sub(vec2(u.aspect.mul(0.5), 0.86));
       const burst = blast.div(length(blast).add(0.05)).mul(exp(length(blast).mul(-7))).mul(ball).mul(12);
-      return vec2(0, lift).add(air).add(burst).mul(u.motion.mul(0.5).add(0.5));
+      // A snare cuts across the flames: layers of air are pulled to the left and right, and tear them into steps.
+      const shear = vec2(sin(at.y.mul(34)).mul(u.snare).mul(dye.r.min(1).add(0.1)).mul(26), 0);
+      return vec2(0, lift).add(air).add(burst).add(shear).mul(u.motion.mul(0.5).add(0.5));
     },
     swell: ({ dye }) => dye.r.sub(0.5).max(0).mul(0.9),
     paint: ({ at, dye }) => {

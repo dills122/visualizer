@@ -131,6 +131,8 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
             const lean = sin(turn).mul(0.35);
             const seen = vec2(vec2(on.x.mul(cos(lean)).sub(on.y.mul(sin(lean))), on.x.mul(sin(lean)).add(on.y.mul(cos(lean)))).mul(mix(float(0.42), float(0.96), big)).add(vec2(sin(s.w.mul(2).add(float(i).mul(2.4))), cos(float(i).mul(1.7))).mul(0.45).mul(big.oneMinus()))).toVar();
             if (side < 0) seen.assign(seen.mul(0.72).add(vec2(0.17, -0.12)));
+            // And it runs over the film in fine ripples.
+            seen.addAssign(vec2(sin(seen.y.mul(38)), sin(seen.x.mul(38))).mul(u.snare).mul(u.motion).mul(0.036));
             const h = film.dye.picture.sample(vec2(seen.x, seen.y.negate()).mul(0.5).add(0.5)).r;
             const pure = shade(h.mul(slant)).toVar();
             // A little purer than life.
@@ -171,7 +173,7 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
       bubbles.step(m.dt * (0.5 + 0.5 * calm), u.aspect.value, {
         drop: m.drop, kick: m.kick * (0.3 + 0.7 * m.intensity) * calm, level: m.level,
         // Every other stretch of a full song is seen from close by, where the film fills the view.
-        lead: m.lead * (0.5 + 0.5 * calm), pitch: m.pitch, sung: notes.hear(m),
+        snare: m.snare * calm, lead: m.lead * (0.5 + 0.5 * calm), pitch: m.pitch, sung: notes.hear(m),
         near: m.intensity > 0.35 && Math.floor(m.phraseBeat / 16) % 2 === 1,
       });
       bubbles.all.forEach((b, i) => {
