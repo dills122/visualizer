@@ -214,14 +214,14 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     });
     // The singer is a light that flies over the lake, as high as the tune, and draws the last seconds of it behind.
     const flame = float(0).toVar();
-    const beads = 16;
+    const beads = 26;
     Loop(beads, ({ i }: { i: Node }) => {
       const age = float(i).div(beads).mul(1.5).toVar();
       const tune = u.sung(age).toVar();
       const at = vec3(singer.x.sub(age.mul(singer.y).mul(1.7)), tune.y.mul(1.05).add(0.28), age.mul(-0.5).sub(2.1));
       const near = length(cross(ray, at.sub(eye))).toVar();
-      const size = tune.x.mul(0.05).add(0.02).mul(age.mul(-0.35).add(1));
-      flame.addAssign(exp(square(near.div(size)).negate()).mul(1.3).add(exp(near.mul(-13)).mul(0.13)).mul(smoothstep(0.05, 0.4, tune.x)).mul(exp(age.mul(-1.5))));
+      const size = tune.x.mul(0.05).add(0.03).mul(age.mul(-0.35).add(1));
+      flame.addAssign(exp(square(near.div(size)).negate()).mul(0.75).add(exp(near.mul(-13)).mul(0.08)).mul(smoothstep(0.05, 0.4, tune.x)).mul(exp(age.mul(-1.5))));
     });
     colour.addAssign(turnHue(u.palette(0.8), 2.1).mul(flame).mul(0.8));
     colour.addAssign(u.palette(0.5).mul(haze.div(haze.add(0.8))).mul(glow.add(0.25)));

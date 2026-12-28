@@ -168,7 +168,7 @@ export class Pieces {
 }
 
 /** Twelve bits of 0..1 as half floats, which is quicker than working each one out. */
-const HALF = Uint16Array.from({ length: 4097 }, (_, i) => DataUtils.toHalfFloat(i / 4096));
+export const HALF = Uint16Array.from({ length: 4097 }, (_, i) => DataUtils.toHalfFloat(i / 4096));
 export const half = (v: number): number => HALF[v <= 0 ? 0 : v >= 1 ? 4096 : (v * 4096) | 0];
 
 /** A block of small cubes: how many each way, and half its size in the world. */
@@ -176,26 +176,38 @@ export interface Grid { across: number; up: number; deep: number; half: { x: num
 
 /**
  * Adds every piece to a block of small cubes as a soft ball, so that the middle of a large blob comes to about one.
- * `each` is told which cube, how much, and which piece.
+ * With `weight`, a number for each piece, `weighed` gets the same times that. Runs for every frame over a million
+ * cubes and more, so it is written out plainly, without a call or an array in the inner loop.
  */
-export function melt({ at, count, reach }: Pieces, { across, up, deep, half: size }: Grid, each: (cell: number, much: number, piece: number) => void): void {
+export function melt({ at, count, reach }: Pieces, { across, up, deep, half: size }: Grid, into: Float32Array, weight?: Float32Array, weighed?: Float32Array): void {
   const wide = reach * 1.2;
-  const [rx, ry, rz] = [(wide * across) / size.x / 2, (wide * up) / size.y / 2, (wide * deep) / size.z / 2];
+  const rx = (wide * across) / size.x / 2;
+  const ry = (wide * up) / size.y / 2;
+  const rz = (wide * deep) / size.z / 2;
   const full = (reach / CROWDED / wide) ** 3 / (4 * Math.PI * 0.0508);
   for (let i = 0; i < count; i++) {
     const x = ((at[i * 3] / size.x + 1) * across) / 2 - 0.5;
     const y = ((at[i * 3 + 1] / size.y + 1) * up) / 2 - 0.5;
     const z = ((at[i * 3 + 2] / size.z + 1) * deep) / 2 - 0.5;
-    for (let c = Math.max(0, Math.ceil(z - rz)); c <= Math.min(deep - 1, z + rz); c++) {
-      const dz = ((c - z) / rz) ** 2;
-      for (let b = Math.max(0, Math.ceil(y - ry)); b <= Math.min(up - 1, y + ry); b++) {
-        const dyz = dz + ((b - y) / ry) ** 2;
-        if (dyz >= 1) continue;
+    const w = weight ? weight[i] : 0;
+    const lastC = Math.min(deep - 1, Math.floor(z + rz));
+    const firstB = Math.max(0, Math.ceil(y - ry));
+    const lastB = Math.min(up - 1, Math.floor(y + ry));
+    for (let c = Math.max(0, Math.ceil(z - rz)); c <= lastC; c++) {
+      const dz = (c - z) / rz;
+      for (let b = firstB; b <= lastB; b++) {
+        const dy = (b - y) / ry;
+        const left = 1 - dz * dz - dy * dy;
+        if (left <= 0) continue;
         const row = (c * up + b) * across;
-        const span = Math.sqrt(1 - dyz) * rx;
-        for (let a = Math.max(0, Math.ceil(x - span)); a <= Math.min(across - 1, x + span); a++) {
-          const k = 1 - dyz - ((a - x) / rx) ** 2;
-          each(row + a, k * k * k * full, i);
+        const span = Math.sqrt(left) * rx;
+        const lastA = Math.min(across - 1, Math.floor(x + span));
+        for (let a = Math.max(0, Math.ceil(x - span)); a <= lastA; a++) {
+          const dx = (a - x) / rx;
+          const k = left - dx * dx;
+          const much = k * k * k * full;
+          into[row + a] += much;
+          if (weighed) weighed[row + a] += much * w;
         }
       }
     }

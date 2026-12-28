@@ -81,7 +81,7 @@ export class Quicksilver extends Pieces {
       if (this.knock > 0) {
         // One side is struck; the other bulges.
         const side = (x * from[0] + y * from[1] + z * from[2]) / r;
-        const blow = this.knock * (0.35 + 0.65 * side * side) * 17 * (1 - this.loose);
+        const blow = this.knock * (0.35 + 0.65 * side * side) * 13 * (1 - this.loose);
         ax += (x / r) * blow * side;
         ay += (y / r) * blow * side;
         az += (z / r) * blow * side;

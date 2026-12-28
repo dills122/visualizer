@@ -6,6 +6,7 @@ import { Feedback, afterglow } from '../render/feedback';
 import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import { gold as goldOf } from '../render/voice';
+import { Click, Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -177,6 +178,8 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const flowQuad = new QuadMesh(flow);
   const showQuad = new QuadMesh(show);
   const notes = new Notes();
+  const snares = new Snares();
+  const clicked = new Click();
   let beat = -1;
   let count = 0;
   let since = 1;
@@ -202,7 +205,13 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
         hue.value = (Math.floor(count / 6) * 2.51 + (count % 6) * 0.35) % TAU;
         presses[count % PRESSES].value.set(Math.cos(a) * r * u.aspect.value, Math.sin(a) * r, (0.035 + 0.06 * m.bass + 0.03 * m.intensity) * calm, hue.value + (count % 3 === 2 ? 2.7 : 0));
       }
-      if (due) spray.value.set(count % 97, 0, 0.1 + 0.14 * m.high + 0.06 * m.intensity, 1);
+      if (due) spray.value.set(count % 97, 0, 0.04 + 0.1 * m.high + 0.03 * m.intensity, 1);
+      // The snare raps on the glass: bubbles jump up everywhere, and the lower plate slips round a notch.
+      const rap = snares.strikes(m);
+      if (rap) {
+        spray.value.set((count * 7 + 31) % 97, 0, 0.2, 1);
+        clicked.owe(0.07 * calm);
+      }
       if (m.drop > 0.97) spray.value.set((count + 40) % 97, 0, 0.6, 1);
       spray.value.y = Math.min(1, spray.value.y + m.dt * 4);
       if (spray.value.y >= 1) spray.value.w = 0;
@@ -215,8 +224,9 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
       time.now += m.dt * (0.12 + 0.3 * m.mid);
       stir.value = (0.012 + 0.05 * m.level + 0.05 * m.intensity + 0.12 * m.drop) * calm;
       tilt.value.set(Math.sin(u.clock.now * 0.31), Math.cos(u.clock.now * 0.23)).multiplyScalar(0.012 * calm);
+      tilt.value.x += 0.3 * snares.jolt * calm;
       share.value = 0.5 + 0.1 * Math.sin((m.phraseBeat / 32) * TAU) + 0.12 * m.bass;
-      turned = (turned + m.dt * (0.015 + 0.03 * m.intensity + 0.1 * m.drop) * calm) % TAU;
+      turned = (turned + m.dt * (0.015 + 0.03 * m.intensity + 0.1 * m.drop) * calm + clicked.take(m.dt)) % TAU;
       plate.value = turned;
       family.value = (family.value + m.dt * (0.008 + 0.012 * m.intensity + 0.12 * m.drop)) % 1;
 

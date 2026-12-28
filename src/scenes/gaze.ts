@@ -1,10 +1,12 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, length, max, min, mix, mod, sin, smoothstep, sqrt, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { kicked } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { gold, heightAt, held } from '../render/voice';
 import { View, tiling } from './hyperbolic';
+import { Click, Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -38,6 +40,9 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const unroll = uniform(0);
   const look = uniform(new Vector2());
   const stare = uniform(0);
+  /** The snare makes half of the eyes blink, and the other half the next time; and flowers click round by a petal. */
+  const wink = uniform(0);
+  const petal = uniform(0);
   /** The singer is the point they watch: how strongly it sings, and seconds since its last new note. */
   const sings = uniform(0);
   const since = uniform(9);
@@ -68,7 +73,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {
-    const screen = uv().add(jitter).sub(0.5).mul(vec2(u.aspect, 1)).toVar();
+    const screen = kicked(u, uv().add(jitter).sub(0.5).mul(vec2(u.aspect, 1)), 0.34).toVar();
     const first = enter(screen).toVar();
     const z = first.xy.toVar();
     const scale = first.z.div(u.resolution.y).toVar();
@@ -128,10 +133,10 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // ---- flowers ----
     const petals = sides;
     const flower = vec3(colour).toVar();
-    const lift = u.mid.mul(0.1).add(open.mul(0.12)).add(u.snare.mul(0.07)).add(ring.mul(0.2));
+    const lift = u.mid.mul(0.1).add(open.mul(0.12)).add(ring.mul(0.2));
     for (let i = 0; i < 4; i++) {
       const size = lift.add(0.78 - i * 0.17);
-      const spin = time.mul(i % 2 ? 0.4 : -0.3).add(i * 0.5);
+      const spin = time.mul(i % 2 ? 0.4 : -0.3).add(petal.div(petals).mul(i % 2 ? TAU : -TAU)).add(i * 0.5);
       const a = angle.mul(petals.mul(0.5)).add(spin.mul(petals).mul(0.5));
       const rim = size.mul(sqrt(abs(cos(a))).mul(0.55).add(0.45));
       const d = length(t).sub(rim).toVar();
@@ -150,7 +155,8 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
     // ---- eyes ----
     const blink = smoothstep(0.985, 1, sin(time.mul(0.9).add(own.mul(17)))).oneMinus();
-    const gap = open.mul(blink).mul(u.heardSoftly(fract(own.mul(1.7)).mul(0.7), 0).mul(0.45).add(0.75)).add(ring.mul(0.35)).clamp(0.05, 1.2).mul(0.42).toVar();
+    const turnToBlink = kind.x.mul(2).sub(1).mul(wink).max(0);
+    const gap = open.mul(blink).mul(smoothstep(0.05, 0.6, turnToBlink).mul(0.95).oneMinus()).mul(u.heardSoftly(fract(own.mul(1.7)).mul(0.7), 0).mul(0.45).add(0.75)).add(ring.mul(0.35)).clamp(0.05, 1.2).mul(0.42).toVar();
     const lid = lens(t, float(0.72), gap).toVar();
     // Skin of the lids: the same almond, painted.
     const socket = edge(around.sub(0.03));
@@ -205,6 +211,8 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   let view = new View(tiling(6));
   const notes = new Notes();
+  const snares = new Snares();
+  const clicked = new Click();
   let height = 0;
   let step = -1;
   /** Seconds since a new tiling was asked for, while the lids are closing over the old one. */
@@ -251,6 +259,9 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       time.value = wander * 2;
       // Between songs the point wanders; as soon as something sings, it goes where the tune goes.
       sings.value += (Math.min(1, m.lead * 1.6) - sings.value) * (1 - Math.exp(-m.dt * (m.lead * 1.6 > sings.value ? 9 : 2)));
+      if (snares.strikes(m)) clicked.owe(calm);
+      wink.value = snares.jolt * calm;
+      petal.value = (petal.value + clicked.take(m.dt)) % 2;
       since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
       const soft = 1 - Math.exp(-m.dt * 6);
       height += (-heightOf(m.pitch) * TALL - height) * soft;

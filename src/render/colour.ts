@@ -1,4 +1,4 @@
-import { Fn, abs, cos, dot, float, fract, sin, smoothstep, vec3 } from './tsl';
+import { Fn, abs, cos, dot, exp, float, fract, sin, smoothstep, vec2, vec3 } from './tsl';
 import type { Node } from './tsl';
 import type { MusicUniforms } from './uniforms';
 
@@ -26,3 +26,7 @@ export const tameRed = Fn(([colour]: Node[]) => {
   const pink = smoothstep(0.1, 0.9, c.z.div(others.add(1e-5))).mul(0.7).add(0.15);
   return c.add(vec3(0, pink.oneMinus(), pink).mul(lack));
 }) as Node;
+
+/** The kick as a push from the middle: whatever is drawn at `p`, with the middle of the picture at 0, bulges for a moment. */
+export const kicked = (u: MusicUniforms, p: Node, strength: number): Node =>
+  vec2(p).mul(float(1).sub(u.kick.mul(u.motion).mul(strength).mul(exp(dot(p, p).mul(-7)))));
