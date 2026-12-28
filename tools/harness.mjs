@@ -34,7 +34,7 @@ export async function serve({ coarse = false } = {}) {
     plugins: [{
       name: 'test-audio',
       enforce: 'pre',
-      transform: (code, id) => (coarse && process.env.CI && id.endsWith('src/scenes/index.ts') ? code.replace(/make: \w+/g, 'make: createScope') : null),
+      transform: (code, id) => (coarse && process.env.CI && id.endsWith('src/scenes/index.ts') ? code.replace(/name: '(\w+)'(.*)make: \w+/g, `name: '$1'$2make: (ctx) => Object.defineProperty(createScope(ctx), 'name', { value: '$1' })`) : null),
       transformIndexHtml: () => (coarse ? [{ tag: 'script', injectTo: 'head-prepend', children: `Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 })` }] : []),
       configureServer: (s) => { s.middlewares.use('/__test/', (req, res, next) => {
         const name = req.url.slice(1).split('?')[0];
