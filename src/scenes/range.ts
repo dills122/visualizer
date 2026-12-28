@@ -1,7 +1,7 @@
 import { BoxGeometry, HalfFloatType, InstancedMesh, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Scene as Graph, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, exp, float, floor, fract, instanceIndex, length, mix, mod, normalLocal, positionGeometry, pow, select, sin, smoothstep, square, step, uniform, varying, vec2, vec3, screenUV, hash } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { turnHue } from '../render/colour';
+import { tameRed, turnHue } from '../render/colour';
 import { Trace } from '../render/trace';
 import type { Scene, SceneFactory } from './scene';
 
@@ -59,7 +59,9 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
   material.colorNode = Fn(() => {
     const top = smoothstep(0.5, 0.9, face.y);
     const h = lift.mul(tall);
-    const base = turnHue(u.palette(tone.mul(0.62).add(0.24)), side.mul(0.7));
+    // Close by, large bars pass quickly. There they are dimmer, and red leans to pink and orange, so as not to flash.
+    const pure = turnHue(u.palette(tone.mul(0.62).add(0.24)), side.mul(0.7));
+    const base = mix(tameRed(pure), pure, smoothstep(0.1, 0.25, deep)).mul(smoothstep(0, 0.2, deep).mul(0.25).add(0.75));
     // Lit from within: brightest where the bar ends, with floors of windows down the sides.
     const windows = smoothstep(0.35, 0.65, fract(h.mul(7))).mul(0.2).add(0.72);
     const glow = exp(tall.sub(h).mul(-2.6)).mul(0.95).add(0.07);
