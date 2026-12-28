@@ -1,4 +1,4 @@
-import { HalfFloatType, LinearFilter, NearestFilter, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
+import { DataUtils, HalfFloatType, LinearFilter, NearestFilter, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import { Fn, Loop, abs, dot, exp, float, floor, fract, max, min, mix, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
 import type { Node } from './tsl';
 
@@ -46,6 +46,11 @@ class Tiles {
     this.before = make();
     this.source = texture(this.now.texture);
     this.quad = new QuadMesh(new NodeMaterial());
+  }
+
+  /** As it is now. */
+  get target(): RenderTarget {
+    return this.now;
   }
 
   /** `draw` is given the number of a picture and a place in it. */
@@ -149,6 +154,15 @@ export class Guard {
     [this.now, this.before] = [this.before, this.now];
     this.shown.value = this.now.texture;
     this.fresh.value = 0;
+  }
+
+  /** How much of the picture lingers so much that it can be seen, 0..1. Slow: only for tools. */
+  async heldShare(renderer: WebGPURenderer): Promise<number> {
+    const pixels = (await renderer.readRenderTargetPixelsAsync(this.held.target, 0, 0, ACROSS, DOWN)) as Uint16Array;
+    const row = pixels.length >= ACROSS * DOWN * 4 + (DOWN - 1) * 64 ? (ACROSS + 16) * 4 : ACROSS * 4; // WebGPU fills rows up to 256 bytes
+    let held = 0;
+    for (let y = 0; y < DOWN; y++) for (let x = 0; x < ACROSS; x++) if (DataUtils.fromHalfFloat(pixels[y * row + x * 4]) > 0.2) held++;
+    return held / (ACROSS * DOWN);
   }
 
   /** What is shown. */
