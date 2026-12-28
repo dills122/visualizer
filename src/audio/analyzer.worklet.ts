@@ -12,7 +12,7 @@ class AnalyzerProcessor extends AudioWorkletProcessor {
 
   constructor() {
     super();
-    this.port.onmessage = (e: MessageEvent<'reset' | 'hold' | 'release' | 'follow' | 'unfollow'>) => this.analyzer[e.data]();
+    this.port.onmessage = (e: MessageEvent<'reset' | 'hold' | 'release' | 'follow' | 'listen' | 'unfollow'>) => this.analyzer[e.data]();
     this.analyzer.onChange = (what, time) => this.port.postMessage({ what, time });
   }
 

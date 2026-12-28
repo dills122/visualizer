@@ -105,7 +105,8 @@ export class BandAnalyzer {
       (LOW_HZ * (HIGH_HZ / LOW_HZ) ** (i / SPECTRUM_BINS)) / binHz);
   }
 
-  push(power: Float32Array): BandFrame {
+  /** `fresh` is the part of the sound to find hits in, where that is not all of it. */
+  push(power: Float32Array, fresh = power): BandFrame {
     const bassRaw = this.amplitude(power, 30, 150);
     const midRaw = this.amplitude(power, 150, 2500);
     const highRaw = this.amplitude(power, 2500, 16000);
@@ -114,7 +115,7 @@ export class BandAnalyzer {
     const loudest = p.level.push(levelRaw);
     // A band is never scaled up past -40 dB below the whole, so leakage is not mistaken for music.
     const share = loudest * 0.01;
-    const flux = this.flux(power);
+    const flux = this.flux(fresh);
     const jump = this.bassJump.push(bassRaw);
     const weight = bassRaw / Math.max(loudest, FLOOR);
     const heavy = weight > KICK_SHARE;
