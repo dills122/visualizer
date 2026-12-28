@@ -34,7 +34,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Red: heat. Green: smoke. Blue: heat times the pitch it came from, which decides its colour.
     uniforms: u, aspect: u.aspect, rows: high ? 192 : 120, dyeRows: high ? 640 : 360, sweeps: high ? 16 : 11, curl: 0.8, drag: 0.6, open: true,
     push: ({ at, dye }) => {
-      const lift = dye.r.mul(-2).sub(dye.g.mul(0.12));
+      const lift = dye.r.mul(-1.7).sub(dye.g.mul(0.12));
       const p = at.mul(vec2(u.aspect, 1));
       const air = swirl2(p.mul(3.2).add(vec2(0, drift.mul(0.9))), drift).mul(u.high.mul(1.1).add(0.35)).mul(dye.r.min(1).add(0.08));
       const blast = p.sub(vec2(u.aspect.mul(0.5), 0.86));
@@ -57,7 +57,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const burn = mouth.mul(jet).mul(loud.mul(loud).mul(20).add(loud.mul(7)).add(3.2)).mul(sway).toVar();
       // Each kick sends up a puff from another place along the row.
       const puff = at.sub(vec2(spot, 0.965)).mul(vec2(u.aspect, 1)).toVar();
-      burn.addAssign(exp(square(puff.x.div(0.13)).add(square(puff.y.div(0.03))).negate()).mul(fuel).mul(7));
+      burn.addAssign(exp(square(puff.x.div(0.13)).add(square(puff.y.div(0.03))).negate()).mul(fuel).mul(4.5));
       const middle = at.sub(vec2(0.5, 0.97)).mul(vec2(u.aspect, 1)).toVar();
       // The singer is one flame by itself, as tall as the tune is high, that burns in another colour. Each note throws
       // a ring of fire off its tip.
@@ -127,7 +127,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // A flame is brightest in its skin, where it meets the air, and clearer inside.
     const skin = exp(square(heat.sub(0.16).div(0.09)).negate()).toVar();
     const tone = smoothstep(-0.25, 1.25, heat).mul(0.8).add(0.1).add(skin.mul(0.06)).min(0.86);
-    const c = turnHue(u.palette(tone), pitch.sub(0.2).mul(0.55)).mul(pow(heat, 1.3).mul(0.74).div(heat.mul(0.45).add(1)).add(skin.mul(0.2))).toVar();
+    const c = turnHue(u.palette(tone), pitch.sub(0.2).mul(0.55)).mul(pow(heat, 1.3).mul(0.66).div(heat.mul(0.45).add(1)).add(skin.mul(0.15))).toVar();
     // Smoke, rounded by its own slope and lit from the fire below it.
     const side = fire.dye.picture.sample(at.add(px.mul(3))).g.sub(fire.dye.picture.sample(at.sub(px.mul(3))).g);
     const under = fire.dye.picture.sample(at.add(vec2(0, 0.035))).g.sub(f.g).negate().mul(2.2).add(0.45).clamp(0, 1.3);
