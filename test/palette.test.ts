@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DYES, PALETTES, blendPalettes, dyes, hueOf, luminance } from '../src/render/palette';
+import { DYES, PALETTES, blendPalettes, dyes, hueOf, luminance, singerOf } from '../src/render/palette';
 
 describe('palettes', () => {
   test('there are several, each with five stops from near black to near white', () => {
@@ -26,6 +26,17 @@ describe('palettes', () => {
       const hues = mixed.map(hueOf);
       for (let i = 1; i < DYES; i++) expect(hues[i], `${p.name} dye ${i}`).toBeGreaterThanOrEqual(hues[i - 1]);
       for (const c of mixed) expect(Math.min(...c) / Math.max(...c), p.name).toBeLessThan(0.17);
+    }
+  });
+
+  test('the singer has a bright colour of their own in every palette', () => {
+    const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
+    for (const p of PALETTES) {
+      const own = singerOf(p.stops);
+      for (const i of [2, 3]) expect(apart(hueOf(own), hueOf(p.stops[i])), `${p.name} stop ${i}`).toBeGreaterThan(0.2);
+      expect(luminance(own), p.name).toBeGreaterThan(0.3);
+      expect(Math.max(...own)).toBeLessThanOrEqual(1);
+      expect(Math.min(...own) / Math.max(...own), p.name).toBeLessThan(0.6);
     }
   });
 

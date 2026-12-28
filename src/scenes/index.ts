@@ -28,6 +28,7 @@ import { createPhosphor } from './phosphor';
 import { createPlasma } from './plasma';
 import { createRange } from './range';
 import { createSand } from './sand';
+import { createReadout } from './readout';
 import type { SceneFactory } from './scene';
 import { createScope } from './scope';
 import { createSlime } from './slime';
@@ -62,6 +63,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'phosphor', group: 'Classics', make: createPhosphor },
   { name: 'scope', group: 'Classics', make: createScope },
   { name: 'range', group: 'Classics', make: createRange },
+  { name: 'readout', group: 'Classics', make: createReadout },
   { name: 'magnet', group: 'Classics', make: createMagnet },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },

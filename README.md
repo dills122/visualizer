@@ -1,7 +1,7 @@
 # Visualizer
 
 Music visuals for the browser, in the spirit of the ones that shipped with desktop players in the 2000s.
-Thirty-five scenes follow the tempo, the beat, the pitch and the shape of a song.
+Thirty-six scenes follow the tempo, the beat, the pitch and the shape of a song.
 
 **[Open it](https://dills122.github.io/visualizer/)**
 
@@ -43,6 +43,7 @@ more than about four seconds sounds like a fan to it.
 | Phosphor | Geiss: pure brightness, smeared along one flow after another, then coloured |
 | Scope | AVS superscopes: the sound wound around globes, tunnels and knots |
 | Range | Windows Media Player's bars, as a landscape that remembers |
+| Readout | The little spectrum displays of the old players, grown to fill the window: bars with falling caps, mist, flames, stripes, a voiceprint and lamps, each turning into the next |
 | Magnet | Magnetosphere, once the iTunes visualizer: charged dust and field lines |
 
 | Fractals | |
@@ -127,7 +128,8 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 - `src/render/uniforms.ts` gives every scene the last four seconds of sound: `heard(pitch, age)`, `heardSoftly(pitch, age)`
   and the live curve `wave(at)`. `sung(age)` is the melody itself, how strong and how high, and `sungSmoothly(age)` the
   same as a flowing line to draw. Use `heardSoftly` for light that covers much of the screen, so that it does not flicker,
-  and `tameRed` in `colour.ts` where much red moves.
+  and `tameRed` in `colour.ts` where much red moves. `singer` is a bright colour that nothing else in the palette has, for
+  whoever sings.
 - `src/render/feedback.ts` and `trace.ts` are what the classics were made of: a picture drawn from its own last frame,
   and a glowing line of sound.
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,

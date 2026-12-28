@@ -65,3 +65,15 @@ export function dyes(stops: Rgb[]): Rgb[] {
     return c.map((v) => v * k) as Rgb;
   });
 }
+
+/**
+ * A colour for whoever sings that nothing else in the picture has: as far round the colour wheel as can be from the two
+ * colours that light it. Dark hues are lifted, so that it stands out as clearly in every palette.
+ */
+export function singerOf(stops: Rgb[]): Rgb {
+  const [a, b] = [hueOf(stops[2]), hueOf(stops[3])].sort((x, y) => x - y);
+  const hue = b - a > 0.5 ? (a + b) / 2 : ((a + b) / 2 + 0.5) % 1;
+  const c = pure(hue).map((v) => 0.12 + 0.88 * v) as Rgb;
+  const pale = Math.max(0, (0.5 - luminance(c)) / (1 - luminance(c))) * 0.6;
+  return c.map((v) => v + (1 - v) * pale) as Rgb;
+}

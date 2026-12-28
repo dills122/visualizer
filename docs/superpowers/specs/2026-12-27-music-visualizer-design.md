@@ -28,7 +28,9 @@ services once it feels good.
 
 ## Anti-goals
 
-- Looking like a spectrum analyzer: bars and waveforms as the main event.
+- Looking like a spectrum analyzer: bars and waveforms as the main event. The one
+  deliberate exception is the scene Readout, which is exactly that: the small
+  display of the old players, designed anew to fill the window.
 - Reacting to everything at once, so that nothing reads as a hit.
 - Lag: visuals that chase the beat rather than land on it.
 - Unsafe strobing.
