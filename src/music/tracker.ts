@@ -2,6 +2,8 @@ import { SPECTRUM_BINS, WAVE_POINTS, type FeatureFrame } from '../audio/types';
 import { FlashLimiter } from './flash';
 
 const MAX_STEP = 1 / 20;
+/** Seconds by which a drop may be late and still be shown. */
+const LATE_DROP = 1.5;
 const PHRASE_BEATS = 32;
 /** Seconds a new tempo takes to become exact enough to count by. */
 const SETTLE = 5;
@@ -98,6 +100,7 @@ export class MusicTracker {
   /** For when nothing is being drawn: stay in time, so nothing is left over when drawing starts again. */
   keepUp(heard: number, song = heard): void {
     this.update(heard, this.lastHeard === null ? 0 : heard - this.lastHeard, song);
+    this.state.drop = 0;
   }
 
   /**
@@ -112,17 +115,19 @@ export class MusicTracker {
 
     let kick = 0;
     let hat = 0;
-    let dropped = false;
+    let droppedAgo: number | null = null;
     let taken = 0;
     while (taken < this.queue.length && this.queue[taken].time <= heard) {
       const f = this.queue[taken++];
       this.current = f;
       if (this.firstSound === null && f.level > 0.1) this.firstSound = this.heardQuiet ? song - (heard - f.time) : 0;
       this.heardQuiet ||= f.level <= 0.1;
-      if (heard - f.time > 0.12) continue; // too old to show as a hit
+      const ago = heard - f.time;
+      // Building a scene can hold the page up. A drop is worth showing late; a kick is not.
+      if (f.drop && ago < LATE_DROP) droppedAgo = ago;
+      if (ago > 0.12) continue;
       kick = Math.max(kick, f.kick);
       hat = Math.max(hat, f.hat);
-      dropped ||= f.drop;
     }
     this.queue.splice(0, taken);
     this.starved = taken > 0 ? 0 : this.starved + step;
@@ -143,22 +148,23 @@ export class MusicTracker {
 
     s.kick = Math.max(s.kick * Math.exp(-step / 0.16), kick ** 0.6);
     s.hat = Math.max(s.hat * Math.exp(-step / 0.07), hat > 0 ? 0.4 + 0.6 * hat : 0);
+    const dropped = droppedAgo !== null;
     s.drop = dropped ? 1 : s.drop * Math.exp(-step / 1.8);
 
-    this.followBeat(heard, song, dropped, step);
+    this.followBeat(heard, song, droppedAgo, step);
     s.flow += step * (0.12 + (0.5 * s.level + 0.6 * s.bass) * (0.3 + 1.1 * s.intensity) + 1.2 * s.drop);
     this.flash(kick, dropped, heard, step);
     return s;
   }
 
-  private followBeat(heard: number, song: number, dropped: boolean, step: number): void {
+  private followBeat(heard: number, song: number, droppedAgo: number | null, step: number): void {
     const s = this.state;
     const grid = this.starved < 0.15 ? this.current?.beat : undefined;
     const elapsed = this.lastHeard === null ? 0 : heard - this.lastHeard;
     this.lastHeard = heard;
-    if (dropped) {
+    if (droppedAgo !== null) {
       // Scenes feel the new phrase at once; which beat it began on is settled when there is a tempo.
-      this.dropAt = song;
+      this.dropAt = song - droppedAgo;
       s.phrase++;
       s.phraseBeat = 0;
       this.phrasesBefore = s.phrase;

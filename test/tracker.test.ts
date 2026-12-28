@@ -189,6 +189,36 @@ describe('phrases', () => {
 });
 
 describe('a hidden tab', () => {
+  test('a drop that lands while the page stalls is late, not lost', () => {
+    const song = songWithDrop(128);
+    const tracker = new MusicTracker({ reducedMotion: false });
+    tracker.add(new Analyzer(RATE).push(song.samples));
+    let t = 0;
+    for (; t < song.dropAt - 0.1; t += 1 / 60) tracker.update(t, 1 / 60);
+    const before = tracker.update(t, 1 / 60).phrase;
+    t += 0.7;
+    const m = tracker.update(t, 0.7);
+    expect(m.drop).toBe(1);
+    expect(m.phrase).toBeGreaterThan(before);
+    // The phrase is still counted from the drop itself.
+    for (; m.phraseBeat < 16 && t < song.dropAt + 12; t += 1 / 60) tracker.update(t, 1 / 60);
+    expect(Math.abs(t - song.dropAt - (16 * 60) / 128)).toBeLessThan(0.1);
+  });
+
+  test('a kick that passed during a stall is not shown late', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    tracker.add([frame(1, { kick: 1 }), frame(1.5)]);
+    tracker.update(0.9, 1 / 60);
+    expect(tracker.update(1.5, 0.6).kick).toBe(0);
+  });
+
+  test('a drop just after a hidden page last kept up is not left waiting', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    tracker.add([frame(1), frame(1.5, { drop: true }), frame(2), frame(3), frame(4)]);
+    for (const t of [1, 2, 3, 4]) tracker.keepUp(t);
+    expect(tracker.update(4.02, 1 / 60).drop).toBeLessThan(0.05);
+  });
+
   test('a drop that passed while hidden is over when the page returns', () => {
     const song = songWithDrop(128);
     const tracker = new MusicTracker({ reducedMotion: false });

@@ -12,6 +12,20 @@ Thank you to the artists who share this music.
 Changes: each track was converted to 160 kbps MP3 and its volume was adjusted. Licenses were read on the linked
 pages on 27 December 2026.
 
+The scenes were written for this project, on ideas other people worked out and shared:
+
+- Warp: MilkDrop by Ryan Geiss, studied through [projectM](https://github.com/projectM-visualizer/projectm) and
+  [Butterchurn](https://github.com/jberg/butterchurn). The sums for its warp are MilkDrop's.
+- Phosphor: [Geiss](https://github.com/geissomatik/geiss) by Ryan Geiss.
+- Scope: superscopes from [Advanced Visualization Studio](https://github.com/grandchild/vis_avs) by Nullsoft.
+- Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group.
+- Flame: fractal flames by Scott Draves, after [flam3](https://github.com/scottdraves/flam3) and Electric Sheep.
+- Dive: perturbation by K. I. Martin, with rebasing by Zhuoran; sizes of the small copies after Robert Munafo and
+  Claude Heiland-Allen.
+- Bulb: the Mandelbulb by Daniel White and Paul Nylander.
+- Passage, Bulb and Temple: distance fields as taught by Inigo Quilez.
+- Sand: figures by Ernst Chladni. Coral: the reaction of Peter Gray and Stephen Scott.
+
 Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.
 
 Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo) by The Archivo Project Authors, SIL Open Font License 1.1.

@@ -1,7 +1,34 @@
 # Visualizer
 
 Music visuals for the browser, in the spirit of the ones that shipped with desktop players in the 2000s.
-Four scenes follow the tempo, the beat, the pitch and the shape of a song.
+Twenty scenes follow the tempo, the beat, the pitch and the shape of a song.
+
+| Classics | How the originals worked, rebuilt |
+|---|---|
+| Warp | MilkDrop: the last frame is warped, dimmed and drawn over with the live sound |
+| Phosphor | Geiss: pure brightness, smeared along one flow after another, then coloured |
+| Scope | AVS superscopes: the sound wound around globes, tunnels and knots |
+| Range | Windows Media Player's bars, as a landscape that remembers |
+| Magnet | Magnetosphere, once the iTunes visualizer: charged dust and field lines |
+
+| Fractals | |
+|---|---|
+| Flame | Fractal flames, as in Electric Sheep, melting from one recipe into the next |
+| Julia | A Julia set with the live sound inside it at every scale, and the whole picture inside every cell |
+| Dive | An endless fall into the Mandelbrot set. Each dive ends at a tiny copy of the whole set, where the next begins |
+| Fern | Ferns, dragons and snowflakes grown by copying the last frame into itself |
+| Nest | A fractal in a fractal in a fractal, without end |
+| Bulb | The Mandelbulb, budding with the music |
+| Temple | Halls cut from halls cut from halls |
+| Passage | A flight through folded space |
+
+| Matter | |
+|---|---|
+| Swarm, Dahlia, Ink | Particles, a flower and fluid |
+| Ferro | Ferrofluid spikes over hidden magnets |
+| Sand | Cymatics: sand gathering where a sounding plate stands still |
+| Coral | Two chemicals growing coral, cells and mazes |
+| Aurora | Northern lights over water, for the quiet parts |
 
 ## Run it
 
@@ -23,7 +50,9 @@ It needs Node 22.18 or newer. It uses WebGPU where the browser has it and WebGL 
 | ← → | Back or forward 5 seconds |
 | ↑ ↓ | Volume |
 | N, P | Next or previous track |
-| 1–4 | Choose a scene (turns automatic changes off) |
+| S | Scene list. Choosing one turns automatic changes off |
+| [ ] | Previous or next scene in the list |
+| 1–9 | One of the first nine scenes |
 | A | Automatic scene changes on or off |
 | T | Track list |
 | F | Full screen |
@@ -41,12 +70,18 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   allow for slow wireless headphones, as far as the browser reports their delay. It also limits full-screen
   flashes to three a second and counts 32-beat phrases from the first sound or the latest drop.
 - `src/scenes/` has one file per scene. A scene sees only `MusicState` and draws into its own texture.
-- `src/render/stage.ts` blends scenes and applies glow, tone and grain.
+- `src/render/uniforms.ts` gives every scene the last four seconds of sound: `heard(pitch, age)`, `heardSoftly(pitch, age)`
+  and the live curve `wave(at)`. Use `heardSoftly` for light that covers much of the screen, so that it does not flicker.
+- `src/render/feedback.ts` and `trace.ts` are what the classics were made of: a picture drawn from its own last frame,
+  and a glowing line of sound.
+- `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory.
 - `src/show.ts` draws every frame, lowers the resolution if the machine cannot keep up, and starts again if the
   graphics driver restarts.
-- `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat.
+- `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat. The order is
+  shuffled, and scenes marked `calm` are never chosen for a drop.
 
-**To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`.
+**To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`. Then look at it on both backends with
+`npm run shoot`, and measure its flashing.
 
 **To add another sound source**, such as a shared browser tab, pass it to `Player.connect()`.
 
@@ -82,5 +117,6 @@ Everything so far ran in Chromium on Linux, drawing without a graphics card. The
 
 ## Credits
 
-Tracks and their licenses are listed in [CREDITS.md](CREDITS.md), which the page also shows under “Credits”. The typeface is
+Tracks and their licenses, and the people whose ideas the scenes build on, are listed in [CREDITS.md](CREDITS.md), which
+the page also shows under “Credits”. The typeface is
 [Archivo](https://github.com/Omnibus-Type/Archivo), under the SIL Open Font License.
