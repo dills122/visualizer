@@ -5,10 +5,19 @@ import { TRACKS, licenseUrl } from '../src/tracks';
 const credits = existsSync('CREDITS.md') ? readFileSync('CREDITS.md', 'utf8') : '';
 
 describe('bundled tracks', () => {
-  test('there are four to six, across at least four genres', () => {
-    expect(TRACKS.length).toBeGreaterThanOrEqual(4);
-    expect(TRACKS.length).toBeLessThanOrEqual(6);
-    expect(new Set(TRACKS.map((t) => t.genre)).size).toBeGreaterThanOrEqual(4);
+  test('they are varied enough to try the visuals on', () => {
+    expect(new Set(TRACKS.map((t) => t.genre)).size).toBeGreaterThanOrEqual(12);
+    const tempos = TRACKS.flatMap((t) => t.bpm ?? []);
+    expect(TRACKS.length - tempos.length, 'some have no beat').toBeGreaterThanOrEqual(2);
+    expect(Math.min(...tempos)).toBeLessThan(80);
+    expect(Math.max(...tempos)).toBeGreaterThan(200);
+    for (const [from, to] of [[90, 115], [115, 130], [140, 170]]) {
+      expect(tempos.some((b) => b >= from && b < to), `${from} to ${to} BPM`).toBe(true);
+    }
+  });
+
+  test('no two share a file', () => {
+    expect(new Set(TRACKS.map((t) => t.file)).size).toBe(TRACKS.length);
   });
 
   test('each has a file, a full credit and a license that allows reuse', () => {

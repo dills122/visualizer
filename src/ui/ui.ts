@@ -114,7 +114,7 @@ export class Ui {
       });
       title.textContent = track.title;
       artist.textContent = track.artist;
-      genre.textContent = track.genre;
+      genre.textContent = track.bpm ? `${track.genre}, ${track.bpm} BPM` : track.genre;
       button.append(title, artist, genre);
       button.addEventListener('click', () => actions.pick(i));
       item.append(button);

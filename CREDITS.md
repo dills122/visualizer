@@ -8,9 +8,17 @@ Thank you to the artists who share this music.
 - **[Liquid Flame](https://opengameart.org/content/liquid-flame)** by Of Far Different Nature. [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Artist: [website](https://fardifferent.carrd.co).
 - **[Hyper Ultra-Racing](https://opengameart.org/content/hyper-ultra-racing)** by cynicmusic. [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Artist: [cynicmusic.com](http://cynicmusic.com), [pixelsphere.org](http://pixelsphere.org).
 - **[Drifting Beyond the Stars](https://opengameart.org/content/drifting-beyond-the-stars-background-ambient)** by Hitctrl. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- **[Lewis and Dekalb](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600027)** by Kevin MacLeod. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Artist: [incompetech.com](https://incompetech.com).
+- **[Eastern Arctic Dubstep](https://opengameart.org/content/eastern-arctic-dubstep)** by VishwaJai. [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- **[The 9th Circle](https://opengameart.org/content/the-9th-circle)** by Joth. [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- **[Mountain Emperor](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700012)** by Kevin MacLeod. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Artist: [incompetech.com](https://incompetech.com).
+- **[Metalmania](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700023)** by Kevin MacLeod. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Artist: [incompetech.com](https://incompetech.com).
+- **[Mega Hyper Ultrastorm](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700003)** by Kevin MacLeod. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Artist: [incompetech.com](https://incompetech.com).
+- **[In Your Arms](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500042)** by Kevin MacLeod. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Artist: [incompetech.com](https://incompetech.com).
+- **[Facile](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100858)** by Kevin MacLeod. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Artist: [incompetech.com](https://incompetech.com).
 
 Changes: each track was converted to 160 kbps MP3 and its volume was adjusted. Licenses were read on the linked
-pages on 27 December 2026.
+pages on 27 and 28 December 2026.
 
 The scenes were written for this project, on ideas other people worked out and shared:
 
