@@ -82,6 +82,5 @@ Everything so far ran in Chromium on Linux, drawing without a graphics card. The
 
 ## Credits
 
-Tracks and their licenses are listed in [CREDITS.md](CREDITS.md), which the page also shows under “Credits and
-licenses”. The typeface is
+Tracks and their licenses are listed in [CREDITS.md](CREDITS.md), which the page also shows under “Credits”. The typeface is
 [Archivo](https://github.com/Omnibus-Type/Archivo), under the SIL Open Font License.

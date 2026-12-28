@@ -13,6 +13,7 @@ export class Awake {
   }
 
   set(on: boolean): void {
+    if (on === this.wanted) return; // a refusal stands until the next play
     this.wanted = on;
     void this.settle();
   }

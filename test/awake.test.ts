@@ -6,13 +6,16 @@ function screen() {
   const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   let held = 0;
   let refuse = false;
+  let asked = 0;
   const locks: EventTarget[] = [];
   return {
     page,
     get held() { return held; },
+    get asked() { return asked; },
     refuse: (on: boolean) => { refuse = on; },
     locker: {
       async request() {
+        asked++;
         await null;
         if (refuse || page.visibilityState !== 'visible') throw new Error('refused');
         held++;
@@ -69,9 +72,13 @@ describe('keeping the screen on', () => {
     const s = screen();
     s.refuse(true);
     const awake = new Awake(s.locker, s.page);
-    awake.set(true);
-    await settle();
+    for (let i = 0; i < 5; i++) {
+      awake.set(true);
+      await settle();
+    }
+    expect(s.asked).toBe(1);
     s.refuse(false);
+    awake.set(false);
     awake.set(true);
     await settle();
     expect(s.held).toBe(1);

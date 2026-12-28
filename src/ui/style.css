@@ -34,7 +34,7 @@ body {
 .hushed #ui { opacity: 0; pointer-events: none; }
 .hushed, .hushed * { cursor: none !important; }
 
-header { padding: max(calc(var(--edge) * 0.7), env(safe-area-inset-top)) var(--edge) 0; }
+header { display: flex; justify-content: space-between; align-items: center; padding: max(calc(var(--edge) * 0.7), env(safe-area-inset-top)) var(--edge) 0; }
 h1 { font-size: 15px; font-weight: 640; font-stretch: 125%; }
 
 button, input { font: inherit; color: inherit; }
@@ -65,7 +65,7 @@ body:not(.library-open) .library { opacity: 0; transform: translateY(12px); poin
 .library ol:has(button:hover) button:not(:hover) { opacity: 0.45; }
 .library ol button:hover .title, .library [aria-current] .title { color: var(--accent); }
 
-.library > .text { margin-top: 18px; min-height: 44px; }
+header button { min-height: 44px; }
 
 .credits {
   margin: auto; width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto;

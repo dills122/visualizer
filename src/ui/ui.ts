@@ -52,11 +52,13 @@ export class Ui {
 
   constructor(private readonly root: HTMLElement, private readonly tracks: Track[], scenes: string[], actions: UiActions) {
     root.innerHTML = `
-      <header><h1>Visualizer</h1></header>
+      <header>
+        <h1>Visualizer</h1>
+        <button type="button" data-do="credits" class="text">Credits</button>
+      </header>
       <section class="library" aria-labelledby="pick">
         <h2 id="pick">Pick a track</h2>
         <ol></ol>
-        <button type="button" data-do="credits" class="text">Credits and licenses</button>
       </section>
       <p class="notice" role="status"></p>
       <section class="deck" aria-label="Player" hidden>
