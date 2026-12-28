@@ -65,7 +65,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
           const off = abs(r.sub(sung.y.mul(0.34).add(0.62)));
           const core = wide.add(sung.x.mul(0.018).sub(0.007)).add(tune.justNow.mul(exp(age.mul(-9))).mul(0.03)).toVar();
           const bright = exp(square(off.div(core)).negate()).add(exp(off.div(core).mul(-0.9)).mul(0.22)).mul(float(0.026).div(core).clamp(0, 1));
-          thread.addAssign(bright.mul(sung.x).mul(age.oneMinus()).mul(exp(n.mul(-0.2))));
+          thread.addAssign(bright.mul(sung.x).mul(sung.z).mul(age.oneMinus()).mul(exp(n.mul(-0.2))));
         });
       });
       If(r.greaterThan(ESCAPE), () => { gone.assign(1); Break(); });

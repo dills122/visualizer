@@ -94,7 +94,7 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const singer = square(singerColour(u)).mul(1.4).toVar();
     const past = abs(p.x).mul(ROUND * 1.1).toVar();
     const sung = tune.at(past).toVar();
-    colour.addAssign(singer.mul(exp(abs(p.y.mul(length(eye)).div(1.9).sub(sung.y.mul(HIGH))).mul(-30))).mul(sung.x).mul(exp(past.mul(-0.8))));
+    colour.addAssign(singer.mul(exp(abs(p.y.mul(length(eye)).div(1.9).sub(sung.y.mul(HIGH))).mul(-30))).mul(sung.x).mul(sung.z).mul(exp(past.mul(-0.8))));
     colour.addAssign(cycle(u, u.flow.turns(0.03)).mul(exp(closest.mul(-70))).mul(smoothstep(1.5, 1.15, miss)).mul(u.level.mul(0.35).add(0.14)));
 
     If(hit.greaterThan(0.5), () => {
