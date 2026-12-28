@@ -2,6 +2,7 @@ import type { Listing } from '../director';
 import { createAurora } from './aurora';
 import { createBulb } from './bulb';
 import { createCoral } from './coral';
+import { createCortex } from './cortex';
 import { createDahlia } from './dahlia';
 import { createDive } from './dive';
 import { createFern } from './fern';
@@ -58,4 +59,5 @@ export const SCENES: readonly Entry[] = [
   { name: 'oils', group: 'Trips', make: createOils },
   { name: 'mandala', group: 'Trips', make: createMandala },
   { name: 'meadow', group: 'Trips', make: createMeadow },
+  { name: 'cortex', group: 'Trips', make: createCortex },
 ];

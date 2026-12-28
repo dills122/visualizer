@@ -36,6 +36,8 @@ The scenes were written for this project, on ideas other people worked out and s
 - Gaze: tilings of the hyperbolic plane by H. S. M. Coxeter and M. C. Escher, in Henri Poincaré's disc.
 - Oils: the liquid light shows of the 1960s, above all the Joshua Light Show; the phase field of Samuel Allen and
   John Cahn for the tension of the oil.
+- Cortex: the form constants of Heinrich Klüver, and their explanation by Paul Bressloff, Jack Cowan, Martin
+  Golubitsky, Peter Thomas and Matthew Wiener.
 - Meadow: the San Francisco and London posters of 1967, for their lines and their nerve.
 - The colours of the Trips scenes: Josef Albers on neighbouring colours, by way of Victor Moscoso's posters.
 - Sand: figures by Ernst Chladni. Coral: the reaction of Peter Gray and Stephen Scott.
