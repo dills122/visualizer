@@ -8,6 +8,7 @@ import { createDive } from './dive';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
 import { createFlame } from './flame';
+import { createFrost } from './frost';
 import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createLava } from './lava';
@@ -44,6 +45,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'blaze', group: 'Matter', make: createBlaze },
   { name: 'plasma', group: 'Matter', make: createPlasma },
   { name: 'magma', group: 'Matter', make: createMagma },
+  { name: 'frost', group: 'Matter', make: createFrost },
   { name: 'aurora', group: 'Matter', calm: true, make: createAurora },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },

@@ -1,4 +1,4 @@
-import { DataUtils } from 'three/webgpu';
+import { CROWDED, Pieces, half, melt } from './pieces';
 
 /** Half the size of the lamp each way. Seen from above it is an oval. */
 export const TANK = { wide: 2.15, high: 1, deep: 0.62 };
@@ -20,48 +20,29 @@ export const hotness = (x: number, time: number): number => Math.sin(x * 4.4 + t
 
 /** Wax this warm neither floats nor sinks. */
 const EVEN = 0.5;
-const STEP = 1 / 60;
+const { STEP } = Pieces;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 /**
- * The wax of a lava lamp, as a few hundred soft pieces that push each other away when crowded and pull together when
- * not, which is what gives it a skin that stretches, necks and pinches off. The floor warms it, the top cools it, and
- * it floats or sinks by how warm it is. The pressures are Clavet, Beaudoin and Poulin's double density relaxation.
+ * The wax of a lava lamp: soft pieces (see pieces.ts) that the floor warms and the top cools, and that float or sink by
+ * how warm they are.
  */
-export class Wax {
-  readonly count: number;
-  /** x, y, z for each piece. */
-  readonly at: Float32Array;
-  readonly speed: Float32Array;
+export class Wax extends Pieces {
   readonly warm: Float32Array;
-  /** Pieces further apart than this do not feel each other. */
-  readonly reach: number;
-  private readonly was: Float32Array;
-  private readonly push: Float32Array;
-  private readonly flow: Float32Array;
-  private readonly gain: Float32Array;
-  private readonly order: Uint16Array;
-  private readonly close: Float32Array;
-  private readonly crowd: Float32Array;
-  private readonly pairs = new Int32Array(1 << 16);
-  private readonly gaps = new Float32Array(1 << 15);
-  private owed = 0;
   time = 0;
+  private readonly gain: Float32Array;
+  private owed = 0;
 
   constructor(count: number) {
-    this.count = count;
-    this.at = new Float32Array(count * 3);
-    this.was = new Float32Array(count * 3);
-    this.speed = new Float32Array(count * 3);
-    this.push = new Float32Array(count * 3);
-    this.flow = new Float32Array(count * 3);
+    super(count, WAX_VOLUME);
     this.warm = new Float32Array(count);
-    this.close = new Float32Array(count);
-    this.crowd = new Float32Array(count);
-    this.order = Uint16Array.from({ length: count }, (_, i) => i);
     this.gain = new Float32Array(count);
-    this.reach = CROWDED * Math.cbrt(WAX_VOLUME / count);
     this.settle();
+  }
+
+  /** Warm wax and cold wax have a skin of liquid between them: they slide past each other and do not stick. */
+  protected override alike(i: number, j: number): number {
+    return Math.max(0, 1 - Math.abs(this.warm[i] - this.warm[j]) / APART);
   }
 
   /** As if the lamp had been on for a while: a pool below, blobs on their way up and down, some wax at the top. */
@@ -106,40 +87,16 @@ export class Wax {
   }
 
   private advance({ heat, kick, boil }: Warmth): void {
-    const { at, was, speed, warm, count: n } = this;
+    const { at, speed, warm, gain, count: n } = this;
     this.time = (this.time + STEP) % 3600;
-    this.gain.fill(0);
-    this.flow.fill(0);
-    const found = this.findPairs();
-    // Which way is out, for each piece: away from its neighbours. Zero deep inside, long where the skin bulges.
-    const out = this.push.fill(0);
+    // Neighbours share their warmth.
+    const found = this.mingle(0.09, SKIN_PULL);
+    gain.fill(0);
     for (let p = 0; p < found; p++) {
-      const i = this.pairs[p * 2];
-      const j = this.pairs[p * 2 + 1];
-      const q = 1 / this.reach - 1 / Math.max(this.gaps[p], 1e-3);
-      for (let k = 0; k < 3; k++) {
-        const d = (at[j * 3 + k] - at[i * 3 + k]) * q;
-        out[i * 3 + k] += d;
-        out[j * 3 + k] -= d;
-      }
-    }
-    for (let p = 0; p < found; p++) {
-      const i = this.pairs[p * 2];
-      const j = this.pairs[p * 2 + 1];
-      const q = 1 - this.gaps[p] / this.reach;
-      // Neighbours share their warmth and drag one another along.
-      const dw = (warm[j] - warm[i]) * q * SHARE * STEP;
-      const alike = Math.max(0, 1 - Math.abs(warm[j] - warm[i]) / APART);
-      const drawn = 0.09 * Math.max(0.15, alike);
-      // The skin pulls itself flat: bumps sink, arms draw in or pinch off, and what is left is round.
-      const tight = SKIN_PULL * alike * STEP;
-      this.gain[i] += dw;
-      this.gain[j] -= dw;
-      for (let k = 0; k < 3; k++) {
-        const dv = (speed[j * 3 + k] - speed[i * 3 + k]) * q * drawn - (out[i * 3 + k] - out[j * 3 + k]) * tight;
-        this.flow[i * 3 + k] += dv;
-        this.flow[j * 3 + k] -= dv;
-      }
+      const [i, j] = [this.pairs[p * 2], this.pairs[p * 2 + 1]];
+      const dw = (warm[j] - warm[i]) * (1 - this.gaps[p] / this.reach) * SHARE * STEP;
+      gain[i] += dw;
+      gain[j] -= dw;
     }
     // What rises must be replaced by something sinking: mostly it matters who is warmer than the rest.
     let mean = 0;
@@ -166,83 +123,8 @@ export class Wax {
       speed[i * 3] = speed[i * 3] * drag + this.flow[i * 3] + sway * STEP * 2;
       speed[i * 3 + 1] = speed[i * 3 + 1] * drag + this.flow[i * 3 + 1] + (lift + knock - cling) * STEP;
       speed[i * 3 + 2] = speed[i * 3 + 2] * drag + this.flow[i * 3 + 2] + (Math.sin(x * 1.9 + t) * 0.08 - z * 0.25) * STEP;
-      for (let k = i * 3; k < i * 3 + 3; k++) {
-        const most = 2.2;
-        speed[k] = Math.min(most, Math.max(-most, speed[k]));
-        was[k] = at[k];
-        at[k] += speed[k] * STEP;
-      }
     }
-    this.relax();
-    for (let i = 0; i < n; i++) this.keepIn(i);
-    for (let k = 0; k < n * 3; k++) speed[k] = (at[k] - was[k]) / STEP;
-  }
-
-  /** Crowded pieces spread, sparse ones draw together. */
-  private relax(): void {
-    const { at, push, count: n, reach } = this;
-    const found = this.findPairs();
-    const crowd = this.crowd.fill(0);
-    const close = this.close.fill(0);
-    for (let p = 0; p < found; p++) {
-      const i = this.pairs[p * 2];
-      const j = this.pairs[p * 2 + 1];
-      const q = 1 - this.gaps[p] / reach;
-      crowd[i] += q * q;
-      crowd[j] += q * q;
-      close[i] += q * q * q;
-      close[j] += q * q * q;
-    }
-    push.fill(0);
-    for (let p = 0; p < found; p++) {
-      const i = this.pairs[p * 2];
-      const j = this.pairs[p * 2 + 1];
-      const q = 1 - this.gaps[p] / reach;
-      // Warm wax and cold wax have a skin of liquid between them: they slide past each other and do not stick.
-      const alike = Math.max(0, 1 - Math.abs(this.warm[i] - this.warm[j]) / APART);
-      const strain = (crowd[i] + crowd[j] - 2 * EASE) * STIFF * q;
-      const force = (strain < 0 ? strain * alike : strain) + (close[i] + close[j]) * NEAR * q * q;
-      const shove = Math.min(0.02, Math.max(-0.02, force * reach)) / Math.max(this.gaps[p], 1e-4) / 2;
-      for (let k = 0; k < 3; k++) {
-        const d = (at[j * 3 + k] - at[i * 3 + k]) * shove;
-        push[i * 3 + k] -= d;
-        push[j * 3 + k] += d;
-      }
-    }
-    const most = reach * 0.12;
-    for (let k = 0; k < n * 3; k++) at[k] += Math.min(most, Math.max(-most, push[k]));
-  }
-
-  /** Kept in order from left to right, so that only close pieces are ever compared. */
-  private findPairs(): number {
-    const { at, order, count: n, reach } = this;
-    for (let i = 1; i < n; i++) { // nearly in order already, which this way of sorting is quick at
-      const one = order[i];
-      const x = at[one * 3];
-      let k = i - 1;
-      for (; k >= 0 && at[order[k] * 3] > x; k--) order[k + 1] = order[k];
-      order[k + 1] = one;
-    }
-    const near = reach * reach;
-    let found = 0;
-    for (let a = 0; a < n; a++) {
-      const i = order[a];
-      const [x, y, z] = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]];
-      for (let b = a + 1; b < n; b++) {
-        const j = order[b];
-        const dx = at[j * 3] - x;
-        if (dx > reach) break;
-        const dy = at[j * 3 + 1] - y;
-        const dz = at[j * 3 + 2] - z;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 >= near) continue;
-        if (found >= this.gaps.length) return found;
-        this.pairs[found * 2] = i;
-        this.pairs[found * 2 + 1] = j;
-        this.gaps[found++] = Math.sqrt(d2);
-      }
-    }
-    return found;
+    this.move(2.2, (i) => this.keepIn(i));
   }
 
   private keepIn(i: number): void {
@@ -259,21 +141,11 @@ export class Wax {
 
 /** About a tenth of the lamp. */
 const WAX_VOLUME = 1.15;
-/** How far a piece feels, in widths of a piece. */
-const CROWDED = 2.05;
-/** How crowded a piece likes to be, and how strongly it objects. */
-const EASE = 3.2;
-const STIFF = 0.008;
-const NEAR = 0.01;
 const LIFT = 3;
 const SKIN_PULL = 0.06;
 const COOL = 0.7;
 const SHARE = 0.12;
 const APART = 0.13;
-
-/** Twelve bits of 0..1 as half floats, which is quicker than working each one out. */
-const HALF = Uint16Array.from({ length: 4097 }, (_, i) => DataUtils.toHalfFloat(i / 4096));
-const half = (v: number): number => HALF[v <= 0 ? 0 : v >= 1 ? 4096 : (v * 4096) | 0];
 
 /** Where in the block's first number the surface of the wax lies. */
 export const SKIN = 0.19;
@@ -311,40 +183,19 @@ export class Block {
 
   /** `pool` is how deep the molten wax on the floor is at `x`, `z`. */
   fill(from: Wax, pool: (x: number, z: number) => number): void {
-    this.melt(from);
+    this.pour(from);
     this.flood(pool);
     this.shine();
   }
 
-  private melt({ at, warm, count, reach }: Wax): void {
-    const { across, up, deep, wax, heat } = this;
+  private pour(from: Wax): void {
+    const { wax, heat } = this;
     wax.fill(0);
     heat.fill(0);
-    const size = reach * 1.2;
-    const [rx, ry, rz] = [(size * across) / Block.half.x / 2, (size * up) / Block.half.y / 2, (size * deep) / Block.half.z / 2];
-    // What the middle of a large blob adds up to, so that it comes to one.
-    const full = (reach / CROWDED / size) ** 3 / (4 * Math.PI * 0.0508);
-    for (let i = 0; i < count; i++) {
-      const x = ((at[i * 3] / Block.half.x + 1) * across) / 2 - 0.5;
-      const y = ((at[i * 3 + 1] / Block.half.y + 1) * up) / 2 - 0.5;
-      const z = ((at[i * 3 + 2] / Block.half.z + 1) * deep) / 2 - 0.5;
-      const w = Math.min(1, Math.max(0, warm[i]));
-      for (let c = Math.max(0, Math.ceil(z - rz)); c <= Math.min(deep - 1, z + rz); c++) {
-        const dz = ((c - z) / rz) ** 2;
-        for (let b = Math.max(0, Math.ceil(y - ry)); b <= Math.min(up - 1, y + ry); b++) {
-          const dyz = dz + ((b - y) / ry) ** 2;
-          if (dyz >= 1) continue;
-          const row = (c * up + b) * across;
-          const span = Math.sqrt(1 - dyz) * rx;
-          for (let a = Math.max(0, Math.ceil(x - span)); a <= Math.min(across - 1, x + span); a++) {
-            const k = 1 - dyz - ((a - x) / rx) ** 2;
-            const much = k * k * k * full;
-            wax[row + a] += much;
-            heat[row + a] += much * w;
-          }
-        }
-      }
-    }
+    melt(from, { across: this.across, up: this.up, deep: this.deep, half: Block.half }, (cell, much, i) => {
+      wax[cell] += much;
+      heat[cell] += much * Math.min(1, Math.max(0, from.warm[i]));
+    });
   }
 
   /** Wax that never leaves the floor. Blobs rise out of it and sink back in. */
