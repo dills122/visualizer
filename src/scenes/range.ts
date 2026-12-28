@@ -3,8 +3,10 @@ import { Fn, abs, exp, float, floor, fract, instanceIndex, length, mix, mod, nor
 import type { MusicState } from '../music/tracker';
 import { tameRed, turnHue } from '../render/colour';
 import { Trace } from '../render/trace';
+import { heightAt } from '../render/voice';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
+import { Notes } from './singer';
 
 const COLUMN = 0.36;
 const ROW = 0.42;
@@ -80,9 +82,12 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), material, each * 2);
   mesh.frustumCulled = false;
-  /** How long ago the lights `beside` the sun were sung, and how far above the horizon a pitch puts them. */
+  /** How long ago the lights this far `beside` the sun were sung, and how far above the horizon a pitch puts them. */
   const sungAt = (beside: Node) => sqrt(square(beside).add(SUN * SUN)).sub(SUN).mul(CROSSING);
-  const heightOf = (tune: Node) => smoothstep(0.1, 0.85, tune).mul(0.33).add(0.03);
+  const above = (pitch: Node) => heightAt(pitch).mul(0.165).add(0.195);
+
+  const notes = new Notes();
+  const sinceNote = uniform(9);
 
   const graph = new Graph();
   graph.backgroundNode = Fn(() => {
@@ -99,13 +104,13 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
     const age = sungAt(abs(p.x)).toVar();
     const tune = u.sungSmoothly(age).toVar();
-    const above = p.y.negate().sub(heightOf(tune.y)).toVar();
+    const over = p.y.negate().sub(above(tune.y)).toVar();
     // Rays go along with the sound that lit them.
     const rays = sin(u.clock.angle(8).sub(age.mul(8))).mul(sin(u.clock.angle(19).sub(age.mul(19)))).mul(0.3).add(0.7);
-    const curtain = smoothstep(-0.014, 0.006, above).mul(exp(above.max(0).mul(-6))).mul(rays).mul(tune.x).mul(exp(age.mul(-0.6)));
-    const lights = mix(u.palette(0.74), turnHue(u.palette(0.6), -1.2), smoothstep(0, 0.2, above)).mul(curtain).mul(0.42);
-    const off = r.sub(size).sub(u.note.oneMinus().mul(0.3));
-    const ring = u.palette(0.85).mul(exp(square(off.mul(110)).negate())).mul(square(u.note)).mul(1.3);
+    const curtain = smoothstep(-0.014, 0.006, over).mul(exp(over.max(0).mul(-6))).mul(rays).mul(tune.x).mul(exp(age.mul(-0.6)));
+    const lights = mix(u.palette(0.74), turnHue(u.palette(0.6), -1.2), smoothstep(0, 0.2, over)).mul(curtain).mul(0.42);
+    const off = r.sub(size).sub(exp(sinceNote.mul(-2.6)).oneMinus().mul(0.36));
+    const ring = u.palette(0.85).mul(exp(square(off.mul(100)).negate())).mul(exp(sinceNote.mul(-3.2)));
     return mix(u.palette(0.04), haze, horizon).add(halo).add(sun).add(star).add(lights.add(ring).mul(disc.oneMinus()));
   })();
   graph.add(mesh);
@@ -124,7 +129,7 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tuneAt = (t: Node) => u.sungSmoothly(sungAt(beside(t)));
   const melody = new Trace({
     uniforms: u, points: 200, copies: 2,
-    place: (t, copy) => vec2(beside(t).mul(copy.mul(2).sub(1)), heightOf(tuneAt(t).y).add(0.5 - HORIZON)),
+    place: (t, copy) => vec2(beside(t).mul(copy.mul(2).sub(1)), above(tuneAt(t).y).add(0.5 - HORIZON)),
     width: (t) => tuneAt(t).x.mul(0.0025).add(0.001),
     light: (t) => {
       const loud = tuneAt(t).x;
@@ -141,6 +146,7 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
     output: target.texture,
     update(m: MusicState, renderer: WebGPURenderer) {
       travelled.value = (travelled.value + m.dt / ROW_SECONDS) % ROUND;
+      sinceNote.value = notes.begins(m) ? 0 : Math.min(9, sinceNote.value + m.dt);
       sway += m.dt * 0.12 * u.motion.value;
       const x = Math.sin(sway) * width * 0.13;
       const y = 2.35 + Math.sin(sway * 0.7) * 0.55 + 0.25 * m.drop;

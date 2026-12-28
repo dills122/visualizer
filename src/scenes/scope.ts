@@ -5,6 +5,7 @@ import { Clock } from '../render/clock';
 import { cycle, tameRed, turnHue } from '../render/colour';
 import { Feedback } from '../render/feedback';
 import { Trace } from '../render/trace';
+import { heightAt } from '../render/voice';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
@@ -81,11 +82,11 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   };
 
   /** Where the tune lies between the lowest line, 0, and the highest, 1. */
-  const heightOf = (tune: Node) => smoothstep(0.1, 0.85, tune);
+  const lineOf = (pitch: Node) => heightAt(pitch).mul(0.5).add(0.5);
   /** How strongly line `c` is sung at `t`. The bend runs round it both ways, and meets itself on the far side. */
   const sung = (t: Node, c: Node): Node => {
     const tune = u.sungSmoothly(abs(t.sub(0.5)).mul(-1.4).add(0.7));
-    return exp(square(c.sub(heightOf(tune.y)).mul(9)).negate()).mul(tune.x);
+    return exp(square(c.sub(lineOf(tune.y)).mul(9)).negate()).mul(tune.x);
   };
 
   /** Where a place in space is seen, and how far off. */
@@ -123,7 +124,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const tune = u.sungSmoothly(age);
     const a = flight.angle(FLIGHT).sub(age.mul(u.motion).mul(FLIGHT));
     const apart = strand.sub((STRANDS - 1) / 2).mul(tune.x.mul(0.05).add(0.006));
-    return view(vec3(cos(a).mul(1.15), heightOf(tune.y).mul(1.4).sub(0.55).add(apart), sin(a).mul(1.15)));
+    return view(vec3(cos(a).mul(1.15), heightAt(tune.y).mul(0.7).add(0.15).add(apart), sin(a).mul(1.15)));
   };
   const voice = new Trace({
     uniforms: u, points: quality === 'high' ? 240 : 160, copies: STRANDS,
