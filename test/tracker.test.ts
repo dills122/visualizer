@@ -6,7 +6,7 @@ import { MusicTracker, heardTime, type MusicState } from '../src/music/tracker';
 import { RATE, concat, drone, fourOnFloor, pad, songWithDrop } from './signals';
 
 const frame = (time: number, over: Partial<FeatureFrame> = {}): FeatureFrame => ({
-  time, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0,
+  time, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0, snare: 0, lead: 0, note: 0, pitch: 0.4,
   spectrum: new Float32Array(SPECTRUM_BINS), waveform: new Float32Array(WAVE_POINTS),
   beat: { anchor: 0, period: 0, confidence: 0 }, intensity: 0, drop: false, ...over,
 });
@@ -236,6 +236,37 @@ describe('a hidden tab', () => {
   });
 });
 
+describe('music that nobody draws', () => {
+  const second = Array.from({ length: 86 }, (_, i) => i / 86);
+
+  test('does not pile up, as when the graphics have failed for good and the song plays on', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    let longest = 0;
+    let late = 0;
+    for (let s = 0; s < 600; s++) {
+      for (const part of second) {
+        tracker.add([frame(s + part)]);
+        late = tracker.behind ? 0 : late + 1; // what waits is what has come since it was last cleared
+        if (tracker.behind) tracker.keepUp(s + part);
+        longest = Math.max(longest, late);
+      }
+    }
+    expect(longest / 86).toBeLessThan(3);
+    expect(tracker.behind).toBe(false);
+  });
+
+  test('is not mistaken for music still on its way through slow headphones', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    for (let s = 0; s < 20; s++) {
+      for (const part of second) {
+        tracker.add([frame(s + part)]);
+        expect(tracker.behind).toBe(false);
+        tracker.update(s + part - 0.9, 1 / 86);
+      }
+    }
+  });
+});
+
 describe('heard time', () => {
   test('allows for output latency', () => {
     expect(heardTime({ currentTime: 10, baseLatency: 0.01, outputLatency: 0.2 })).toBeCloseTo(9.8);
@@ -267,11 +298,81 @@ describe('flash limiter', () => {
     expect(limiter.trigger(1, 10.34)).toBe(1);
   });
 
+  test.each([['connected', -0.2], ['taken off', 0.25]])('allows no more when headphones are %s, and what is heard jumps', (_, jump) => {
+    for (let jumpAt = 1; jumpAt < 2; jumpAt += 0.1) {
+      const tracker = new MusicTracker({ reducedMotion: false });
+      const lit: number[] = [];
+      let heard = 10;
+      let last = 0;
+      for (let i = 0; i < 240; i++) {
+        if (i === Math.round(jumpAt * 60)) heard += jump;
+        heard += 1 / 60;
+        tracker.add([frame(heard, { kick: i % 7 === 0 ? 1 : 0, intensity: 1 })]); // more than eight hits a second
+        const { flash } = tracker.update(heard, 1 / 60);
+        if (flash > last + 0.02) lit.push(i);
+        last = flash;
+      }
+      expect(lit.length).toBeGreaterThan(5);
+      for (const i of lit) expect(lit.filter((j) => j >= i && j < i + 60).length, `jumping at ${jumpAt.toFixed(1)} s`).toBeLessThanOrEqual(3);
+    }
+  });
+
+  test('follows a wish for less motion when it changes', () => {
+    let reducedMotion = false;
+    const tracker = new MusicTracker({ get reducedMotion() { return reducedMotion; } });
+    const flash = (at: number) => {
+      tracker.add([frame(at, { drop: true })]);
+      return tracker.update(at, 1).flash;
+    };
+    expect(flash(1)).toBe(1);
+    reducedMotion = true;
+    for (let i = 0; i < 60; i++) tracker.update(1.5, 1 / 60);
+    expect(flash(3)).toBeCloseTo(0.25);
+  });
+
   test('reduced motion keeps flash low', () => {
     const song = songWithDrop(128);
     const calm = play(song.samples, true);
     const full = play(song.samples, false);
     expect(Math.max(...calm.map((m) => m.flash))).toBeLessThanOrEqual(0.25);
     expect(Math.max(...full.map((m) => m.flash))).toBeGreaterThan(0.5);
+  });
+});
+
+describe('the tune', () => {
+  const step = 1 / 60;
+  /** A tracker that has heard `lead` at `pitch` for a second, with a note at the start. */
+  const sung = (lead: number, pitch: number) => {
+    const t = new MusicTracker({ reducedMotion: false });
+    let s!: MusicState;
+    for (let i = 0; i < 60; i++) {
+      t.add([frame(i * step, { level: 0.8, lead, pitch, note: i === 0 ? 1 : 0 })]);
+      s = t.update(i * step, step);
+    }
+    return { t, s };
+  };
+
+  test('a note lights up and dies away more slowly than a kick', () => {
+    const t = new MusicTracker({ reducedMotion: false });
+    t.add([frame(0, { note: 1, kick: 1, snare: 1 })]);
+    const s = { ...t.update(0, step) };
+    expect(s.note).toBeCloseTo(1);
+    expect(s.snare).toBeCloseTo(1);
+    for (let i = 1; i < 15; i++) { t.add([frame(i * step)]); Object.assign(s, t.update(i * step, step)); }
+    expect(s.note).toBeGreaterThan(s.kick);
+    expect(s.note).toBeLessThan(0.6);
+  });
+
+  test('the height glides to the note that is sung, and stays there when nobody sings', () => {
+    const { t, s } = sung(0.8, 0.9);
+    expect(s.pitch).toBeCloseTo(0.9, 1);
+    let later = s;
+    for (let i = 60; i < 120; i++) { t.add([frame(i * step, { pitch: 0.1 })]); later = t.update(i * step, step); }
+    expect(later.pitch).toBeCloseTo(0.9, 1);
+    expect(later.lead).toBeLessThan(0.05);
+  });
+
+  test('singing moves things along, even without a beat', () => {
+    expect(sung(1, 0.5).s.flow).toBeGreaterThan(1.15 * sung(0, 0.5).s.flow);
   });
 });

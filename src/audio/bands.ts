@@ -1,7 +1,7 @@
 import { SPECTRUM_BINS } from './types';
 
-const FLOOR = 0.001; // -60 dBFS: anything quieter is treated as silence
-const RELEASE_SECONDS = 12;
+export const FLOOR = 0.001; // -60 dBFS: anything quieter is treated as silence
+export const RELEASE_SECONDS = 12;
 /** A kick is a jump of at least this many dB, in bass at least this loud next to the whole. */
 const QUICK_JUMP = 3;
 const CLEAR_JUMP = 2;
@@ -10,7 +10,7 @@ const LOW_HZ = 30;
 const HIGH_HZ = 16000;
 
 /** Tracks a recent peak, so quiet and loud masters both use the full 0..1 range. */
-class Peak {
+export class Peak {
   value = 0;
   constructor(private readonly decay: number) {}
   push(x: number): number {
@@ -45,19 +45,19 @@ class Jump {
 }
 
 /** Reports the rising edge of a peak in an onset curve, once per hit. */
-class OnsetPicker {
+export class OnsetPicker {
   private mean = 0;
   private readonly peak: Peak;
   private wait = 0;
   private previous = 0;
   private wasSharp = true;
-  constructor(private readonly hopRate: number, private readonly gapSeconds: number, decay: number) {
+  constructor(private readonly hopRate: number, private readonly gapSeconds: number, decay: number, private readonly least = 0.02) {
     this.peak = new Peak(decay);
   }
   /** `sharp` is false while the band has not jumped enough to be a hit. */
   push(flux: number, sharp = true): number {
     const peak = this.peak.push(flux);
-    const threshold = Math.max(this.mean * 1.8, peak * 0.3, 0.02);
+    const threshold = Math.max(this.mean * 1.8, peak * 0.3, this.least);
     this.mean += (flux - this.mean) / (this.hopRate * 1.2);
     this.wait--;
     const hit = this.wait <= 0 && sharp && flux > threshold && (flux > this.previous || !this.wasSharp);
@@ -198,7 +198,7 @@ export class BandAnalyzer {
   }
 }
 
-function normalise(x: number, peak: number): number {
+export function normalise(x: number, peak: number): number {
   if (x <= FLOOR) return 0;
   return Math.min(1, (x - FLOOR) / (Math.max(peak, FLOOR * 4) - FLOOR));
 }

@@ -1,5 +1,6 @@
 import { BandAnalyzer } from './bands';
 import { PowerSpectrum } from './fft';
+import { LeadFinder } from './lead';
 import { Echo } from './room';
 import { SectionTracker } from './sections';
 import { TempoTracker } from './tempo';
@@ -8,12 +9,15 @@ import { WaveformCutter } from './waveform';
 
 const WINDOW = 2048;
 const HOP = 512;
+/** Sound stays within 1, or a little over. Anything beyond this is damage. */
+const LOUDEST = 100;
 
 /** Turns a mono stream into feature frames. Knows nothing about where the sound comes from. */
 export class Analyzer {
   private readonly spectrum = new PowerSpectrum(WINDOW);
   private readonly ring = new Float32Array(WINDOW);
   private bands!: BandAnalyzer;
+  private leads!: LeadFinder;
   private waveform!: WaveformCutter;
   private echo: Echo | null = null;
   private readonly tempo: TempoTracker;
@@ -33,6 +37,7 @@ export class Analyzer {
     this.count = 0;
     this.startTime = startTime;
     this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
+    this.leads = new LeadFinder(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
     this.waveform = new WaveformCutter(this.sampleRate / HOP);
     if (this.echoes) this.echo = new Echo(WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
     this.tempo.reset();
@@ -54,7 +59,8 @@ export class Analyzer {
   push(mono: Float32Array): FeatureFrame[] {
     const frames: FeatureFrame[] = [];
     for (let i = 0; i < mono.length; i++) {
-      this.ring[this.count % WINDOW] = mono[i];
+      // One sample that is not a number would spoil every average made from here on. It fails this test as well.
+      this.ring[this.count % WINDOW] = Math.abs(mono[i]) < LOUDEST ? mono[i] : 0;
       this.count++;
       if (this.count % HOP === 0) frames.push(this.frame());
     }
@@ -64,13 +70,16 @@ export class Analyzer {
   private frame(): FeatureFrame {
     const time = this.now;
     const power = this.spectrum.compute(this.ring, this.count % WINDOW);
-    const b = this.bands.push(power, this.echo?.remove(power));
+    const fresh = this.echo?.remove(power);
+    const b = this.bands.push(power, fresh);
+    const tune = this.leads.push(power, b.levelRaw, fresh);
     const section = this.sections.push(b.bassRaw, b.levelRaw, time);
     const beat = this.tempo.push(b.onset, time, b.kick > 0);
     return {
       time,
       level: b.level, bass: b.bass, mid: b.mid, high: b.high,
       kick: beat.confidence > 0.35 ? b.kick : b.clearKick, hat: b.hat,
+      ...tune,
       spectrum: b.spectrum,
       waveform: this.waveform.cut(this.ring, this.count % WINDOW),
       beat,

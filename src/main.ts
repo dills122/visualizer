@@ -15,10 +15,10 @@ import { Ui, type Choice, type Way } from './ui/ui';
 interface Elsewhere { title: string; playing: string; quiet: string; left: string; choice?: Choice }
 
 const params = new URLSearchParams(location.search);
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'); // which may change while the page is open
 
 const player = new Player();
-const tracker = new MusicTracker({ reducedMotion });
+const tracker = new MusicTracker({ get reducedMotion() { return lessMotion.matches; } });
 const director = new Director(SCENES);
 const awake = new Awake(navigator.wakeLock, document);
 let songs: readonly Song[] = BUNDLED;
@@ -196,7 +196,7 @@ function refresh(): void {
 player.onReset = (to) => tracker.reset(to);
 player.onFrames = (frames) => {
   tracker.add(frames);
-  if (document.hidden) tracker.keepUp(player.heardTime, player.songTime);
+  if (document.hidden || tracker.behind) tracker.keepUp(player.heardTime, player.songTime);
 };
 player.addEventListener('state', refresh);
 player.addEventListener('ended', () => step(1));
@@ -250,7 +250,7 @@ window.addEventListener('keydown', (e) => {
 
 refresh();
 runShow({
-  player, tracker, director, reducedMotion,
+  player, tracker, director, get reducedMotion() { return lessMotion.matches; },
   forceWebGL: params.get('backend') === 'webgl',
   onScene: (accent) => { ui.setAccent(accent); refresh(); },
 }).catch((error) => {

@@ -1,4 +1,5 @@
 import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, RGFormat, RepeatWrapping, ClampToEdgeWrapping, Vector2 } from 'three/webgpu';
+import { Clock } from './clock';
 import { Fn, float, fract, mix, smoothstep, texture, uniform, vec2, vec3 } from './tsl';
 import type { Node } from './tsl';
 import { WAVE_POINTS } from '../audio/types';
@@ -15,21 +16,27 @@ const SOFT_ROWS = 15;
 export class MusicUniforms {
   readonly dt = uniform(1 / 60);
   /** Steady seconds, for motion that should not follow the music. */
-  readonly clock = uniform(0);
-  readonly flow = uniform(0);
+  readonly clock = new Clock();
+  /** `flow` in the music, which runs faster when the music is bigger. */
+  readonly flow = new Clock();
   readonly level = uniform(0);
   readonly bass = uniform(0);
   readonly mid = uniform(0);
   readonly high = uniform(0);
   readonly kick = uniform(0);
   readonly hat = uniform(0);
+  readonly snare = uniform(0);
+  /** What sings: how strongly, a pulse for each note or syllable, and how high it is. */
+  readonly lead = uniform(0);
+  readonly note = uniform(0);
+  readonly pitch = uniform(0.4);
   readonly beat = uniform(0);
-  readonly beatCount = uniform(0);
   readonly intensity = uniform(0);
   readonly drop = uniform(0);
   readonly flash = uniform(0);
   /** 1 normally, lower when the listener prefers reduced motion. */
   readonly motion = uniform(1);
+  private wantedMotion = 1;
   readonly resolution = uniform(new Vector2(1, 1));
   readonly aspect = uniform(1);
 
@@ -38,13 +45,19 @@ export class MusicUniforms {
   private readonly rows = new Uint16Array(BINS * ROWS * 2);
   private readonly recent = Array.from({ length: SOFT_ROWS }, () => new Float32Array(BINS));
   private readonly historyTexture: DataTexture;
+  /** For each moment: how strongly something sang, and how high. */
+  private readonly tuneRows = new Uint16Array(ROWS * 2);
+  private readonly tuneTexture: DataTexture;
   private readonly wavePoints = new Uint16Array(WAVE_POINTS);
   private readonly waveTexture: DataTexture;
   private readonly head = uniform(0);
   private written = 0;
   private pending = 0;
 
-  constructor() {
+  constructor(reducedMotion = false) {
+    this.reducedMotion = reducedMotion;
+    this.motion.value = this.wantedMotion;
+
     const t = new DataTexture(this.rows, BINS, ROWS, RGFormat, HalfFloatType);
     t.magFilter = t.minFilter = LinearFilter;
     t.wrapS = ClampToEdgeWrapping;
@@ -52,16 +65,29 @@ export class MusicUniforms {
     t.needsUpdate = true;
     this.historyTexture = t;
 
+    const s = new DataTexture(this.tuneRows, 1, ROWS, RGFormat, HalfFloatType);
+    s.magFilter = s.minFilter = LinearFilter;
+    s.wrapT = RepeatWrapping;
+    s.needsUpdate = true;
+    this.tuneTexture = s;
+
     const w = new DataTexture(this.wavePoints, WAVE_POINTS, 1, RedFormat, HalfFloatType);
     w.magFilter = w.minFilter = LinearFilter;
     w.needsUpdate = true;
     this.waveTexture = w;
   }
 
+  /** May change at any time. Scenes ease over to it. */
+  set reducedMotion(wanted: boolean) {
+    this.wantedMotion = wanted ? 0.45 : 1;
+  }
+
   update(m: MusicState): void {
     this.dt.value = m.dt;
-    this.clock.value += m.dt;
-    for (const key of ['flow', 'level', 'bass', 'mid', 'high', 'kick', 'hat', 'beatCount', 'intensity', 'drop', 'flash'] as const) {
+    this.motion.value += (this.wantedMotion - this.motion.value) * (1 - Math.exp(-m.dt / 0.5));
+    this.clock.now += m.dt;
+    this.flow.now = m.flow;
+    for (const key of ['level', 'bass', 'mid', 'high', 'kick', 'hat', 'snare', 'lead', 'note', 'pitch', 'intensity', 'drop', 'flash'] as const) {
       this[key].value = m[key];
     }
     this.beat.value = m.beatPulse;
@@ -82,6 +108,9 @@ export class MusicUniforms {
         this.rows[row + i * 2 + 1] = DataUtils.toHalfFloat(sum / SOFT_ROWS);
       }
       this.historyTexture.needsUpdate = true;
+      this.tuneRows[(this.written % ROWS) * 2] = DataUtils.toHalfFloat(m.lead);
+      this.tuneRows[(this.written % ROWS) * 2 + 1] = DataUtils.toHalfFloat(m.pitch);
+      this.tuneTexture.needsUpdate = true;
     }
     this.head.value = (this.written % ROWS) + this.pending;
   }
@@ -99,6 +128,12 @@ export class MusicUniforms {
    */
   heardSoftly = (pitch: Node, age: Node): Node => this.past(pitch, age).g;
 
+  /**
+   * The tune `age` seconds ago, up to four: how strongly it was sung in x, and how high, 0..1, in y.
+   * Works in vertex and fragment shaders.
+   */
+  sung = (age: Node): Node => (texture(this.tuneTexture, vec2(0.5, this.rowAt(age))) as Node).level(0).rg;
+
   /** The sound itself as a curve, -1..1, from its start at 0 to its end at 1. Works in vertex and fragment shaders. */
   wave = (at: Node): Node => {
     const u = float(at).clamp(0, 1).mul((WAVE_POINTS - 1) / WAVE_POINTS).add(0.5 / WAVE_POINTS);
@@ -112,9 +147,13 @@ export class MusicUniforms {
     return mix(this.wave(x.mul(0.8).add(0.2)), this.wave(x.mul(0.8).sub(0.6)), smoothstep(0.8, 1, x));
   };
 
-  private past(pitch: Node, age: Node): Node {
+  private rowAt(age: Node): Node {
     const rowsBack = float(age).mul(ROWS_PER_SECOND).clamp(0, ROWS - 4).add(1);
-    const v = this.head.sub(rowsBack).add(0.5).div(ROWS);
+    return this.head.sub(rowsBack).add(0.5).div(ROWS);
+  }
+
+  private past(pitch: Node, age: Node): Node {
+    const v = this.rowAt(age);
     const u = float(pitch).clamp(0, 1).mul((BINS - 1) / BINS).add(0.5 / BINS);
     return (texture(this.historyTexture, vec2(u, v)) as Node).level(0);
   }

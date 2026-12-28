@@ -81,8 +81,8 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const halo = u.palette(exp(sky.mul(-1.1)).mul(0.24).add(0.02)).mul(u.heardSoftly(0.06, sky.mul(0.35)).mul(0.65).add(0.25));
     // Ripples of bass leave the bulb behind it.
     const voice = u.heardSoftly(0.1, sky.mul(0.7));
-    const colour = halo.add(cycle(u, sky.mul(0.4).sub(u.flow.mul(0.03))).mul(square(voice)).mul(0.1)).toVar();
-    colour.addAssign(cycle(u, u.flow.mul(0.03)).mul(exp(closest.mul(-70))).mul(smoothstep(1.5, 1.15, miss)).mul(u.level.mul(0.35).add(0.14)));
+    const colour = halo.add(cycle(u, sky.mul(0.4).sub(u.flow.turns(0.03))).mul(square(voice)).mul(0.1)).toVar();
+    colour.addAssign(cycle(u, u.flow.turns(0.03)).mul(exp(closest.mul(-70))).mul(smoothstep(1.5, 1.15, miss)).mul(u.level.mul(0.35).add(0.14)));
 
     If(hit.greaterThan(0.5), () => {
       const at = eye.add(ray.mul(travelled)).toVar();
@@ -96,7 +96,7 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const fill = max(dot(n, ray.negate()), 0).toVar();
       const rim = pow(fill.oneMinus().max(0), 3);
       const depth = found.y.toVar();
-      const tone = turnHue(cycle(u, depth.mul(0.85).add(length(at).mul(0.35)).add(u.flow.mul(0.025))), found.z.mul(2.2).sub(0.5));
+      const tone = turnHue(cycle(u, depth.mul(0.85).add(length(at).mul(0.35)).add(u.flow.turns(0.025))), found.z.mul(2.2).sub(0.5));
       const lit = tone.mul(key.mul(1.05).add(fill.mul(0.5)).add(0.05)).mul(shade).toVar();
       lit.addAssign(u.palette(0.96).mul(pow(max(dot(reflect(ray, n), normalize(vec3(0.6, 0.75, 0.3))), 0), 30)).mul(shade).mul(0.55));
       lit.addAssign(u.palette(0.7).mul(rim).mul(0.3).mul(open));
@@ -125,7 +125,7 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
       grown += m.dt * (0.05 + 0.09 * m.intensity) * calm;
       const wanted = 6.4 + 2.4 * Math.sin(grown * 1.3) + (0.5 * m.bass + 1.2 * m.drop) * calm;
       power.value += (wanted - power.value) * (1 - Math.exp(-m.dt * 3));
-      roll.value.set(Math.sin(grown * 2.1) * 0.7, grown * 1.6);
+      roll.value.set(Math.sin(grown * 2.1) * 0.7, (grown * 1.6) % (Math.PI * 2));
       const distance = 2.4 - 0.5 * Math.sin(orbit * 0.7) - 0.18 * m.intensity;
       const height = Math.sin(orbit * 0.53) * 0.8;
       eye.value.set(Math.sin(orbit) * Math.cos(height), Math.sin(height), Math.cos(orbit) * Math.cos(height)).multiplyScalar(distance);

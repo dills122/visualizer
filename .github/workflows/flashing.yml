@@ -1,0 +1,70 @@
+# Measures how much every scene flashes, under a very fast beat and the hardest bundled tracks, since flashing can harm
+# people. Runs whenever something changes that the scenes are made of.
+name: Flashing
+
+on:
+  push:
+    branches-ignore: [main] # which only takes what has passed on another branch
+    paths: ['src/scenes/**', 'src/render/**', 'src/music/**', 'src/audio/**', 'src/tracks.ts', 'tools/flashing.ts', 'tools/shoot.mjs', '.github/workflows/flashing.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flashing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scenes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.list.outputs.names }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      # All of them on the branch where everything comes together, and elsewhere only those that were just changed
+      - id: list
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_REF_NAME" = next ] || [ -z "$BEFORE" ]; then names=$(node tools/scene-names.mjs); else names=$(node tools/scene-names.mjs --changed "$BEFORE"); fi
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+
+  flashing:
+    name: flashing ${{ matrix.scene }}
+    needs: scenes
+    if: needs.scenes.outputs.names != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 14 # leaves room for the other jobs
+      matrix:
+        scene: ${{ fromJSON(needs.scenes.outputs.names) }}
+    env:
+      SCENE: ${{ matrix.scene }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          failed=0
+          measure() { node tools/shoot.mjs --scene "$SCENE" --flash --size 480x270 "$@" 2>&1 | tee -a flash.log; [ "${PIPESTATUS[0]}" = 0 ] || failed=1; }
+          measure
+          measure --track 8 --from 37
+          measure --track 10 --from 37
+          measure --track 11 --from 37
+          exit $failed
+      # Shown with the commit, where the numbers can be read without opening the log
+      - if: always()
+        run: |
+          said=$(grep -E '^(ok|FAIL)|ms a frame|PROBLEMS|Error' flash.log | tail -c 3000 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
+          echo "::notice title=flashing $SCENE::$said"
