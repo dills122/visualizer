@@ -10,7 +10,7 @@ import { parseCredits } from './credits';
 import { icons } from './icons';
 
 const HIDE_AFTER = 3000;
-/** Twenty names take longer to read. */
+/** A long list of names takes longer to read. */
 const HIDE_LIST_AFTER = 9000;
 
 export interface UiActions {
@@ -77,6 +77,7 @@ export class Ui {
   private state: UiState | null = null;
   private scrubbing = false;
   private main = '';
+  private instead: HTMLElement | null = null;
 
   constructor(private readonly root: HTMLElement, tracks: Track[], scenes: readonly Listing[], actions: UiActions, ways: Way[] = [], hint = '') {
     const groups = [...new Set(scenes.map((s) => s.group))];
@@ -95,7 +96,7 @@ export class Ui {
         ${groups.map((group, i) => `
         <div role="group" aria-labelledby="group${i}">
           <h2 id="group${i}">${group}</h2>
-          ${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s.name)}</button>`).join('')}
+          <div class="choices">${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s.name)}</button>`).join('')}</div>
         </div>`).join('')}
       </section>
       <p class="notice" role="status"></p>
@@ -226,6 +227,16 @@ export class Ui {
     this.wake();
   }
 
+  /** Puts something in place of the list of tracks, such as the listener's own songs, or the tracks back. */
+  showInstead(other: HTMLElement | null): void {
+    const library = this.$('.library');
+    this.instead?.remove();
+    this.instead = other;
+    for (const part of library.children) (part as HTMLElement).hidden = other !== null;
+    if (other) library.append(other);
+    library.scrollTop = 0;
+  }
+
   /** The list of scenes stays open while choosing, so several can be tried in a row. */
   showScenes(open: boolean): void {
     if (open && !this.state?.showing) return; // the button for it is not showing yet
@@ -287,7 +298,7 @@ export class Ui {
   private show(showing: Showing | null): void {
     this.$('.deck').hidden = !showing;
     this.$('.deck').classList.toggle('live', !!showing?.live);
-    this.root.querySelectorAll('.library ol button').forEach((b, i) => {
+    this.root.querySelectorAll('.library > ol button').forEach((b, i) => {
       if (i === showing?.listed) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     });

@@ -5,6 +5,15 @@ Twenty scenes follow the tempo, the beat, the pitch and the shape of a song.
 
 **[Open it](https://dills122.github.io/visualizer/)**
 
+## Your own music
+
+Drop songs, or a folder of them, anywhere on the page, or choose “play your own” to pick them. They play in order, folder by
+folder, and take the place of the tracks in the list. Titles and artists come from the files themselves, or else from their
+names. The files are not sent anywhere, and the page forgets them when it is closed.
+
+Which formats play is up to the browser. MP3, M4A, FLAC and WAV play nearly everywhere. A file that does not play is named
+and passed over.
+
 ## Any music, from another tab
 
 In Chrome or Edge on a computer, the scenes can follow whatever plays in another tab, such as YouTube:
@@ -108,6 +117,9 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 - `src/audio/share.ts` asks the browser for the sound of another tab, and `microphone.ts` for the microphone.
 - `src/audio/room.ts` is for sound that comes through a microphone. It tells music from the noise of a room by how much the
   sound changes, not by how loud it is, and takes away the echo before the analyzer looks for hits.
+- `src/own/` plays the listener's own files. `collect.ts` finds the songs in a drop and `tags.ts` reads their titles, a few
+  kilobytes of each. A file is not opened until its song plays or comes into view in the list, so thousands cost little.
+  Nothing in a file is believed: every read is checked against its real size, and there is a limit to how much is read.
 
 **To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`. Then look at it on both backends with
 `npm run shoot`, and measure its flashing.
@@ -120,7 +132,7 @@ of one and finds the beat afresh.
 
 | Command | Checks |
 |---|---|
-| `npm test` | Tempo, drops, timing, flash limit, scene changes, against synthetic music with known answers |
+| `npm test` | Tempo, drops, timing, flash limit, scene changes, against synthetic music with known answers, and the tags in all kinds of files, whole and damaged |
 | `npm run check:player` | Live playback and analysis in a real browser |
 | `npm run check:ui` | The page itself: controls, shortcuts, focus, errors, layout |
 | `npm run check:share` | Follows the music in one real browser tab from another: tempo, timing, starting and stopping |
@@ -130,6 +142,7 @@ of one and finds the beat afresh.
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
 | `node tools/listen.mjs song.mp3` | Prints the tempo, energy and drops heard in any audio file (needs ffmpeg) |
 | `npm run shoot -- --scene ink --track 7 --at 30,95` | Draws one scene at chosen seconds of a bundled track, in `shots/` |
+| `node tools/clip.mjs --scene ink --track 7 --from 37` | Films a scene following a bundled track, with sound, in `shots/` (needs ffmpeg) |
 | `npm run shoot -- --scene ink --flash` | Measures flashing against the limit in WCAG 2.3.1, under a very fast beat, or a bundled track with `--track 0 --from 37` |
 
 The browser checks use Playwright, which `npm install` adds. It needs its own browser once:
