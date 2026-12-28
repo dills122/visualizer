@@ -48,6 +48,8 @@ sharing the entire screen with its sound lets it follow a music app as well.
 |---|---|
 | Marble | Marbled paper that is never finished: beats drop the paint, the tune holds the comb |
 | Gaze | An endless hyperbolic garden of eyes and flowers. All of them watch the same place, until the music drops |
+| Oils | A liquid light show: dyed oil and water between two plates of glass, pressed to the beat |
+| Mandala | Rings of petals open in the middle for ever and push the old ones out, each kind turning into the next |
 
 ## Run it
 

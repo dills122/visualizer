@@ -11,8 +11,10 @@ import { createGaze } from './gaze';
 import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createMagnet } from './magnet';
+import { createMandala } from './mandala';
 import { createMarble } from './marble';
 import { createNest } from './nest';
+import { createOils } from './oils';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
 import { createRange } from './range';
@@ -52,4 +54,6 @@ export const SCENES: readonly Entry[] = [
   { name: 'passage', group: 'Fractals', make: createPassage },
   { name: 'marble', group: 'Trips', make: createMarble },
   { name: 'gaze', group: 'Trips', make: createGaze },
+  { name: 'oils', group: 'Trips', make: createOils },
+  { name: 'mandala', group: 'Trips', make: createMandala },
 ];
