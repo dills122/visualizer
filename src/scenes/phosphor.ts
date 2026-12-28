@@ -90,7 +90,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
     past.addAssign(vec2(p.x.mul(-0.02), 0.035).mul(u.lead).mul(exp(abs(p.x).mul(-1.2))).mul(ticks).mul(smoothstep(0, 0.3, crown.mul(-0.8).sub(p.y).add(0.1))));
     // Either side of a crack is knocked a little along it, one half to the left and the other to the right.
     const above = p.y.negate().sub(crack.x.mul(2)).sub(p.x.mul(crack.y)).toVar();
-    past.x.addAssign(smoothstep(-0.06, 0.06, above).mul(2).sub(1).mul(crack.z).mul(ticks).mul(0.015));
+    past.x.addAssign(smoothstep(-0.06, 0.06, above).mul(2).sub(1).mul(crack.z).mul(ticks).mul(0.035));
     const from = past.div(vec2(u.aspect, 1)).mul(0.5).add(0.5);
     const old = canvas.picture.sample(from).toVar();
     const dust = grain(screenCoordinate.xy, u.clock.hand(60, 61).floor()).sub(0.5).mul(0.012);
@@ -247,7 +247,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
         string.draw(renderer);
         bolt.draw(renderer);
       });
-      fresh.value = afterglow(m.dt, 0.21); // shorter than this, a voice over a beat would flash
+      fresh.value = afterglow(m.dt, 0.18 - 0.05 * Math.exp(-since.value * 8)); // a new note is seen at once
       lit.advance(renderer, () => showQuad.render(renderer));
     },
     resize(width: number, height: number) {

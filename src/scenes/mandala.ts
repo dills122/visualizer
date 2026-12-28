@@ -47,7 +47,7 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {
-    const p = kicked(u, uv().add(jitter).sub(0.5).mul(vec2(u.aspect, 1)), 0.26).toVar();
+    const p = kicked(u, uv().add(jitter).sub(0.5).mul(vec2(u.aspect, 1)), 0.38).toVar();
     const r = max(length(p), 0.0005).toVar();
     const angle = atan(p.y, p.x).toVar();
     // Everything is measured in rings from the smallest. The whole figure swells into a star and back.
@@ -74,7 +74,7 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const off = n.add(0.6).sub(voiceAt).toVar();
       const chosen = exp(off.div(0.85).pow2().negate()).mul(sings).toVar();
       const gust = exp(off.sub(since.mul(11)).div(1.2).pow2().negate()).mul(exp(since.mul(-2.6))).toVar();
-      const tall = voice.mul(0.28).add(chosen.mul(1)).add(gust.mul(0.35)).add(breath).add(REACH * 0.8).toVar();
+      const tall = voice.mul(0.28).add(chosen.mul(1.25)).add(gust.mul(0.7)).add(breath).add(REACH * 0.8).toVar();
       const h = at.sub(n).div(tall).toVar(); // 0 at the foot of the petal, 1 at its tip
       const half = float(Math.PI / L).div(petals).toVar();
       const lean = s.w.sub(floor(s.w.div(4).add(0.5)).mul(4)).toVar(); // the lobes are packed above the lean
@@ -114,10 +114,10 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const gilt = gold(smoothstep(0, 1, within)).mul(0.95).mul(vein.mul(0.3).oneMinus());
       paint.assign(mix(paint, gilt, chosen.mul(1.25).add(gust.mul(0.35)).min(0.9).mul(jewel.greaterThan(0.31).select(1, 0.2))));
       // Lit from the middle: a petal is bright at the tip and dark where it goes under the next ring.
-      paint.mulAssign(h.mul(0.62).add(0.46)).mulAssign(beat.mul(0.22).add(0.86));
+      paint.mulAssign(h.mul(0.8).add(0.36)).mulAssign(beat.mul(0.22).add(0.86));
       paint.mulAssign(smoothstep(0, pixel.mul(1.5).add(0.05), d.negate()).mul(0.9).add(0.1));
 
-      c.mulAssign(smoothstep(0, 0.42, d).mul(0.5).add(0.5)); // its shadow on those behind
+      c.mulAssign(smoothstep(0, 0.42, d).mul(0.62).add(0.38)); // its shadow on those behind
       c.assign(mix(c, paint, inside));
     }
     // The heart, where new petals come from.
@@ -197,7 +197,7 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
 
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.44) / columns, (((frame * 3) % 8) / 8 - 0.44) / lines);
-      fresh.value = begun ? afterglow(m.dt, 0.1) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.05) : 1;
       begun = true;
       canvas.advance(renderer, () => quad.render(renderer));
     },

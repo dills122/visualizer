@@ -209,8 +209,8 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // The snare raps on the glass: bubbles jump up everywhere, and the lower plate slips round a notch.
       const rap = snares.strikes(m);
       if (rap) {
-        spray.value.set((count * 7 + 31) % 97, 0, 0.2, 1);
-        clicked.owe(0.07 * calm);
+        spray.value.set((count * 7 + 31) % 97, 0, 0.34, 1);
+        clicked.owe(0.11 * calm);
       }
       if (m.drop > 0.97) spray.value.set((count + 40) % 97, 0, 0.6, 1);
       spray.value.y = Math.min(1, spray.value.y + m.dt * 4);
@@ -224,7 +224,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
       time.now += m.dt * (0.12 + 0.3 * m.mid);
       stir.value = (0.012 + 0.05 * m.level + 0.05 * m.intensity + 0.12 * m.drop) * calm;
       tilt.value.set(Math.sin(u.clock.now * 0.31), Math.cos(u.clock.now * 0.23)).multiplyScalar(0.012 * calm);
-      tilt.value.x += 0.3 * snares.jolt * calm;
+      tilt.value.x += 0.45 * snares.jolt * calm;
       share.value = 0.5 + 0.1 * Math.sin((m.phraseBeat / 32) * TAU) + 0.12 * m.bass;
       turned = (turned + m.dt * (0.015 + 0.03 * m.intensity + 0.1 * m.drop) * calm + clicked.take(m.dt)) % TAU;
       plate.value = turned;

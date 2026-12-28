@@ -263,7 +263,7 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
       });
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.44) / columns, (((frame * 3) % 8) / 8 - 0.44) / lines);
-      fresh.value = Math.max(fresh.value >= 1 ? 1 : 0, afterglow(m.dt, 0.11));
+      fresh.value = Math.max(fresh.value >= 1 ? 1 : 0, afterglow(m.dt, 0.06));
       canvas.advance(renderer, () => quad.render(renderer));
       fresh.value = 0;
     },

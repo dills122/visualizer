@@ -58,7 +58,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const raised = fract(place.w).div(0.99);
   // The kick heaves up a ring of blocks in front of the viewer.
   const heave = u.kick.mul(u.motion).mul(exp(square(away.sub(5).div(2.6)).negate()));
-  const tall = heave.mul(0.7).add(smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.4).add(beat.mul(0.05)).add(0.3)).add(place.z));
+  const tall = heave.mul(1.1).add(smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.8).add(beat.mul(0.05)).add(0.3)).add(place.z));
 
   material.positionNode = Fn(() => {
     const at = vec2(positionGeometry.x, positionGeometry.y).sub(0.5).mul(0.955).add(0.5).toVar();
@@ -92,7 +92,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const ball = length(c).div(loud.mul(0.05).add(0.22)).toVar();
     const shine = smoothstep(1.4, 0, length(c.sub(vec2(-0.05, 0.06))).div(loud.mul(0.05).add(0.22)));
     top.assign(mix(top, u.dye(hue.add(0.5)).mul(shine.mul(0.8).add(0.3)), smoothstep(1.03, 0.97, ball)));
-    top.mulAssign(loud.mul(0.1).add(0.7));
+    top.mulAssign(loud.mul(0.25).add(0.62));
     // Each side its own shade, so every block stands up.
     const shade = fract(which.mul(0.37).add(0.1)).mul(0.25).add(0.5);
     const rungs = fract(lift.mul(high).mul(3.5)).toVar();
@@ -100,7 +100,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const paint = mix(wall, top, smoothstep(0.5, 0.4, which)).toVar();
     const gilded = gold(within).mul(mix(square(shade).mul(lift.mul(0.6).add(0.4)), float(1.05), smoothstep(0.5, 0.4, which)));
     paint.assign(mix(paint, gilded, gilt.mul(0.9)));
-    paint.mulAssign(max(paint.r, max(paint.g, paint.b)).mul(1).add(0.52)); // deeper darks, brighter lights
+    paint.mulAssign(max(paint.r, max(paint.g, paint.b)).mul(1.3).add(0.42)); // deeper darks, brighter lights
     const night = u.dye(0.6).mul(0.06);
     return mix(night, paint, exp(square(distance.div(far * 0.62)).negate()));
   })();
@@ -209,7 +209,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       renderer.setRenderTarget(target);
       renderer.render(graph, camera);
       renderer.setRenderTarget(null);
-      fresh.value = begun ? afterglow(m.dt, 0.06) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.028) : 1;
       begun = true;
       canvas.advance(renderer, () => quad.render(renderer));
     },
