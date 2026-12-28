@@ -16,6 +16,7 @@ import { createGaze } from './gaze';
 import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createLava } from './lava';
+import { createLumen } from './lumen';
 import { createMagma } from './magma';
 import { createMagnet } from './magnet';
 import { createMandala } from './mandala';
@@ -67,6 +68,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'magnet', group: 'Classics', make: createMagnet },
   { name: 'undertow', group: 'Classics', make: createUndertow },
   { name: 'alembic', group: 'Classics', make: createAlembic },
+  { name: 'lumen', group: 'Classics', make: createLumen },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
   { name: 'dive', group: 'Fractals', make: createDive },

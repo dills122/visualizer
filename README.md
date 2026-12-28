@@ -1,7 +1,7 @@
 # Visualizer
 
 Music visuals for the browser, in the spirit of the ones that shipped with desktop players in the 2000s.
-Thirty-seven scenes follow the tempo, the beat, the pitch and the shape of a song.
+Thirty-eight scenes follow the tempo, the beat, the pitch and the shape of a song.
 
 **[Open it](https://dills122.github.io/visualizer/)**
 
@@ -46,6 +46,7 @@ more than about four seconds sounds like a fan to it.
 | Magnet | Magnetosphere, once the iTunes visualizer: charged dust and field lines |
 | Undertow | The first iTunes visualizer and its kin: smoke drawn along by one current after another, and a voice that pulls it in from the edges |
 | Alembic | Windows Media Player's Alchemy: a melting picture folded into kaleidoscopes, where every sung syllable opens as a flower |
+| Lumen | Jeff Minter's light synthesizers: layers of pure light that bend and tint each other, and a voice with wings that bends them all |
 
 | Fractals | |
 |---|---|
@@ -132,6 +133,7 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   and `tameRed` in `colour.ts` where much red moves.
 - `src/render/feedback.ts` and `trace.ts` are what the classics were made of: a picture drawn from its own last frame,
   and a glowing line of sound.
+- `src/render/lights.ts` draws many small round lights at once.
 - `src/render/rota.ts` goes through a list on a clock of its own, crossing over slowly. Several side by side, for flow, shape
   and colours, keep a scene from ever seeming to repeat.
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,
