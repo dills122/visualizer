@@ -267,6 +267,25 @@ describe('flash limiter', () => {
     expect(limiter.trigger(1, 10.34)).toBe(1);
   });
 
+  test.each([['connected', -0.2], ['taken off', 0.25]])('allows no more when headphones are %s, and what is heard jumps', (_, jump) => {
+    for (let jumpAt = 1; jumpAt < 2; jumpAt += 0.1) {
+      const tracker = new MusicTracker({ reducedMotion: false });
+      const lit: number[] = [];
+      let heard = 10;
+      let last = 0;
+      for (let i = 0; i < 240; i++) {
+        if (i === Math.round(jumpAt * 60)) heard += jump;
+        heard += 1 / 60;
+        tracker.add([frame(heard, { kick: i % 7 === 0 ? 1 : 0, intensity: 1 })]); // more than eight hits a second
+        const { flash } = tracker.update(heard, 1 / 60);
+        if (flash > last + 0.02) lit.push(i);
+        last = flash;
+      }
+      expect(lit.length).toBeGreaterThan(5);
+      for (const i of lit) expect(lit.filter((j) => j >= i && j < i + 60).length, `jumping at ${jumpAt.toFixed(1)} s`).toBeLessThanOrEqual(3);
+    }
+  });
+
   test('reduced motion keeps flash low', () => {
     const song = songWithDrop(128);
     const calm = play(song.samples, true);
