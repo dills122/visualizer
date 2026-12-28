@@ -39,7 +39,7 @@ export class Arcs {
   }
 
   step(dt: number, { kick, drop, level }: Spark): void {
-    this.time = (this.time + dt) % 3600;
+    this.time = (this.time + dt * (0.5 + 0.4 * level)) % (Math.PI * 20);
     if (kick > this.lastKick + 0.25 && this.held < 0.45) {
       const a = this.touches * 2.39996 + 0.6;
       const r = 0.45 + 0.4 * ((this.touches * 0.618) % 1);
@@ -64,7 +64,7 @@ export class Arcs {
         push[1] += dy * force;
         push[2] += dz * force;
       }
-      const t = this.time * (0.5 + 0.4 * level) + i * 7.3;
+      const t = this.time + i * 7.3;
       push[0] += Math.sin(t * 1.3) * 1.1;
       push[1] += Math.sin(t * 0.9 + 2) * 1.1;
       push[2] += Math.cos(t * 1.1 + 4) * 1.1;

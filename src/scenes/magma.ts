@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { swirl2 } from '../render/noise';
+import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
@@ -21,6 +22,23 @@ const chance2 = (cell: Node, salt: number): Node => {
   const a = fract(vec3(c.x, c.y, c.x).mul(vec3(0.1031, 0.103, 0.0973)).add(salt * 0.317)).toVar();
   a.addAssign(dot(a, a.yzx.add(33.33)));
   return fract(vec2(a.x.add(a.y), a.x.add(a.z)).mul(vec2(a.z, a.y)));
+};
+
+/**
+ * Like `swirl2`, but it repeats exactly every `REPEAT` plates, as the plates do, so the ground can roll by for ever.
+ * Each wave is how many times it fits in that length each way, and how much it pushes.
+ */
+const churn = (point: Node, t: Node, waves: [number, number, number][]): Node => {
+  const p = vec2(point).toVar();
+  const v = vec2(0).toVar();
+  waves.forEach(([x, y, amount], i) => {
+    const long = Math.hypot(x, y);
+    const turn = dot(p, vec2(x, y).mul((Math.PI * 2) / REPEAT)).add(t.mul(0.6 + i * 0.23)).add(i * 1.9);
+    const push = vec2(-y / long, x / long).mul(cos(turn).mul(amount)).toVar();
+    v.addAssign(push);
+    p.addAssign(push.mul(0.5));
+  });
+  return v;
 };
 
 /**
@@ -95,12 +113,12 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const here = fromMap(uv()).toVar();
     const p = here.mul(vec2(1, -1)).add(over).toVar();
     const away = length(here.sub(vec2(0, 4.3))).toVar();
-    const bend = vec2(mx_noise_float(vec3(p.mul(2.1), 1)), mx_noise_float(vec3(p.mul(2.1), 7))).mul(0.13).toVar();
+    const bend = churn(p, float(2), [[52, 31, 0.5], [-38, 77, 0.42], [101, -44, 0.3], [60, 125, 0.22]]).mul(0.1).toVar();
     const big = plates(p.add(bend), 1, grind);
     // Heat runs outward through the cracks with the bass, from in front of the eye.
     const pulse = u.heardSoftly(0.05, away.mul(0.16)).toVar();
     const wave = exp(square(away.sub(front).div(0.9)).negate()).mul(shatter).toVar();
-    const wide = mx_noise_float(vec3(p.mul(0.55), grind.mul(0.35))).mul(0.045).add(0.05).add(pulse.mul(0.05)).add(shatter.mul(0.035)).max(0.012).toVar();
+    const wide = churn(p, grind.mul(0.35), [[9, 5, 0.5], [-6, 13, 0.4], [17, -8, 0.3]]).x.mul(0.05).add(0.05).add(pulse.mul(0.05)).add(shatter.mul(0.035)).max(0.012).toVar();
     const gap = big.edge.sub(wide).toVar();
 
     const slab = vec2(big.from).toVar();
@@ -175,8 +193,8 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
         stone.addAssign(u.palette(0.5).mul(shine).mul(glow).mul(0.7));
 
         // Magma: a slow skin of darker wrinkles over white heat.
-        const flow = swirl2(w.mul(2.3), grind.mul(0.7)).toVar();
-        const skin = mx_noise_float(vec3(w.mul(5).add(flow.mul(1.3)), grind.mul(0.5))).mul(0.5).add(0.5).toVar();
+        const flow = churn(w, grind.mul(0.7), [[16, 8, 0.5], [-11, 24, 0.42], [33, -14, 0.3], [30, 44, 0.22]]).toVar();
+        const skin = churn(w.add(flow.mul(0.2)), grind.mul(0.5), [[40, 21, 0.4], [-34, 52, 0.36], [77, -40, 0.3], [58, 90, 0.24]]).x.mul(0.62).add(0.5).clamp(0, 1).toVar();
         const hot = pulse.mul(0.3).add(shatter.mul(0.14)).add(0.3).add(skin.mul(0.5)).min(1).toVar();
         const melt = turnHue(u.palette(hot.mul(0.6).add(0.27)), flow.x.mul(0.18)).mul(hot.mul(hot).mul(1.7).add(0.12));
         const c = mix(stone, melt, smoothstep(0.15, 0.75, g.y)).toVar();
@@ -221,6 +239,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   graph.add(sprite);
   const camera = new PerspectiveCamera((Math.atan(1 / 1.5) * 360) / Math.PI, 1, 0.05, 40);
 
+  const grinding = new Tide(400);
   let first = true;
   let sway = 0;
   let frame = 0;
@@ -232,7 +251,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
-      grind.value = (grind.value + m.dt * (0.12 + 0.3 * m.intensity + 0.5 * m.drop) * calm) % (Math.PI * 200);
+      grind.value = grinding.move(m.dt * (0.12 + 0.3 * m.intensity + 0.5 * m.drop) * calm);
       sway = (sway + m.dt * 0.1 * calm) % (Math.PI * 200);
       over.value.y = (((over.value.y - m.dt * (0.12 + 0.35 * m.intensity + 0.5 * m.drop) * calm) % REPEAT) + REPEAT) % REPEAT;
       over.value.x = 1.2 * Math.sin(sway * 0.6);

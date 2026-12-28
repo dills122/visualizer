@@ -5,6 +5,7 @@ import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { swirl2, swirl3 } from '../render/noise';
 import { Trace } from '../render/trace';
+import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import { Arcs } from './arcs';
 import type { Scene, SceneFactory } from './scene';
@@ -138,6 +139,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const showQuad = new QuadMesh(show);
 
+  const crawled = new Tide(600);
   let first = true;
 
   return {
@@ -156,7 +158,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // Loud stretches are watched with the nose against the glass.
       const wanted = m.intensity > 0.35 && Math.floor(m.phraseBeat / 16) % 2 === 1 ? 0.74 : 0.44;
       glass.value += (wanted - glass.value) * (1 - Math.exp(-m.dt / 1.6));
-      crawl.value = (crawl.value + m.dt * (0.35 + 0.75 * m.intensity) * calm) % 600;
+      crawl.value = crawled.move(m.dt * (0.35 + 0.75 * m.intensity) * calm);
       raw.advance(renderer, () => {
         backQuad.render(renderer);
         lines.draw(renderer);

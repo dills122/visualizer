@@ -60,7 +60,7 @@ export class Quicksilver extends Pieces {
 
   private advance({ bass, form }: Stir): void {
     const { at, speed, flow, count } = this;
-    this.time = (this.time + STEP * (1 - 0.6 * this.loose)) % 3600;
+    this.time = (this.time + STEP * (1 - 0.6 * this.loose)) % (Math.PI * 200);
     this.loose *= Math.exp(-STEP / 1.35);
     this.mingle(0.05, 0.07);
     const t = this.time;

@@ -72,7 +72,7 @@ export class Bubbles {
   }
 
   step(dt: number, aspect: number, { drop, kick, level, near }: Breath): void {
-    this.time = (this.time + dt) % 3600;
+    this.time = (this.time + dt) % (Math.PI * 200);
     const [large, ...small] = this.all;
     const dropped = drop > this.lastDrop + 0.3;
     const kicked = kick > this.lastKick + 0.25;

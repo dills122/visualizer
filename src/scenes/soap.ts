@@ -5,6 +5,7 @@ import { cycle } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Fluid } from '../render/fluid';
 import { swirl2 } from '../render/noise';
+import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import { Bubbles, MOST, filmColour } from './film';
 import type { Scene, SceneFactory } from './scene';
@@ -153,6 +154,7 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const quad = new QuadMesh(draw);
 
+  const stirred = new Tide(600);
   let bubbles = new Bubbles();
   let first = true;
 
@@ -170,7 +172,7 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
         places[i].set(b.x, b.y, b.size, 0);
         states[i].set(b.wobble, b.turn * 2, b.burst, b.turn);
       });
-      stir.value = (stir.value + m.dt * (0.35 + 1.1 * m.intensity)) % (Math.PI * 200);
+      stir.value = stirred.move(m.dt * (0.35 + 1.1 * m.intensity));
       start.value = first ? 1 : 0;
       film.step(renderer);
       fresh.value = first ? 1 : afterglow(m.dt, 0.07);

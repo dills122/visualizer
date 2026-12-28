@@ -24,8 +24,8 @@ const HABITS: [far: number, wide: number, turn: number, shun: number][] = [
  */
 export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const high = quality === 'high';
-  const count = high ? 150_000 : 60_000;
-  const rows = high ? 640 : 400;
+  const count = high ? 130_000 : 60_000;
+  const rows = high ? 400 : 340;
   /** Where, which way it faces, and how fast it is being thrown. Its number says which kind it is. */
   const cells = instancedArray(count, 'vec4');
   const trail = new Feedback({ wrapS: RepeatWrapping, wrapT: RepeatWrapping });

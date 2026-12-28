@@ -5,6 +5,7 @@ import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Fluid } from '../render/fluid';
 import { swirl2 } from '../render/noise';
+import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
@@ -150,6 +151,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const quad = new QuadMesh(draw);
 
+  const drifted = new Tide(900);
   let first = true;
   let lastDrop = 0;
   let lastKick = 0;
@@ -163,7 +165,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
-      drift.value = (drift.value + m.dt * (0.5 + 0.9 * m.intensity) * calm) % (Math.PI * 400);
+      drift.value = drifted.move(m.dt * (0.5 + 0.9 * m.intensity) * calm);
       // Never more than two or three puffs a second, however fast the drums are: more would flicker.
       puffAgo += m.dt;
       if (m.kick > lastKick + 0.25 && puffAgo > 0.55) {

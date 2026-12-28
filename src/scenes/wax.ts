@@ -88,7 +88,7 @@ export class Wax extends Pieces {
 
   private advance({ heat, kick, boil }: Warmth): void {
     const { at, speed, warm, gain, count: n } = this;
-    this.time = (this.time + STEP) % 3600;
+    this.time = (this.time + STEP) % (Math.PI * 2000);
     // Neighbours share their warmth.
     const found = this.mingle(0.09, SKIN_PULL);
     gain.fill(0);
