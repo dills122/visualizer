@@ -135,7 +135,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       spin.value = Math.sin(wander * 0.6) * 0.9 + (tune.height * 0.22 + snares.jolt * 0.05) * u.motion.value;
       zoom.value = 2.45 - 0.5 * Math.sin(wander * 0.9) - 0.1 * m.intensity - 0.12 * tune.struck * u.motion.value;
       depth.value = 0.85;
-      fresh.value = Math.max(fresh.value >= 1 ? 1 : 0, afterglow(m.dt, 0.07));
+      fresh.value = Math.max(fresh.value >= 1 ? 1 : 0, afterglow(m.dt, 0.13));
       canvas.advance(renderer, () => quad.render(renderer));
       fresh.value = 0;
     },

@@ -102,7 +102,7 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const near = at.sub(vec2(voice.x, voice.y.negate())).toVar();
     const apart = length(near).toVar();
     const wound = voice.z.mul(exp(square(apart.div(0.24)).negate())).mul(0.075).mul(ticks);
-    const swell = exp(square(apart.sub(since.mul(1.3)).div(0.09)).negate()).mul(exp(since.mul(-6))).mul(0.07).mul(ticks).mul(u.motion);
+    const swell = exp(square(apart.sub(since.mul(1.3)).div(0.09)).negate()).mul(exp(since.mul(-6))).mul(0.045).mul(ticks).mul(u.motion);
     at.addAssign(vec2(near.y.negate(), near.x).mul(wound).sub(near.div(max(apart, 0.02)).mul(swell)));
     const strip = smoothstep(-0.25, 0.25, sin(at.y.mul(38).add(sin(at.x.mul(5)).mul(0.6)))).mul(2).sub(1);
     at.x.addAssign(strip.mul(torn).mul(ticks).mul(0.03));
@@ -148,12 +148,12 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const sound = new Trace({
     uniforms: u, points: 384,
     place: (t) => mix(shape(waveFrom, t), shape(waveTo, t), smoothstep(0, 1, morph)),
-    width: () => u.beat.mul(0.0025).add(0.0022),
+    width: () => u.beat.mul(0.0012).add(0.0029),
     light: (t) => {
       // The two halves of the pair must not be joined by a line.
       const joint = smoothstep(0, 0.012, abs(t.sub(0.5))).max(step(0.5, abs(mix(waveFrom, waveTo, step(0.5, morph)).sub(PAIR))));
       return turnHue(cycle(u, abs(t.mul(2).sub(1)).mul(0.5).add(time.turns(0.11))), sin(time.angle(0.23)).mul(0.5))
-        .mul(u.level.mul(0.55).add(u.beat.mul(0.5)).add(0.2)).mul(joint).mul(ticks.min(2));
+        .mul(u.level.mul(0.55).add(u.beat.mul(0.14)).add(0.38)).mul(joint).mul(ticks.min(2));
     },
   });
   // The singer: a ribbon that writes the tune across the picture, high notes high. The last frame carries it off like
@@ -252,7 +252,7 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
         ribbon.draw(renderer);
         called.draw(renderer);
       });
-      fresh.value = afterglow(m.dt, 0.1 - 0.03 * Math.exp(-since.value * 8)); // a new note is seen at once
+      fresh.value = afterglow(m.dt, 0.15 - 0.05 * Math.exp(-since.value * 8)); // a new note is seen at once
       lit.advance(renderer, () => showQuad.render(renderer));
     },
     resize(width: number, height: number) {

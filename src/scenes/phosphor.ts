@@ -84,7 +84,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
     // A new note runs out through the picture from the top of the string, and pushes everything before it.
     const off = p.sub(vec2(0, crown.mul(-0.8))).toVar();
     const apart = length(off).toVar();
-    const swell = exp(square(apart.sub(since.mul(2.6)).div(0.2)).negate()).mul(exp(since.mul(-6))).mul(0.2).mul(ticks).mul(u.motion);
+    const swell = exp(square(apart.sub(since.mul(2.6)).div(0.2)).negate()).mul(exp(since.mul(-6))).mul(0.12).mul(ticks).mul(u.motion);
     past.subAssign(off.div(max(apart, 0.04)).mul(swell));
     // While the voice lasts, what the string throws off streams up and away from it.
     past.addAssign(vec2(p.x.mul(-0.02), 0.035).mul(u.lead).mul(exp(abs(p.x).mul(-1.2))).mul(ticks).mul(smoothstep(0, 0.3, crown.mul(-0.8).sub(p.y).add(0.1))));
@@ -127,7 +127,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
       return mix(line, ring, waveKind);
     },
     width: () => float(0.0032),
-    light: () => vec3(1, 0, 0).mul(u.level.mul(0.38).add(u.beat.mul(0.3)).add(0.08)).mul(ticks.min(2)),
+    light: () => vec3(1, 0, 0).mul(u.level.mul(0.38).add(u.beat.mul(0.1)).add(0.18)).mul(ticks.min(2)),
   });
 
   // The singer: a string held at both ends, that a voice lifts to the height of its note and sets trembling.
@@ -168,8 +168,9 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
     const r = length(uv().sub(0.5));
     const now = mix(table(tableFrom, v, r), table(tableTo, v, r), smoothstep(0, 1, morph)).add(u.palette(0.1).mul(0.2)).toVar();
     // In a colour of its own, across the wheel from the rest, that changes with the note.
-    const voice = turnHue(u.palette(0.72), crown.mul(0.8).add(2.7)).mul(seen.g.mul(1.25));
-    now.assign(now.mul(seen.g.mul(0.6).min(0.55).oneMinus()).add(voice));
+    // It takes the place of the light it lies over, and adds little to it.
+    const voice = turnHue(u.palette(0.72), crown.mul(0.8).add(2.7)).mul(seen.g.mul(1.1));
+    now.assign(now.mul(seen.g.mul(1.1).min(0.85).oneMinus()).add(voice));
     // Flashes of pure red are the most dangerous, so red always brings a little of the others along.
     now.assign(max(now, now.r.mul(0.16)));
     return vec4(mix(lit.picture.sample(uv()).rgb, now, fresh), 1);
@@ -205,7 +206,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
         morph.value = Math.min(1, morph.value + m.dt / 1.2);
         changing = morph.value < 1;
       }
-      ticks.value = m.dt * 30 * (0.45 + 0.4 * m.intensity + 0.4 * m.drop + 0.35 * m.lead) * (0.4 + 0.6 * u.motion.value);
+      ticks.value = m.dt * 30 * (0.45 + 0.4 * m.intensity + 0.4 * m.drop + 0.12 * m.lead) * (0.4 + 0.6 * u.motion.value);
       time.now += m.dt * (0.5 + 0.8 * m.intensity);
 
       for (const dot of dots) dot.value.w = 0;
