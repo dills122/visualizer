@@ -1,5 +1,5 @@
 import { HalfFloatType, LinearFilter, NearestFilter, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
-import { Fn, Loop, dot, exp, float, floor, fract, max, min, mix, select, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { Fn, Loop, abs, dot, exp, float, floor, fract, max, min, mix, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
 import type { Node } from './tsl';
 
 /** The picture is watched in cells this size, as when its flashing is measured (tools/flashing.ts). */
@@ -22,9 +22,8 @@ const LINGER = 4;
 /** The soonest that a picture which lingers can have changed so much, of all light and of pure red. */
 const SLOWLY = [0.38, 0.25] as const;
 const RELEASE = 0.6;
-/** How many cells around a held one linger as much as it does, and over how many more that fades, so that no cell shows. */
-const SPREAD = 3;
-const SOFTEN = 2;
+/** Over how many cells around what is held that fades, so that no cell shows. */
+const SOFTEN = 3;
 
 const cell = (x: number | Node, y: number | Node): Node => vec2(x as Node, y as Node).div(vec2(ACROSS, DOWN));
 
@@ -89,12 +88,12 @@ export class Guard {
   private readonly fresh = uniform(1);
   /** How much light of each kind every cell gives. */
   private readonly light = new Tiles(1);
-  /** For each cell and kind: the most or least light since it last turned; whether that was up; how long ago it turned; how much it is held, from 0 to 1. */
+  /** For each cell and kind: the most or least light since it last turned; whether that was up; how long ago it turned; whether it begins to turn back. */
   private readonly cells = new Tiles(2);
-  /** For ten degrees around each cell: how long ago the last six changes were, newest first; and whether the last was up. Two pictures for each kind. */
+  /** For ten degrees around each cell: how long ago the last six changes were, newest first; whether the last was up; and whether it is held. Two pictures for each kind. */
   private readonly views = new Tiles(4);
-  /** The most that any cell around is held, and how much the picture lingers there. */
-  private readonly most = new Tiles(1);
+  /** How much every cell is held, from 0 to 1, and how much the picture lingers there. */
+  private readonly held = new Tiles(1);
   private readonly lingers = new Tiles(1, LinearFilter);
   /** What was shown last, and what is shown now. */
   private before = new RenderTarget(2, 2, { type: HalfFloatType, depthBuffer: false });
@@ -106,18 +105,24 @@ export class Guard {
     this.light.draws((_, at) => this.measure(at));
     this.cells.draws((kind, at) => this.follow(kind, at));
     this.views.draws((tile, at) => this.count(tile, at));
-    this.most.draws((_, at) => {
-      const most = float(0).toVar();
-      around(SPREAD, (x, y) => {
-        const near = vec2(at).add(cell(x, y)).toVar();
-        most.assign(max(most, max(this.cells.read(0, near).w, this.cells.read(1, near).w)));
+    this.held.draws((_, at) => {
+      // Whether any view that this cell is part of is held
+      const any = float(0).toVar();
+      Loop(VIEW[0] * VIEW[1], ({ i }: { i: Node }) => {
+        const k = float(i);
+        const view = vec2(at).sub(cell(k.mod(VIEW[0]).sub(REACH[0]), floor(k.div(VIEW[0])).sub(REACH[1]))).toVar();
+        any.assign(max(any, max(this.views.read(1, view).w, this.views.read(3, view).w)));
       });
-      return vec4(most, 0, 0, 1);
+      return vec4(max(any, this.held.read(0, at).x.sub(this.dt.div(RELEASE))).mul(float(1).sub(this.fresh)), 0, 0, 1);
     });
     this.lingers.draws((_, at) => {
-      const sum = float(0).toVar();
-      around(SOFTEN, (x, y) => { sum.addAssign(this.most.read(0, vec2(at).add(cell(x, y))).x); });
-      return vec4(sum.div((SOFTEN * 2 + 1) ** 2), 0, 0, 1);
+      const [sum, weights] = [float(0).toVar(), float(0).toVar()];
+      around(SOFTEN, (x, y) => {
+        const weight = smoothstep(SOFTEN + 1, 0, vec2(x, y).length());
+        sum.addAssign(this.held.read(0, vec2(at).add(cell(x, y))).x.mul(weight));
+        weights.addAssign(weight);
+      });
+      return vec4(sum.div(weights), 0, 0, 1);
     });
     (this.blend.material as NodeMaterial).fragmentNode = Fn(() => {
       const held = this.lingers.read(0, uv()).x.toVar();
@@ -136,7 +141,7 @@ export class Guard {
   /** Looks at `picture`, and decides what is shown of it. */
   watch(renderer: WebGPURenderer, dt: number): void {
     this.dt.value = dt;
-    for (const step of [this.light, this.cells, this.views, this.most, this.lingers]) step.render(renderer);
+    for (const step of [this.light, this.cells, this.views, this.held, this.lingers]) step.render(renderer);
     this.shown.value = this.now.texture;
     renderer.setRenderTarget(this.before);
     this.blend.render(renderer);
@@ -175,30 +180,25 @@ export class Guard {
     const back = select(wasUp, far.sub(v), v.sub(far)).toVar();
     const turned = back.greaterThanEqual(mix(float(STEP[0]), STEP[1], kind)).and(min(far, v).lessThan(0.8)).toVar();
 
-    // Whether one more change would be too many, in any view that this cell is part of. It is held once it begins to turn.
-    const soonest = float(9).toVar();
-    for (const x of [-1, -0.5, 0, 0.5, 1]) for (const y of [-1, 0, 1]) {
-      const older = this.views.read(kind.mul(2).add(1), vec2(at).add(cell(x * REACH[0], y * REACH[1]))).toVar();
-      // This would be the seventh change, or the sixth, after which the seventh comes even if the picture lingers.
-      soonest.assign(min(soonest, min(older.y, older.x.add(mix(float(SLOWLY[0]), SLOWLY[1], kind)))));
-    }
-    const enough = soonest.add(this.dt).lessThan(SPAN);
-    const begins = back.greaterThan(mix(float(BEGUN[0]), BEGUN[1], kind)).or(last.w.greaterThan(0.99));
-    const held = select(enough.and(begins), 1, max(last.w.sub(this.dt.div(RELEASE)), 0));
-
-    const state = vec4(select(turned, v, far), select(turned, float(1).sub(last.y), last.y), select(turned, 0, min(last.z.add(this.dt), 9)), held);
+    const begins = turned.not().and(back.greaterThan(mix(float(BEGUN[0]), BEGUN[1], kind))).and(min(far, v).lessThan(0.8));
+    const state = vec4(select(turned, v, far), select(turned, float(1).sub(last.y), last.y), select(turned, 0, min(last.z.add(this.dt), 9)), select(begins, 1, 0));
     return select(this.fresh.greaterThan(0.5), vec4(v, 0, 9, 0), state);
   }
 
-  /** The shares of ten degrees of view, all inside the picture, that last went up and that last went down, less than `within` seconds ago. */
-  private share(kind: Node, at: Node, within: Node): Node {
+  /**
+   * The share of ten degrees of view, all inside the picture, that last turned that way (1 is up, 0 is down) less than
+   * `within` seconds ago; and that share together with what begins to.
+   */
+  private share(kind: Node, at: Node, way: Node, within: Node): Node {
     const [w, h] = VIEW;
     const corner = floor(vec2(at).mul(vec2(ACROSS, DOWN))).sub(vec2(...REACH)).clamp(vec2(0, 0), vec2(ACROSS - w, DOWN - h)).toVar();
     const sum = vec2(0).toVar();
     Loop(w * h, ({ i }: { i: Node }) => {
       const k = float(i);
       const c = this.cells.read(kind, corner.add(vec2(k.mod(w), floor(k.div(w)))).add(0.5).div(vec2(ACROSS, DOWN))).toVar();
-      sum.addAssign(select(c.z.lessThan(within), vec2(c.y, float(1).sub(c.y)), vec2(0)));
+      const same = abs(c.y.sub(way)).lessThan(0.5);
+      const turned = select(same.and(c.z.lessThan(within)), 1, 0);
+      sum.addAssign(vec2(turned, max(turned, select(same, 0, c.w))));
     });
     return sum.div(w * h);
   }
@@ -207,17 +207,19 @@ export class Guard {
     const kind = floor(tile.div(2)).toVar();
     const newer = this.views.read(kind.mul(2), at).toVar();
     const older = this.views.read(kind.mul(2).add(1), at).toVar();
-    const wentUp = older.z.greaterThan(0.5).toVar();
     const a = min(newer.add(this.dt), 9).toVar();
     // Where things move, some places brighten while others darken. So a change is only undone by what comes after it.
-    const share = this.share(kind, at, min(a.x.sub(0.001), TOGETHER)).toVar();
-    const changed = select(wentUp, share.y, share.x).greaterThanEqual(SHARE).toVar();
+    const share = this.share(kind, at, float(1).sub(older.z), min(a.x.sub(0.001), TOGETHER)).toVar();
+    const changed = share.x.greaterThanEqual(SHARE).toVar();
     const b = min(older.xy.add(this.dt), 9).toVar();
+    // One more change would be the seventh, or the sixth, after which the seventh comes even if the picture lingers.
+    const enough = min(b.y, b.x.add(mix(float(SLOWLY[0]), SLOWLY[1], kind))).lessThan(SPAN);
+    const held = select(enough.and(share.y.greaterThanEqual(SHARE).or(older.w.greaterThan(0.5))), 1, 0);
     const four = select(changed, vec4(0, a.xyz), a).toVar();
     const two = select(changed, vec2(a.w, b.x), b).toVar();
     const isUp = select(changed, float(1).sub(older.z), older.z).toVar();
     const isFirst = tile.sub(kind.mul(2)).lessThan(0.5);
-    const calm = select(isFirst, vec4(9), vec4(9, 9, 0, 1));
-    return select(this.fresh.greaterThan(0.5), calm, select(isFirst, four, vec4(two, isUp, 1)));
+    const calm = select(isFirst, vec4(9), vec4(9, 9, 0, 0));
+    return select(this.fresh.greaterThan(0.5), calm, select(isFirst, four, vec4(two, isUp, held)));
   }
 }
