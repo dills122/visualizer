@@ -24,6 +24,8 @@ const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guar
   const onOff = (t, hz) => ((t * hz) % 1 < 0.5 ? 0 : 1);
   const pictures = {
     strobe: (x, y, t) => Array(3).fill(0.03 + 2 * onOff(t, 5)),
+    'fast strobe': (x, y, t) => Array(3).fill(0.03 + 2 * onOff(t, 10)),
+    'checkered strobe': (x, y, t) => Array(3).fill(((Math.floor(x * 12) + Math.floor(y * 7)) % 2 === onOff(t, 5) ? 0.8 : 0.1)),
     'red strobe': (x, y, t) => [1.5 * onOff(t, 5), 0, 0],
     'strobe in a corner': (x, y, t) => Array(3).fill(x < 0.5 && y < 0.5 ? 0.03 + 2 * onOff(t, 5) : 0.6),
     stutter: (x, y, t) => Array(3).fill((t * 3.7 + 0.5 + 0.4 * Math.sin(4 * t)) % 1 < 0.3 + 0.2 * Math.sin(7 * t) ? 0.7 : 0.1),
@@ -70,9 +72,13 @@ const apart = (a, b, counts = () => true) => Math.max(...a.map(([, cells], k) =>
 
 const [, , only = '', one = ''] = process.argv; // webgpu or webgl alone, and one scene, if wanted
 await Promise.all(['webgpu', 'webgl'].filter((b) => b.includes(only)).map(async (backend) => {
-  const page = await open();
-  const both = async (name) => [await film(page, name, false, backend), await film(page, name, true, backend)];
-  for (const [name, measure] of [['strobe', flashes], ['red strobe', redFlashingArea], ['stutter', flashes], ['scattered strobe', flashes], ['strobe in a corner', flashes]].filter(([name]) => name.includes(one))) {
+  const both = async (name) => {
+    const page = await open(); // a page for all would lose its oldest pictures after sixteen
+    const films = [await film(page, name, false, backend), await film(page, name, true, backend)];
+    await page.close();
+    return films;
+  };
+  for (const [name, measure] of [['strobe', flashes], ['fast strobe', flashes], ['checkered strobe', flashes], ['red strobe', redFlashingArea], ['stutter', flashes], ['scattered strobe', flashes], ['strobe in a corner', flashes]].filter(([name]) => name.includes(one))) {
     const [free, guarded] = await both(name);
     const [before, after] = [measure(free), measure(guarded)];
     check(`${backend}: a ${name} is held back`, before > 0.3 && after < 0.2, `${percent(before)} of the view flashes unguarded, ${percent(after)} guarded`);

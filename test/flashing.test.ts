@@ -102,3 +102,21 @@ describe('the light of a cell', () => {
     expect(cells[ACROSS * DOWN - 1]).toEqual([0, 0, 1]);
   });
 });
+
+describe('things that move', () => {
+  /** Twice a second, half of the picture brightens while the other half darkens, all within a quarter of a second. */
+  const moving = film((t, x, y) => {
+    const late = ((x * 7 + y * 13) % 8) / 32;
+    const swapped = Math.floor(Math.max(0, t - late) * 2) % 2;
+    return (x + y) % 2 === swapped ? 0.6 : 0.2;
+  });
+
+  test('light one place while they darken the next, which is no flash each time', () => {
+    expect(flashingArea(moving)).toBeLessThan(0.18);
+  });
+
+  test('do flash if every place changes too often', () => {
+    const swapping = film((t, x, y) => ((x + y) % 2 === Math.floor(t * 10) % 2 ? 0.6 : 0.2));
+    expect(flashingArea(swapping)).toBeGreaterThan(0.4);
+  });
+});

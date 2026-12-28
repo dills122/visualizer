@@ -82,8 +82,6 @@ export class Guard {
   private readonly light = new Tiles(1);
   /** For each cell and kind: the most or least light since it last turned; whether it was up (1) and held (2); how long ago it turned; the dark it is held to. */
   private readonly cells = new Tiles(2);
-  /** For the cells to both sides of each, and each kind: the share that has just gone up, and down. */
-  private readonly rows = new Tiles(2);
   /** For ten degrees around each cell: how long ago the last six changes were, newest first; whether the last was up; and the time that seven changes would take if it went up now. Two pictures for each kind. */
   private readonly views = new Tiles(4);
   /** How much of its light every cell may show. */
@@ -92,7 +90,6 @@ export class Guard {
   constructor() {
     this.light.draws((_, at) => this.measure(at));
     this.cells.draws((kind, at) => this.follow(kind, at));
-    this.rows.draws((kind, at) => this.share(at, 0, (near) => this.changed(kind, near)));
     this.views.draws((tile, at) => this.count(tile, at));
     this.gain.draws((_, at) => this.allow(at));
   }
@@ -105,7 +102,7 @@ export class Guard {
   watch(renderer: WebGPURenderer, dt: number): void {
     this.dt.value = dt;
     // In this order: whether a cell may rise depends on what its surroundings did before this frame.
-    for (const step of [this.light, this.cells, this.rows, this.views, this.gain]) step.render(renderer);
+    for (const step of [this.light, this.cells, this.views, this.gain]) step.render(renderer);
     this.fresh.value = 0;
   }
 
@@ -164,34 +161,29 @@ export class Guard {
     return select(this.fresh.greaterThan(0.5), vec4(v, 0, 9, v), state);
   }
 
-  /** Whether a cell has just gone up, and whether down. */
-  private changed(kind: Node, at: Node): Node {
-    const c = this.cells.read(kind, at).toVar();
-    const up = fract(c.y.mul(0.5)).greaterThan(0.25);
-    return select(c.z.lessThan(TOGETHER), select(up, vec2(1, 0), vec2(0, 1)), vec2(0));
-  }
-
-  /** The average of `of` over ten degrees of view from left to right (0) or from top to bottom (1), all inside the picture. */
-  private share(at: Node, axis: 0 | 1, of: (at: Node) => Node): Node {
-    const [cells, size, reach] = [[ACROSS, DOWN][axis], VIEW[axis], REACH[axis]];
-    const along = (v: Node): Node => (axis === 0 ? vec2(v, vec2(at).y) : vec2(vec2(at).x, v));
-    const middle = (axis === 0 ? vec2(at).x : vec2(at).y).clamp((reach + 0.5) / cells, (cells - size + reach + 0.5) / cells).toVar();
+  /** The shares of ten degrees of view, all inside the picture, that last went up and that last went down, less than `within` seconds ago. */
+  private share(kind: Node, at: Node, within: Node): Node {
+    const [w, h] = VIEW;
+    const corner = floor(vec2(at).mul(vec2(ACROSS, DOWN))).sub(vec2(...REACH)).clamp(vec2(0, 0), vec2(ACROSS - w, DOWN - h)).toVar();
     const sum = vec2(0).toVar();
-    Loop(size, ({ i }: { i: Node }) => { sum.addAssign(of(along(middle.add(float(i).sub(reach).div(cells)))).xy); });
-    return vec4(sum.div(size), 0, 1);
+    Loop(w * h, ({ i }: { i: Node }) => {
+      const k = float(i);
+      const c = this.cells.read(kind, corner.add(vec2(k.mod(w), floor(k.div(w)))).add(0.5).div(vec2(ACROSS, DOWN))).toVar();
+      const up = fract(c.y.mul(0.5)).greaterThan(0.25);
+      sum.addAssign(select(c.z.lessThan(within), select(up, vec2(1, 0), vec2(0, 1)), vec2(0)));
+    });
+    return sum.div(w * h);
   }
 
   private count(tile: Node, at: Node): Node {
     const kind = floor(tile.div(2)).toVar();
-    const share = this.share(at, 1, (near) => this.rows.read(kind, near)).toVar(); // going up, and going down
-
     const newer = this.views.read(kind.mul(2), at).toVar();
     const older = this.views.read(kind.mul(2).add(1), at).toVar();
     const wentUp = older.z.greaterThan(0.5).toVar();
-    const goesUp = wentUp.not().and(share.x.greaterThanEqual(SHARE)).and(share.x.greaterThanEqual(share.y));
-    const goesDown = wentUp.and(share.y.greaterThanEqual(SHARE)).and(share.y.greaterThan(share.x));
-    const changed = goesUp.or(goesDown).toVar();
     const a = min(newer.add(this.dt), 9).toVar();
+    // Where things move, some places brighten while others darken. So a change is only undone by what comes after it.
+    const share = this.share(kind, at, min(a.x.sub(0.001), TOGETHER)).toVar();
+    const changed = select(wentUp, share.y, share.x).greaterThanEqual(SHARE).toVar();
     const b = min(older.xy.add(this.dt), 9).toVar();
     const four = select(changed, vec4(0, a.xyz), a).toVar();
     const two = select(changed, vec2(a.w, b.x), b).toVar();
