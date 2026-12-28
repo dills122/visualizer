@@ -51,15 +51,17 @@ export async function serve() {
 
 /**
  * `strict` keeps the browser's rule that sound may only start from a click. `shares` is the title of the tab to
- * pick whenever a page asks to share one, which takes the full browser: the lighter one cannot share.
+ * pick whenever a page asks to share one, which takes the full browser: the lighter one cannot share. `microphone` is a
+ * WAV file that pretended microphones hear, over and over.
  */
-export const launch = ({ strict = false, shares = '' } = {}) => chromium.launch({
+export const launch = ({ strict = false, shares = '', microphone = '' } = {}) => chromium.launch({
   ...(shares && { channel: 'chromium', ignoreDefaultArgs: ['--mute-audio'] }),
   // Without the Vulkan flags, software WebGPU crashes when it presents to a canvas.
   args: [
     '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan',
     '--use-vulkan=swiftshader', '--use-angle=swiftshader', ...(strict ? [] : ['--autoplay-policy=no-user-gesture-required']),
     ...(shares ? [`--auto-select-tab-capture-source-by-title=${shares}`] : []),
+    ...(microphone ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}`] : []),
   ],
 });
 

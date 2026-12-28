@@ -111,7 +111,11 @@ body:not(.scenes-open) .picker { opacity: 0; transform: translateY(8px); pointer
 .time { font-size: 13px; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .now { min-width: 0; }
 .now .title { font-size: 19px; line-height: 1.2; font-weight: 640; font-stretch: 116%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.now .credit { color: var(--quiet); }
+.now .credit, .choice { color: var(--quiet); }
+.choice { display: flex; align-items: center; }
+.choice select { min-width: 0; max-width: 100%; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-overflow: ellipsis; }
+.choice select:hover { color: var(--ink); }
+.choice option { color: var(--ink); background: #140b18; }
 
 .transport { display: flex; align-items: center; gap: 6px; }
 .deck button { min-height: 44px; }
@@ -146,6 +150,7 @@ input[type='range']:hover::-webkit-slider-thumb { background: var(--accent); }
 }
 @media (max-width: 640px) {
   .deck { gap: 8px 12px; }
+  .choice select { font-size: 16px; min-height: 36px; } /* iPhones zoom in on anything smaller */
   .library ol { column-count: 1; }
   .library .title { font-size: 25px; }
   .library ol button { width: 100%; padding: 7px 0; }

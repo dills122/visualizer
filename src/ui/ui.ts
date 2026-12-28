@@ -32,6 +32,13 @@ export interface Showing {
   listed?: number;
   /** Sound from elsewhere: nothing to seek in, skip or turn down here. */
   live?: boolean;
+  /** One of several things it can be about. */
+  choice?: Choice;
+}
+
+export interface Choice {
+  label: string;
+  options: { name: string; inUse: boolean; pick(): void }[];
 }
 
 /** Somewhere else for the music to come from, as it reads after “Pick a track, ”. */
@@ -100,6 +107,7 @@ export class Ui {
         <div class="now">
           <p class="title"></p>
           <p class="credit"></p>
+          <label class="choice" hidden><span></span> <select></select></label>
         </div>
         <div class="transport">
           <button type="button" data-do="previous" aria-label="Previous track">${icons.previous}</button>
@@ -172,10 +180,19 @@ export class Ui {
     const volume = this.$('.volume input') as HTMLInputElement;
     volume.addEventListener('input', () => actions.volume(Number(volume.value)));
 
+    const choice = this.$('.choice select') as HTMLSelectElement;
+    choice.addEventListener('change', () => {
+      const options = this.state?.showing?.choice?.options ?? [];
+      const wanted = options[choice.selectedIndex];
+      choice.selectedIndex = options.findIndex((o) => o.inUse); // until the other one really is
+      choice.blur();
+      wanted?.pick();
+    });
+
     // A control clicked with a mouse or finger should not keep the keyboard, or the shortcuts would act on it.
     root.addEventListener('pointerup', () => setTimeout(() => {
       const focused = document.activeElement;
-      if (focused instanceof HTMLElement && root.contains(focused) && !focused.closest('dialog')) focused.blur();
+      if (focused instanceof HTMLElement && root.contains(focused) && !focused.closest('dialog, select')) focused.blur();
     }));
     for (const name of ['pointermove', 'pointerdown', 'keydown', 'focusin'] as const) {
       window.addEventListener(name, () => this.wake());
@@ -223,6 +240,7 @@ export class Ui {
     const before = this.state;
     this.state = next;
     if (!before || JSON.stringify(before.showing) !== JSON.stringify(next.showing)) this.show(next.showing);
+    if (JSON.stringify(before?.showing?.choice) !== JSON.stringify(next.showing?.choice)) this.offer(next.showing?.choice);
     const main = next.showing?.live ? 'stop' : next.playing ? 'pause' : 'play';
     if (this.main !== main) {
       this.main = main;
@@ -278,6 +296,13 @@ export class Ui {
     this.$('.credit').replaceChildren(...showing.credit.map((part) => (typeof part === 'string' ? part : link(part.href, part.text))));
   }
 
+  private offer(choice?: Choice): void {
+    this.$('.choice').hidden = !choice;
+    if (!choice) return;
+    this.$('.choice span').textContent = choice.label;
+    this.$('.choice select').replaceChildren(...choice.options.map(({ name, inUse }) => new Option(name, '', inUse, inUse)));
+  }
+
   private fillCredits(): void {
     const names = parseCredits(credits).map(({ kind, parts }) => {
       const p = document.createElement('p');
@@ -294,7 +319,7 @@ export class Ui {
     document.body.classList.remove('hushed');
     clearTimeout(this.hideTimer);
     this.hideTimer = window.setTimeout(() => {
-      const inUse = this.root.querySelector(':focus-visible') !== null;
+      const inUse = this.root.querySelector(':focus-visible, select:focus') !== null;
       if (this.state?.playing && !this.libraryOpen && !this.creditsOpen && !inUse) document.body.classList.add('hushed');
     }, document.body.classList.contains('scenes-open') ? HIDE_LIST_AFTER : HIDE_AFTER);
   }

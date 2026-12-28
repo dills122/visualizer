@@ -15,6 +15,16 @@ In Chrome or Edge on a computer, the scenes can follow whatever plays in another
 The page listens and draws. It records nothing, sends nothing, and leaves the other tab as it is. On Windows and ChromeOS,
 sharing the entire screen with its sound lets it follow a music app as well.
 
+## Or from the room, through the microphone
+
+In every current browser, on phones too, choose “use the microphone” and put the device where it can hear the music. Anything
+plugged into the computer works as well, such as an audio interface or a mixer: with several inputs, the page lists them
+under the title.
+
+The page says so for as long as the microphone is on, and the stop button turns it off. It records nothing, sends nothing,
+and never plays back what it hears. It waits through the noise of a quiet room until there is something to follow. It
+cannot tell talk from music, and takes one chord held for more than about four seconds for the noise of a fan.
+
 ## The scenes
 
 | Classics | How the originals worked, rebuilt |
@@ -94,7 +104,9 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   graphics driver restarts.
 - `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat. The order is
   shuffled, and scenes marked `calm` are never chosen for a drop.
-- `src/audio/share.ts` asks the browser for the sound of another tab.
+- `src/audio/share.ts` asks the browser for the sound of another tab, and `microphone.ts` for the microphone.
+- `src/audio/room.ts` is for sound that comes through a microphone. It tells music from the noise of a room by how much the
+  sound changes, not by how loud it is, and takes away the echo before the analyzer looks for hits.
 
 **To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`. Then look at it on both backends with
 `npm run shoot`, and measure its flashing.
@@ -111,6 +123,7 @@ of one and finds the beat afresh.
 | `npm run check:player` | Live playback and analysis in a real browser |
 | `npm run check:ui` | The page itself: controls, shortcuts, focus, errors, layout |
 | `npm run check:share` | Follows the music in one real browser tab from another: tempo, timing, starting and stopping |
+| `npm run check:mic` | Listens through a pretended microphone to music across a room: tempo, timing, the choice of input, letting go |
 | `npm run check:build` | The production build plays a track |
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
@@ -133,6 +146,10 @@ Everything so far ran in Chromium on Linux, drawing without a graphics card. The
 - speed and smoothness on real graphics cards, laptops and phones, and how long the page takes to start on them
 - Safari and Firefox
 - timing through real wireless headphones: browsers differ in how well they report the delay
+- the microphone in real rooms and on real phones: so far there is only a simulated phone, with echo, noise and no deep
+  notes. There the tempo of the bundled tracks came out the same as from the file for about two thirds of the time, twice
+  or half as fast for a sixth, and was not found for the rest
+- how late a real microphone is: the page assumes 30 milliseconds, since browsers do not say
 - following YouTube itself: the checks share a tab of their own, and never a real site
 - following a whole computer on Windows and ChromeOS, which other systems do not offer
 - flashing is measured from small pictures of a few moments, which is a guide and not a medical guarantee

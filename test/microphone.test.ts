@@ -51,20 +51,29 @@ describe('opening the microphone', () => {
 });
 
 describe('choosing an input', () => {
-  const input = (deviceId: string, label: string, kind = 'audioinput') => ({ deviceId, label, kind });
+  const input = (deviceId: string, label: string, groupId = `${deviceId} box`, kind = 'audioinput') => ({ deviceId, label, groupId, kind });
+  const from = (deviceId: string, groupId: string) => ({ getAudioTracks: () => [{ getSettings: () => ({ deviceId, groupId }) }] }) as unknown as MediaStream;
+  const found = (devices: unknown[], using = from('', '')) => inputs(giving(stream, devices).devices, using);
 
-  test('lists what can be heard, and nothing else', async () => {
-    const { devices } = giving(stream, [input('a', 'Built-in Microphone'), input('b', 'Scarlett 2i2'), input('c', 'Speakers', 'audiooutput'), input('d', 'Camera', 'videoinput')]);
-    expect(await inputs(devices)).toEqual([{ id: 'a', name: 'Built-in Microphone' }, { id: 'b', name: 'Scarlett 2i2' }]);
+  test('lists what can be heard and nothing else, and which one is in use', async () => {
+    const devices = [input('a', 'Built-in Microphone'), input('b', 'Scarlett 2i2'), input('c', 'Speakers', '', 'audiooutput'), input('d', 'Camera', '', 'videoinput')];
+    expect(await found(devices, from('b', 'b box'))).toEqual([{ id: 'a', name: 'Built-in Microphone', inUse: false }, { id: 'b', name: 'Scarlett 2i2', inUse: true }]);
   });
 
-  test('leaves out the second names that Chrome gives to the usual input', async () => {
-    const { devices } = giving(stream, [input('default', 'Default - Scarlett 2i2'), input('communications', 'Communications - Built-in Microphone'), input('a', 'Built-in Microphone'), input('b', 'Scarlett 2i2')]);
-    expect((await inputs(devices)).map((i) => i.id)).toEqual(['a', 'b']);
+  test('knows the usual input by its own name, where Chrome lists it a second time', async () => {
+    const devices = [input('default', 'Default - Scarlett 2i2', 'b box'), input('communications', 'Communications - Built-in Microphone', 'a box'), input('a', 'Built-in Microphone'), input('b', 'Scarlett 2i2')];
+    const list = await found(devices, from('default', 'b box'));
+    expect(list.map((i) => i.id)).toEqual(['a', 'b']);
+    expect(list.map((i) => i.inUse)).toEqual([false, true]);
+  });
+
+  test('keeps the usual input in the list if it is none of the others', async () => {
+    const list = await found([input('default', 'Default input'), input('a', 'Built-in Microphone')], from('default', 'default box'));
+    expect(list).toEqual([{ id: 'default', name: 'Default input', inUse: true }, { id: 'a', name: 'Built-in Microphone', inUse: false }]);
   });
 
   test('has none to offer while the browser keeps their names to itself', async () => {
-    expect(await inputs(giving(stream, [input('', '')]).devices)).toEqual([]);
+    expect(await found([input('', '')])).toEqual([]);
   });
 });
 
