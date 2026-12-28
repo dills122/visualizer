@@ -1,20 +1,26 @@
 // Builds the site and plays a track from the result: worklets and asset paths can break only once bundled.
+// The result goes into a folder of its own, since whatever is in dist/ may be deployed.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { build, preview } from 'vite';
 import { checks, launch, wav } from './harness.mjs';
 import { fourOnFloor } from '../test/signals.ts';
 
 const { check, done } = checks();
 const track = { title: 'Built', artist: 'Test', genre: 'House', file: 'tracks/test.wav', license: 'CC0-1.0', source: 'https://example.com' };
+const outDir = mkdtempSync(join(tmpdir(), 'visualizer-check-'));
+process.on('exit', () => rmSync(outDir, { recursive: true, force: true }));
 await build({
   logLevel: 'error',
-  build: { outDir: 'dist/check', emptyOutDir: true },
+  build: { outDir, emptyOutDir: true },
   plugins: [{
     name: 'one-test-track',
     enforce: 'pre',
     transform: (code, id) => (id.endsWith('src/tracks.ts') ? code.replace(/TRACKS: Track\[\] = \[[\s\S]*?\];/, `TRACKS: Track[] = ${JSON.stringify([track])};`) : null),
   }],
 });
-const server = await preview({ logLevel: 'error', build: { outDir: 'dist/check' }, preview: { port: 0, host: '127.0.0.1' } });
+const server = await preview({ logLevel: 'error', build: { outDir }, preview: { port: 0, host: '127.0.0.1' } });
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
 const errors = [];
