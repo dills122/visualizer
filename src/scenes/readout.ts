@@ -46,7 +46,7 @@ const MOMENTS = 512;
 const RATE = 26;
 const NOW = 0.13;
 /** How bright a bar's echo is next to the bar. */
-const ECHO = 0.42;
+const ECHO = 0.5;
 /** How much each colour gives to the brightness. */
 const LIGHT = vec3(0.2126, 0.7152, 0.0722);
 
@@ -192,7 +192,7 @@ export const createReadout: SceneFactory = ({ uniforms: u }): Scene => {
       const tint = sungIn(screen(bright), heard.z);
       // Under a cap that still hangs, an echo of the bar that threw it. It also keeps fast bars from flashing.
       const echo = inside(max(beside, up.sub(heard.y).mul(size.y))).mul(shape.y.oneMinus()).mul(echoAt(heard));
-      light.addAssign(tint.mul(mix(1, voice, heard.z)).mul(mix(echo, 1, body)).mul(shape.w.mul(-0.04).add(0.555)).mul(kind.x));
+      light.addAssign(tint.mul(mix(1, voice, heard.z)).mul(mix(echo, 1, body)).mul(shape.w.mul(-0.02).add(0.525)).mul(kind.x));
       hidden.addAssign(max(body, echo).mul(kind.x));
       const cap = inside(box(beside, abs(up.sub(heard.y).mul(size.y).sub(0.012)).sub(0.0042), float(0.003)));
       light.addAssign(mix(u.palette(0.93), singer.mul(1.3), heard.z).mul(cap).mul(shape.y.oneMinus()).mul(kind.x));
@@ -260,7 +260,7 @@ export const createReadout: SceneFactory = ({ uniforms: u }): Scene => {
       const big = max(max(lit.mul(0.385), capped.mul(0.32)), max(sparkle.mul(0.26), ring.mul(0.2))).add(0.05);
       const lamp = inside(spot.sub(wide.mul(big)));
       const tint = sungIn(mix(screen(at.div(TOP)), u.palette(0.95), capped), slim.z).mul(mix(1, voice, slim.z));
-      light.addAssign(mix(mix(u.palette(0.36).mul(0.4), singer, ring.mul(1.6).min(1)), tint, max(max(lit, capped), sparkle)).mul(lamp).mul(0.6).mul(kind.w));
+      light.addAssign(mix(mix(u.palette(0.36).mul(0.4), singer, ring.mul(1.6).min(1)), tint, max(max(lit, capped), sparkle)).mul(lamp).mul(0.565).mul(kind.w));
     });
 
     hidden.assign(hidden.min(1).mul(onDisplay));
