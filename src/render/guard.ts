@@ -12,6 +12,8 @@ const REACH = [8, 4] as const;
 const TOGETHER = 0.1;
 /** The share of ten degrees of view that may flash as often as it likes. The limit is a quarter. */
 const SHARE = 0.18;
+/** The share that changes, together with what begins to, from which another flash is taken to be coming. */
+const WARN = 0.25;
 /** Seven changes, which are more than three flashes, take at least this long. The limit is one second. */
 const SPAN = 1.02;
 /** What is a change, of all light and of pure red, and how much of one shows that it has begun: a bit under the limits. */
@@ -234,7 +236,7 @@ export class Guard {
     const b = min(older.xy.add(this.dt), 9).toVar();
     // One more change would be the seventh, or the sixth, after which the seventh comes even if the picture lingers.
     const enough = min(b.y, b.x.add(mix(float(SLOWLY[0]), SLOWLY[1], kind))).lessThan(SPAN);
-    const held = select(enough.and(share.y.greaterThanEqual(SHARE).or(older.w.greaterThan(0.5))), 1, 0);
+    const held = select(enough.and(changed.or(share.y.greaterThanEqual(WARN)).or(older.w.greaterThan(0.5))), 1, 0);
     const four = select(changed, vec4(0, a.xyz), a).toVar();
     const two = select(changed, vec2(a.w, b.x), b).toVar();
     const isUp = select(changed, float(1).sub(older.z), older.z).toVar();
