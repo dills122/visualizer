@@ -241,10 +241,10 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const loud = u.heardSoftly(abs(c.mul(2).sub(1)), 0).mul(0.75).add(0.35);
       const runs = pow(max(cos(t.mul(TAU).mul(2).sub(time.angle(2)).add(c.mul(9))), 0), 12).mul(u.high.mul(1.4));
       const pure = turnHue(cycle(u, c.mul(0.5).add(time.turns(0.04))), c.sub(0.5).mul(0.9));
-      const wound = mix(pure, tameRed(pure), 0.5).mul(loud.add(runs).add(sung(t, c).mul(1.4))).mul(0.5);
+      const wound = mix(pure, tameRed(pure), 0.85).mul(loud.add(runs).add(sung(t, c).mul(1.4))).mul(0.5);
       const edge = select(copy.lessThan(0.5), 1, 0);
       const live = mix(u.palette(0.93), vec3(u.singer).mul(1.2), smoothstep(0.12, 0.6, lifted(t, 0).y)).mul(0.75);
-      return mix(wound, netLight(t, backAt(copy)).mul(0.8).add(live.mul(edge)), isNet).mul(nearness(seen(t, copy).z, mix(2.2, NEAREST, isNet)));
+      return mix(wound, netLight(t, backAt(copy)).mul(0.8).add(live.mul(edge)), isNet).mul(nearness(seen(t, copy).z, mix(1.7, NEAREST, isNet)));
     },
   });
   /** What ties the lines of a net together: each wire is one pitch, from now to long ago. */
