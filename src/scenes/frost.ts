@@ -94,10 +94,11 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   geometry.setAttribute('corner', new Float32BufferAttribute(flat((_, i) => [0, 1, 2].map((k) => (k === i ? 1 : 0))), 3));
 
   /** A crystal, drawn as shards that lie together until `age` says they have flown apart. */
-  const crystal = (picture: Node, age: Node, size: Node): { graph: Graph; material: NodeMaterial } => {
+  const crystal = (picture: Node, age: Node, size: Node, shatters: boolean): { graph: Graph; material: NodeMaterial } => {
     const middle = attribute('middle', 'vec3');
     const luck = middle.z;
-    const apart = smoothstep(0, 0.05, age);
+    // Only when it really breaks do its edges catch the light: at every snare that would flash.
+    const apart = shatters ? smoothstep(0, 0.05, age) : float(0);
     const turnBy = age.mul(luck.sub(0.5)).mul(7);
     const roll = (v: Node, a: Node): Node => vec2(v.x.mul(cos(a)).sub(v.y.mul(sin(a))), v.x.mul(sin(a)).add(v.y.mul(cos(a))));
     const place = Fn(() => {
@@ -172,8 +173,8 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const brokenPicture = texture(broken.texture) as Node;
   /** Whole. Not a plain number: a shader compiler may work those out by rules of its own. */
   const whole = uniform(0);
-  const now = crystal(ice.picture, whole, zoom);
-  const old = crystal(brokenPicture, since, zoom);
+  const now = crystal(ice.picture, whole, zoom, false);
+  const old = crystal(brokenPicture, since, zoom, true);
   // Others like it, further off or nearer, falling and turning over.
   const few = high ? 26 : 16;
   const flakes = new NodeMaterial();
@@ -288,7 +289,7 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const quick = 1 - Math.exp(-m.dt / 0.16);
       h.set(h.x + (0.13 + 0.33 * m.pitch - h.x) * quick, h.y + (Math.min(1, m.lead * 1.4) - h.y) * quick, notes.ago, notes.strength * calm);
       // A snare cracks the crystal: its pieces start apart by a hair, and close again.
-      whole.value = 0.036 * m.snare * calm;
+      whole.value = 0.026 * m.snare * calm;
       raw.advance(renderer, () => {
         backQuad.render(renderer);
         const clear = renderer.autoClear;
