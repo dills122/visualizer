@@ -5,7 +5,7 @@ import type { Node } from './tsl';
 import { WAVE_POINTS } from '../audio/types';
 import type { MusicState } from '../music/tracker';
 import type { Rgb } from './palette';
-import { PALETTES } from './palette';
+import { DYES, PALETTES, dyes } from './palette';
 
 const BINS = 64;
 const ROWS = 256;
@@ -43,6 +43,7 @@ export class MusicUniforms {
   readonly aspect = uniform(1);
 
   private readonly stops = PALETTES[0].stops.map((c) => uniform(new Color(...c)));
+  private readonly dyes = dyes(PALETTES[0].stops).map((c) => uniform(new Color(...c)));
   /** For each moment and pitch: how loud it was, and the average over the quarter second before. */
   private readonly rows = new Uint16Array(BINS * ROWS * 2);
   private readonly recent = Array.from({ length: SOFT_ROWS }, () => new Float32Array(BINS));
@@ -138,6 +139,7 @@ export class MusicUniforms {
 
   setPalette(stops: Rgb[]): void {
     stops.forEach((c, i) => this.stops[i].value.setRGB(...c));
+    dyes(stops).forEach((c, i) => this.dyes[i].value.setRGB(...c));
   }
 
   /** How loud `pitch` (0 low, 1 high) was `age` seconds ago, 0..1. Works in vertex and fragment shaders. */
@@ -195,6 +197,17 @@ export class MusicUniforms {
     colour.assign(mix(colour, c, smoothstep(1, 2, x)));
     colour.assign(mix(colour, d, smoothstep(2, 3, x)));
     colour.assign(mix(colour, e, smoothstep(3, 4, x)));
+    return colour;
+  }) as Node;
+
+  /** The loud colours of the palette as an endless loop: fifths are pure dyes, and between them they melt together. */
+  dye = Fn(([at]: Node[]) => {
+    const x = fract(float(at)).mul(DYES).toVar();
+    const colour = vec3(0).toVar();
+    (this.dyes as Node[]).forEach((c, i) => {
+      const apart = x.sub(i).abs();
+      colour.addAssign(vec3(c).mul(smoothstep(1, 0, apart.min(float(DYES).sub(apart)))));
+    });
     return colour;
   }) as Node;
 }

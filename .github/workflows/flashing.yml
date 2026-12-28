@@ -39,7 +39,7 @@ jobs:
     needs: scenes
     if: needs.scenes.outputs.names != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 80 # a scene that steps its own simulation can take a quarter of an hour for each of the four
     strategy:
       fail-fast: false
       max-parallel: 14 # leaves room for the other jobs

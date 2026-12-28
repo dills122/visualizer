@@ -1,10 +1,11 @@
 import { NodeMaterial, QuadMesh, Vector2, type WebGPURenderer } from 'three/webgpu';
-import { Fn, Break, If, Loop, abs, atan, cos, dot, exp, float, length, log, max, min, mix, mod, select, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, Break, If, Loop, abs, atan, cos, dot, exp, float, floor, length, log, max, min, mix, mod, select, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
 
 const TAU = Math.PI * 2;
 /** Each world is this much smaller than the one around it. */
@@ -12,12 +13,16 @@ const HOLE = 0.16;
 const WORLDS = 4;
 /** How far each world is turned from the last, in radians, and its colours too, in rounds. */
 const TWIST = 0.37;
+/** Seconds by which what is sung comes later one world further in. */
+const ECHO = 0.35;
 
 /**
  * Fractals in fractals in fractals. Every world is a ring of one kind of fractal; its cells hold Julia sets, whose
  * cells hold another pattern again; and in the middle of the ring is the next world. The fall never ends.
+ * What is sung is a bright ring in the lace, wide for high notes and narrow for low ones, with an echo in every world.
  */
 export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const rows = quality === 'high' ? 900 : 440;
   const canvas = new Feedback();
   const fresh = uniform(1);
@@ -39,7 +44,11 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const p = uv().sub(0.5).mul(vec2(u.aspect, 1)).mul(2 / Math.hypot(1, 16 / 9)).mul(float(HOLE).pow(fall)).toVar();
     const pixel = float(HOLE).pow(fall).div(u.resolution.y).mul(1.6).toVar();
     const level = float(passed).toVar();
-    p.assign(turn(p, spin));
+    // How many worlds deep, counted from the corner of the view.
+    const depth = log(length(p).div(float(HOLE).pow(fall)).max(1e-4)).div(Math.log(HOLE)).toVar();
+    // The tune turns the outside before the inside.
+    const heard = tune.at(depth.max(0).mul(ECHO)).toVar();
+    p.assign(turn(p, float(spin).add(heard.y.mul(heard.x.mul(1.6).min(1)).mul(0.07))));
     // Down through the worlds until this pixel is in the ring of one.
     Loop(WORLDS, () => {
       If(length(p).greaterThan(HOLE), () => { Break(); });
@@ -102,7 +111,18 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const dust = u.palette(0.9).mul(exp(star.mul(-26))).mul(smoothstep(0.35, 0.05, scale)).mul(u.high.mul(0.5).add(0.25));
 
     const body = u.palette(nearest.min(1).mul(0.5).add(0.05)).mul(0.2);
-    const lace = u.palette(0.8).mul(exp(cross.mul(-30))).mul(0.35);
+    const lace = u.palette(0.8).mul(exp(cross.mul(-30))).mul(0.35).toVar();
+    const world = floor(depth.sub(0.1).max(0)).toVar();
+    const sung = tune.at(world.mul(ECHO)).toVar();
+    const inward = depth.sub(world).add(nearest.min(1).mul(0.14)).sub(mix(0.93, 0.33, sung.y.mul(0.5).add(0.5))).toVar();
+    const off = abs(inward);
+    const near = exp(off.div(sung.x.mul(0.06).add(tune.justNow.mul(0.05)).add(0.02)).negate()).mul(sung.x);
+    const singer = singerColour(u);
+    lace.addAssign(mix(singer, u.palette(1), 0.25).mul(exp(cross.mul(-18))).mul(near).mul(1.4));
+    lace.addAssign(singer.mul(exp(off.mul(-50))).mul(sung.x));
+    // Every note sends a ripple outwards from there.
+    const ripple = abs(inward.negate().sub(tune.justNow.oneMinus().mul(0.7)));
+    lace.addAssign(singer.mul(exp(ripple.mul(-22))).mul(exp(cross.mul(-6)).add(0.15)).mul(tune.justNow).mul(world.oneMinus().max(0)));
     const all = body.add(light).add(julia.mul(smoothstep(0.08, 0.5, nearest).mul(0.7).add(0.25))).add(lace).add(dust).toVar();
     // The gate to the next world, and the sound around it.
     const wave = u.waveLoop(angle.div(TAU).add(0.5)).mul(u.level.mul(0.7).add(0.3)).mul(0.1);
@@ -127,14 +147,15 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
     name: 'nest',
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
-      depth += m.dt * (0.035 + 0.045 * m.intensity + 0.05 * m.drop) * (0.35 + 0.65 * u.motion.value);
+      tune.hear(m);
+      depth += m.dt * (0.035 + 0.045 * m.intensity + 0.05 * m.drop + 0.03 * tune.strength + 0.11 * tune.struck) * (0.35 + 0.65 * u.motion.value);
       wander += m.dt * (0.1 + 0.15 * m.intensity) * u.motion.value;
       fall.value = depth % 1;
       // Worlds repeat in threes, and their colours in hundreds, so the count can start again unseen.
       passed.value = Math.floor(depth) % 300;
       twisted.value = (Math.floor(depth) * TWIST) % TAU;
       spin.value = (wander * 0.5 + Math.floor(depth) * 1.1) % TAU;
-      bend.value = 1.12 + 0.1 * Math.sin(wander * 0.8) + 0.05 * m.bass * u.motion.value;
+      bend.value = 1.12 + 0.1 * Math.sin(wander * 0.8) + (0.05 * m.bass + 0.05 * tune.struck) * u.motion.value;
       const a = 1.9 + Math.sin(wander * 0.37) * 0.35;
       c.value.set((Math.cos(a) / 2 - Math.cos(2 * a) / 4) * 1.03, (Math.sin(a) / 2 - Math.sin(2 * a) / 4) * 1.03);
       fresh.value = first ? 1 : afterglow(m.dt, 0.07);
@@ -145,6 +166,7 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
       canvas.fit(width, height, rows);
     },
     dispose() {
+      tune.dispose();
       canvas.dispose();
       draw.dispose();
     },
