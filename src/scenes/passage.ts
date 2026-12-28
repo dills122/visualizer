@@ -187,7 +187,7 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
       tightness.value += (1.27 - 0.1 * m.intensity - tightness.value) * ease;
       clearance.value += (0.2 + 0.12 * m.intensity + 0.22 * m.drop - clearance.value) * ease;
 
-      fresh.value = afterglow(m.dt, 0.05);
+      fresh.value = afterglow(m.dt, 0.08);
       canvas.advance(renderer, () => {
         quad.render(renderer);
         ribbons.draw(renderer);

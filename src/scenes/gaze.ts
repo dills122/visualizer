@@ -278,7 +278,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.44) / columns, (((frame * 3) % 8) / 8 - 0.44) / lines);
-      fresh.value = begun ? afterglow(m.dt, 0.09) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.13) : 1;
       begun = true;
       canvas.advance(renderer, () => quad.render(renderer));
     },

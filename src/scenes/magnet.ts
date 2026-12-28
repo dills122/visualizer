@@ -2,7 +2,7 @@ import { AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, M
 import { Fn, abs, atan, cameraProjectionMatrix, cameraViewMatrix, cross, dot, exp, float, floor, fract, hash, instanceIndex, length, max, mix, mod, normalize, positionGeometry, pow, select, sin, smoothstep, square, texture, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
-import { Feedback } from '../render/feedback';
+import { Feedback, afterglow } from '../render/feedback';
 import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import { Past } from '../render/past';
 import { Trace } from '../render/trace';
@@ -294,6 +294,13 @@ export const createMagnet: SceneFactory = (context): Scene => {
   })() as Node;
   const behindQuad = new QuadMesh(behind);
 
+  // Bright motes that jump at every word would flicker, so each frame melts a little into the last.
+  const shown = new Feedback();
+  const share = uniform(1);
+  const melt = new NodeMaterial();
+  melt.fragmentNode = Fn(() => vec4(mix(shown.picture.sample(uv()).rgb, canvas.picture.sample(uv()).rgb.min(8), share), 1))() as Node;
+  const meltQuad = new QuadMesh(melt);
+
   const camera = new PerspectiveCamera(46, 1, 0.1, 40);
   const eased = { round: 0, up: 0.35, near: 1 };
   const [right, up] = [new Vector3(), new Vector3()];
@@ -303,7 +310,7 @@ export const createMagnet: SceneFactory = (context): Scene => {
 
   return {
     name: 'magnet',
-    get output() { return canvas.texture; },
+    get output() { return shown.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
       wardrobe.step(m);
@@ -319,6 +326,7 @@ export const createMagnet: SceneFactory = (context): Scene => {
       motes.step(m, m.dt * moods.pace * (0.55 + 0.45 * calm));
       if (first) past.fill(motes.state);
       else past.add(motes.state, m.dt);
+      share.value = first ? 1 : afterglow(m.dt, 0.07);
       first = false;
       poles.value = motes.poles;
       motes.magnets.forEach((magnet, i) => {
@@ -355,6 +363,7 @@ export const createMagnet: SceneFactory = (context): Scene => {
         if (weight.ray.value > 0) rays.draw(renderer);
         if (weight.wire.value > 0) wires.draw(renderer);
       });
+      shown.advance(renderer, () => meltQuad.render(renderer));
     },
     restart() {
       dust.restart?.();
@@ -363,11 +372,12 @@ export const createMagnet: SceneFactory = (context): Scene => {
     resize(width: number, height: number) {
       dust.resize(width, height);
       canvas.fit(width, height, height);
+      shown.fit(width, height, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     },
     dispose() {
-      for (const held of [dust, canvas, behind, past, glow, suns, balls, gleams, glass, paper, discs, tails, rays, wires, leaf]) held.dispose();
+      for (const held of [dust, canvas, shown, melt, behind, past, glow, suns, balls, gleams, glass, paper, discs, tails, rays, wires, leaf]) held.dispose();
       (layers[0][0] as Sprite).geometry.dispose(); // which all sprites share
     },
   };
