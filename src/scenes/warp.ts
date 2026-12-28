@@ -7,6 +7,7 @@ import { Feedback, afterglow } from '../render/feedback';
 import { Trace } from '../render/trace';
 import { heightAt, held } from '../render/voice';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { MIDDLE, Notes, SPREAD, heightOf } from './singer';
 
@@ -67,6 +68,8 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   /** Where the singer is: x, y with up above zero, and how strongly it sings. */
   const voice = uniform(new Vector4(0, 0, 0, 0));
+  /** The snare tears the picture into strips that slide apart, every other one the other way. */
+  const torn = uniform(0);
   /** Seconds since its last note. */
   const since = uniform(9);
 
@@ -101,6 +104,8 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const wound = voice.z.mul(exp(square(apart.div(0.24)).negate())).mul(0.075).mul(ticks);
     const swell = exp(square(apart.sub(since.mul(1.3)).div(0.09)).negate()).mul(exp(since.mul(-6))).mul(0.07).mul(ticks).mul(u.motion);
     at.addAssign(vec2(near.y.negate(), near.x).mul(wound).sub(near.div(max(apart, 0.02)).mul(swell)));
+    const strip = smoothstep(-0.25, 0.25, sin(at.y.mul(38).add(sin(at.x.mul(5)).mul(0.6)))).mul(2).sub(1);
+    at.x.addAssign(strip.mul(torn).mul(ticks).mul(0.03));
     const spun = vec2(at.x.mul(cos(turn)).sub(at.y.mul(sin(turn))), at.x.mul(sin(turn)).add(at.y.mul(cos(turn))));
     const from = spun.sub(vec2(now.dx, now.dy).mul(ticks)).div(vec2(u.aspect, 1)).add(0.5);
 
@@ -201,6 +206,7 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const showQuad = new QuadMesh(show);
 
   const notes = new Notes();
+  const snares = new Snares();
   let calls = 0;
   let preset = -1;
   let from: Motion = STILL;
@@ -227,6 +233,8 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
       time.now += m.dt * (0.6 + 0.7 * m.intensity);
 
       singer.value = 0.3 + 0.12 * Math.sin(time.now * 0.21);
+      snares.strikes(m);
+      torn.value = snares.jolt * u.motion.value;
       since.value = Math.min(9, since.value + m.dt);
       if (notes.begins(m)) {
         since.value = 0;

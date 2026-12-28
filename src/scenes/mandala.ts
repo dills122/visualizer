@@ -1,10 +1,12 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, atan, cos, exp, float, floor, fract, int, length, log, max, min, mix, pow, sin, smoothstep, step, uniform, uniformArray, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { kicked } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { gold } from '../render/voice';
 import { RECIPES, ringOf, type Ring } from './petals';
+import { Click, Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -45,7 +47,7 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {
-    const p = uv().add(jitter).sub(0.5).mul(vec2(u.aspect, 1)).toVar();
+    const p = kicked(u, uv().add(jitter).sub(0.5).mul(vec2(u.aspect, 1)), 0.26).toVar();
     const r = max(length(p), 0.0005).toVar();
     const angle = atan(p.y, p.x).toVar();
     // Everything is measured in rings from the smallest. The whole figure swells into a star and back.
@@ -72,7 +74,7 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const off = n.add(0.6).sub(voiceAt).toVar();
       const chosen = exp(off.div(0.85).pow2().negate()).mul(sings).toVar();
       const gust = exp(off.sub(since.mul(11)).div(1.2).pow2().negate()).mul(exp(since.mul(-2.6))).toVar();
-      const tall = voice.mul(0.28).add(chosen.mul(1)).add(gust.mul(0.35)).add(u.snare.mul(0.07)).add(breath).add(REACH * 0.8).toVar();
+      const tall = voice.mul(0.28).add(chosen.mul(1)).add(gust.mul(0.35)).add(breath).add(REACH * 0.8).toVar();
       const h = at.sub(n).div(tall).toVar(); // 0 at the foot of the petal, 1 at its tip
       const half = float(Math.PI / L).div(petals).toVar();
       const lean = s.w.sub(floor(s.w.div(4).add(0.5)).mul(4)).toVar(); // the lobes are packed above the lean
@@ -129,6 +131,8 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
   /** The rings that can be seen, smallest first, with how far each has turned. */
   let rings: (Ring & { turned: number })[] = [];
   const notes = new Notes();
+  const snares = new Snares();
+  const clicked = new Click();
   let pushed = 0;
   let born = 0;
   let recipe = 0;
@@ -182,8 +186,11 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const ease = 1 - Math.exp(-m.dt * 6);
       breath.value += ((0.35 * m.bass + 0.3 * m.drop) * calm - breath.value) * ease;
       star.value += ((0.18 + 0.3 * Math.sin(wander * 0.21) + 0.35 * m.intensity) * 0.8 * calm - star.value) * (1 - Math.exp(-m.dt));
+      // The snare turns every other ring by half a petal, so that the figure clicks into another.
+      if (snares.strikes(m)) clicked.owe(0.5 * calm);
+      const half = clicked.take(m.dt);
       rings.forEach((ring, i) => {
-        ring.turned = (ring.turned + m.dt * ring.spin * (0.05 + 0.12 * m.mid + 0.25 * m.drop) * calm) % TAU;
+        ring.turned = (ring.turned + m.dt * ring.spin * (0.05 + 0.12 * m.mid + 0.25 * m.drop) * calm + (ring.spin > 0 ? (half * TAU) / ring.petals : 0)) % TAU;
         shapes[i].set(ring.petals, ring.widest, ring.point, Math.round(ring.lobes * 20) * 4 + ring.curl);
         looks[i].set(ring.dye, ring.turned, ring.bands, 0);
       });
