@@ -108,7 +108,11 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const sharp = float(0.011).div(size);
   const energy = sharp.mul(sharp).mul(quality === 'high' ? 0.42 : 0.7).mul(u.level.mul(0.3).add(0.5)).mul(smoothstep(0.4, 1.4, depth));
   const disc = smoothstep(1, 0.55, length(uv().sub(0.5)).mul(2));
-  material.colorNode = vec4(u.palette(tone).mul(energy.mul(glint.add(1))).mul(disc), 1);
+  // Pure red that comes and goes is the riskiest light there is, and kicks send the whole crowd through it. So the reds
+  // lean toward crimson by just enough, and what is gold or paler stays as it is.
+  const pure = u.palette(tone);
+  const safe = vec3(pure.r, pure.g, max(pure.b, pure.r.mul(0.36).sub(pure.g)));
+  material.colorNode = vec4(safe.mul(energy.mul(glint.add(1))).mul(disc), 1);
   material.opacityNode = float(1);
 
   const sprite = new Sprite(material);
