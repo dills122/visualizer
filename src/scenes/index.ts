@@ -1,5 +1,6 @@
 import type { Listing } from '../director';
 import { createDahlia } from './dahlia';
+import { createFlame } from './flame';
 import { createInk } from './ink';
 import { createMagnet } from './magnet';
 import { createPassage } from './passage';
@@ -25,5 +26,6 @@ export const SCENES: readonly Entry[] = [
   { name: 'scope', group: 'Classics', make: createScope },
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'magnet', group: 'Classics', make: createMagnet },
+  { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'passage', group: 'Fractals', make: createPassage },
 ];
