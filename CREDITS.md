@@ -38,6 +38,7 @@ The scenes were written for this project, on ideas other people worked out and s
   John Cahn for the tension of the oil.
 - Cortex: the form constants of Heinrich Klüver, and their explanation by Paul Bressloff, Jack Cowan, Martin
   Golubitsky, Peter Thomas and Matthew Wiener.
+- Facet: the tiles of Roger Penrose, found by the method of Nicolaas de Bruijn; Victor Vasarely for the look of them.
 - Meadow: the San Francisco and London posters of 1967, for their lines and their nerve.
 - The colours of the Trips scenes: Josef Albers on neighbouring colours, by way of Victor Moscoso's posters.
 - Sand: figures by Ernst Chladni. Coral: the reaction of Peter Gray and Stephen Scott.

@@ -5,6 +5,7 @@ import { createCoral } from './coral';
 import { createCortex } from './cortex';
 import { createDahlia } from './dahlia';
 import { createDive } from './dive';
+import { createFacet } from './facet';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
 import { createFlame } from './flame';
@@ -60,4 +61,5 @@ export const SCENES: readonly Entry[] = [
   { name: 'mandala', group: 'Trips', make: createMandala },
   { name: 'meadow', group: 'Trips', make: createMeadow },
   { name: 'cortex', group: 'Trips', make: createCortex },
+  { name: 'facet', group: 'Trips', make: createFacet },
 ];

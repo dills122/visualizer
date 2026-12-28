@@ -123,9 +123,9 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
       if (!begun) wander = (((m.phrase * 5) % 40) + 40) % 40;
       wander = (wander + m.dt * (0.1 + 0.16 * m.intensity) * calm) % (TAU * 100);
       time.value = wander * 2;
-      const step = m.phrase * 2 + Math.floor(m.phraseBeat / 16);
+      const step = m.phrase * 4 + Math.floor(m.phraseBeat / 8);
       const ease = begun ? 1 - Math.exp(-m.dt * (0.9 + 2 * m.drop)) : 1;
-      const speed = (0.09 + 0.14 * m.level + 0.14 * m.intensity + 0.5 * m.drop) * calm;
+      const speed = (0.1 + 0.18 * m.level + 0.16 * m.intensity + 0.5 * m.drop) * calm;
       screens.forEach((screen, j) => {
         // The front screen changes first, and the others follow it.
         const form = FORMS[(((step + 2 * j) % FORMS.length) + FORMS.length) % FORMS.length].mix;

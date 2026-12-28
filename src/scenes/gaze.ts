@@ -177,7 +177,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     drawn.mulAssign(mix(1, 0.72, beyond));
     drawn.mulAssign(exp(abs(sqrt(r2).sub(1)).mul(-22)).mul(0.7).oneMinus());
     drawn.addAssign(u.dye(time.div(TAU).mul(0.2).add(0.3)).mul(rim).mul(u.heardSoftly(0.06, 0).mul(0.9).add(0.35)));
-    drawn.mulAssign(max(drawn.r, max(drawn.g, drawn.b)).mul(1.15).add(0.62)); // deeper darks, brighter lights
+    drawn.mulAssign(max(drawn.r, max(drawn.g, drawn.b)).mul(1).add(0.62)); // deeper darks, brighter lights
     return vec4(mix(canvas.picture.sample(uv()).rgb, drawn.clamp(0, 6), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
@@ -238,7 +238,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.44) / columns, (((frame * 3) % 8) / 8 - 0.44) / lines);
-      fresh.value = begun ? afterglow(m.dt, 0.08) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.11) : 1;
       begun = true;
       canvas.advance(renderer, () => quad.render(renderer));
     },

@@ -52,6 +52,7 @@ sharing the entire screen with its sound lets it follow a music app as well.
 | Mandala | Rings of petals open in the middle for ever and push the old ones out, each kind turning into the next |
 | Meadow | A walk that never arrives: a rainbow road between giant mushrooms, to a sun that is wide awake |
 | Cortex | What the brain draws by itself: honeycombs, spirals, cobwebs and tunnels, carved one behind another and melting |
+| Facet | Penrose's tiles as blocks that glide past each other on the beat, on a floor that curls up into a tunnel |
 
 ## Run it
 
