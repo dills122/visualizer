@@ -1,12 +1,14 @@
-import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
+import { NodeMaterial, QuadMesh, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, atan, cos, exp, float, fract, length, max, mix, pow, sin, smoothstep, square, step, uniform, uv, vec2, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { Clock } from '../render/clock';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Trace } from '../render/trace';
+import { heightAt, held } from '../render/voice';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
+import { MIDDLE, Notes, SPREAD, heightOf } from './singer';
 
 const TAU = Math.PI * 2;
 
@@ -29,6 +31,9 @@ const LINE = 2;
 const PAIR = 3;
 const STAR = 4;
 const ORBIT = 5;
+
+/** How far above and below the middle the singer goes. */
+const TALL = 0.36;
 
 const PRESETS: Preset[] = [
   { wave: RING, zoom: 1.035, rot: 0.012, warp: 1.1, warpScale: 1.4, decay: 0.975, shift: 0.02 },
@@ -60,6 +65,11 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const morph = uniform(1);
   const time = new Clock();
 
+  /** Where the singer is: x, y with up above zero, and how strongly it sings. */
+  const voice = uniform(new Vector4(0, 0, 0, 0));
+  /** Seconds since its last note. */
+  const since = uniform(9);
+
   const warp = new NodeMaterial();
   warp.fragmentNode = Fn(() => {
     // MilkDrop counts -1..1 both ways from the middle.
@@ -85,6 +95,12 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     ).mul(amount));
 
     const turn = now.rot.add(now.rotOut.mul(rad)).add(now.rotWave.mul(sin(rad.mul(9).sub(time.angle(0.8))))).mul(ticks);
+    // The picture is wound round whoever sings, and every new note sends a swell through it.
+    const near = at.sub(vec2(voice.x, voice.y.negate())).toVar();
+    const apart = length(near).toVar();
+    const wound = voice.z.mul(exp(square(apart.div(0.24)).negate())).mul(0.075).mul(ticks);
+    const swell = exp(square(apart.sub(since.mul(1.3)).div(0.09)).negate()).mul(exp(since.mul(-6))).mul(0.07).mul(ticks).mul(u.motion);
+    at.addAssign(vec2(near.y.negate(), near.x).mul(wound).sub(near.div(max(apart, 0.02)).mul(swell)));
     const spun = vec2(at.x.mul(cos(turn)).sub(at.y.mul(sin(turn))), at.x.mul(sin(turn)).add(at.y.mul(cos(turn))));
     const from = spun.sub(vec2(now.dx, now.dy).mul(ticks)).div(vec2(u.aspect, 1)).add(0.5);
 
@@ -135,6 +151,38 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
         .mul(u.level.mul(0.55).add(u.beat.mul(0.5)).add(0.2)).mul(joint).mul(ticks.min(2));
     },
   });
+  // The singer: a ribbon that writes the tune across the picture, high notes high. The last frame carries it off like
+  // everything else, and each new note bursts from the end of it as a star.
+  const height = (pitch: Node): Node => heightAt(pitch).mul(TALL);
+  const singer = uniform(0);
+  const rings = Array.from({ length: 2 }, () => uniform(new Vector4(0, 0, 0, 0)));
+  const voiceColour = (pitch: Node): Node => mix(turnHue(u.palette(0.7), heightAt(pitch).mul(0.7).add(2.6)), u.palette(0.95), 0.08).mul(0.8);
+  const ribbon = new Trace({
+    uniforms: u, points: 160,
+    place: (t) => {
+      const sung = u.sung(t.mul(1.5));
+      return vec2(singer.sub(t.mul(0.8)), height(sung.y).add(sin(t.mul(16).sub(time.angle(7))).mul(sung.x).mul(0.008)));
+    },
+    width: (t) => u.sung(t.mul(1.5)).x.mul(t.oneMinus()).mul(0.022).add(0.002),
+    light: (t) => {
+      const sung = u.sung(t.mul(1.5));
+      return voiceColour(sung.y).mul(smoothstep(0.08, 0.5, sung.x)).mul(t.oneMinus()).mul(held(u, t.mul(1.5))).mul(ticks.min(2)).mul(0.6);
+    },
+  });
+  const called = new Trace({
+    uniforms: u, points: 224, copies: rings.length,
+    place: (t, copy) => {
+      const at = mix(rings[0], rings[1], copy);
+      const a = t.mul(TAU);
+      // A star with seven points, that opens at once and then slowly.
+      return at.xy.add(vec2(cos(a), sin(a)).mul(cos(a.mul(7)).mul(0.28).add(0.8)).mul(exp(at.z.mul(-9)).oneMinus().mul(0.17).add(at.z.mul(0.1))));
+    },
+    width: () => float(0.0075),
+    light: (_t, copy) => {
+      const at = mix(rings[0], rings[1], copy);
+      return voiceColour(at.y.div(TALL * SPREAD).add(MIDDLE)).mul(at.w).mul(ticks.min(2)).mul(0.8);
+    },
+  });
   const warpQuad = new QuadMesh(warp);
 
   const show = new NodeMaterial();
@@ -152,6 +200,8 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const showQuad = new QuadMesh(show);
 
+  const notes = new Notes();
+  let calls = 0;
   let preset = -1;
   let from: Motion = STILL;
   let to: Motion = STILL;
@@ -173,14 +223,28 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
       morph.value = Math.min(1, morph.value + m.dt / 2.7);
       const k = morph.value ** 2 * (3 - 2 * morph.value);
       for (const key of Object.keys(STILL) as (keyof Motion)[]) now[key].value = from[key] + (to[key] - from[key]) * k;
-      ticks.value = m.dt * 30 * (0.55 + 0.45 * m.intensity + 0.6 * m.drop) * (0.4 + 0.6 * u.motion.value);
+      ticks.value = m.dt * 30 * (0.55 + 0.45 * m.intensity + 0.6 * m.drop + 0.12 * m.lead) * (0.4 + 0.6 * u.motion.value);
       time.now += m.dt * (0.6 + 0.7 * m.intensity);
+
+      singer.value = 0.3 + 0.12 * Math.sin(time.now * 0.21);
+      since.value = Math.min(9, since.value + m.dt);
+      if (notes.begins(m)) {
+        since.value = 0;
+        rings[calls++ % rings.length].value.set(singer.value, heightOf(m.pitch) * TALL, 0, 1);
+      }
+      voice.value.set(singer.value, heightOf(m.pitch) * TALL, Math.min(1, m.lead * 1.6) * (0.4 + 0.6 * u.motion.value), 0);
+      for (const ring of rings) {
+        ring.value.z += m.dt * (0.4 + 0.6 * u.motion.value);
+        ring.value.w *= Math.exp(-m.dt * 6);
+      }
 
       canvas.advance(renderer, () => {
         warpQuad.render(renderer);
         sound.draw(renderer);
+        ribbon.draw(renderer);
+        called.draw(renderer);
       });
-      fresh.value = afterglow(m.dt, 0.08);
+      fresh.value = afterglow(m.dt, 0.1 - 0.03 * Math.exp(-since.value * 8)); // a new note is seen at once
       lit.advance(renderer, () => showQuad.render(renderer));
     },
     resize(width: number, height: number) {
@@ -191,6 +255,8 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
       canvas.dispose();
       lit.dispose();
       sound.dispose();
+      ribbon.dispose();
+      called.dispose();
       warp.dispose();
       show.dispose();
     },
