@@ -34,6 +34,8 @@ export class Stage {
   private readonly from: Node = texture(emptyTarget().texture);
   private readonly to: Node = texture(emptyTarget().texture);
   private readonly mixed = emptyTarget();
+  /** What was on show when another scene was chosen halfway through a blend. Two, as one may be blended into the other. */
+  private readonly held = [emptyTarget(), emptyTarget()];
   private readonly mixer: QuadMesh;
   private readonly pipeline: RenderPipeline;
   private readonly glow: ReturnType<typeof bloom>;
@@ -78,16 +80,17 @@ export class Stage {
       this.awaited = { name, seconds };
       return;
     }
-    if (this.incoming) this.finishBlend();
     const scene = this.scene(name);
     if (this.rehearsal?.scene === scene) {
       this.rehearsal = null;
       scene.restart?.();
     }
     if (!this.current || seconds <= 0) {
-      this.current = scene;
+      this.incoming = scene;
+      this.finishBlend();
       return;
     }
+    if (this.incoming) this.hold(this.current, this.incoming);
     this.incoming = scene;
     this.blendSeconds = seconds;
     this.blend.value = 0;
@@ -167,6 +170,22 @@ export class Stage {
     this.current = this.incoming;
     this.incoming = null;
     this.blend.value = 0;
+    for (const target of this.held) target.setSize(2, 2); // no longer on show, and large
+  }
+
+  /**
+   * Stops a blend where it is, so that the next can begin from there. The two scenes stand still for that second or
+   * so, since playing three at once is more than many machines can do.
+   */
+  private hold(from: Scene, to: Scene): void {
+    const target = this.held.find(({ texture }) => texture !== from.output)!;
+    target.setSize(this.mixed.width, this.mixed.height);
+    this.from.value = from.output;
+    this.to.value = to.output;
+    this.renderer.setRenderTarget(target);
+    this.mixer.render(this.renderer);
+    this.renderer.setRenderTarget(null);
+    this.current = { name: 'what was on show', output: target.texture, update() {}, resize() {}, dispose() {} };
   }
 
   private scene(name: string): Scene {
