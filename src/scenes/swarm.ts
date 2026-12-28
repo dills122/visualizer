@@ -83,7 +83,7 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const wind = swirl3(p.mul(0.55), u.flow.hand(0.4, SWIRL3_ROUND)).mul(u.mid.mul(1.5).add(u.drop.mul(7)).add(0.6));
     const r = length(p).max(0.05).toVar();
     const front = exp(square(r.sub(shock).div(0.4)).negate()).mul(shockPower);
-    const push = p.div(r).mul(front.mul(chance(7).mul(chance(7)).mul(46).add(9))).mul(u.motion);
+    const push = p.div(r).mul(front.mul(chance(7).mul(chance(7)).mul(36).add(9))).mul(u.motion);
     const spin = cross(vec3(0, 1, 0), p).mul(u.drop.mul(1.6));
     v.addAssign(pull.add(wind).add(push).add(spin).mul(u.dt));
     v.mulAssign(exp(u.dt.mul(-4.2)));
@@ -104,14 +104,15 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
   material.positionNode = at;
   material.scaleNode = vec2(size);
   const glint = pow(chance(10), 30).mul(u.hat).mul(pow(hash(instanceIndex.add(floor(u.clock.hand(18, 4096)).mul(31))), 3)).mul(30);
-  const tone = min(speed.mul(0.13), 0.35).add(sin(length(at).mul(1.7).sub(u.flow.angle(0.6))).mul(0.17)).add(chance(11).mul(0.14)).add(0.42);
+  const tone = min(speed.mul(0.07), 0.24).add(sin(length(at).mul(1.7).sub(u.flow.angle(0.6))).mul(0.17)).add(chance(11).mul(0.14)).add(0.42);
   const sharp = float(0.011).div(size);
-  const energy = sharp.mul(sharp).mul(quality === 'high' ? 0.42 : 0.7).mul(u.level.mul(0.3).add(0.5)).mul(smoothstep(0.4, 1.4, depth));
+  const energy = sharp.mul(sharp).mul(quality === 'high' ? 0.42 : 0.7).mul(u.level.mul(0.05).add(0.64)).mul(smoothstep(0.4, 1.4, depth));
   const disc = smoothstep(1, 0.55, length(uv().sub(0.5)).mul(2));
   // Pure red that comes and goes is the riskiest light there is, and kicks send the whole crowd through it. So the reds
-  // lean toward crimson by just enough, and what is gold or paler stays as it is.
+  // lean toward crimson by just enough, and what is gold or paler stays as it is. For the same reason a kick moves the
+  // crowd far more than it lights or colours it.
   const pure = u.palette(tone);
-  const safe = vec3(pure.r, pure.g, max(pure.b, pure.r.mul(0.36).sub(pure.g)));
+  const safe = vec3(pure.r, pure.g, max(pure.b, pure.r.mul(0.6).sub(pure.g)));
   material.colorNode = vec4(safe.mul(energy.mul(glint.add(1))).mul(disc), 1);
   material.opacityNode = float(1);
 
