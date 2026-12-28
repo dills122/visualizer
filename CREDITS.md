@@ -33,6 +33,7 @@ The scenes were written for this project, on ideas other people worked out and s
 - Bulb: the Mandelbulb by Daniel White and Paul Nylander.
 - Passage, Bulb and Temple: distance fields as taught by Inigo Quilez.
 - Marble: the mathematics of marbled paper by Aubrey Jaffer, Shufang Lu and others.
+- Gaze: tilings of the hyperbolic plane by H. S. M. Coxeter and M. C. Escher, in Henri Poincaré's disc.
 - The colours of the Trips scenes: Josef Albers on neighbouring colours, by way of Victor Moscoso's posters.
 - Sand: figures by Ernst Chladni. Coral: the reaction of Peter Gray and Stephen Scott.
 

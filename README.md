@@ -47,6 +47,7 @@ sharing the entire screen with its sound lets it follow a music app as well.
 | Trips | Poster colour, edge to edge |
 |---|---|
 | Marble | Marbled paper that is never finished: beats drop the paint, the tune holds the comb |
+| Gaze | An endless hyperbolic garden of eyes and flowers. All of them watch the same place, until the music drops |
 
 ## Run it
 

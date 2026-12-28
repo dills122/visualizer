@@ -7,6 +7,7 @@ import { createDive } from './dive';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
 import { createFlame } from './flame';
+import { createGaze } from './gaze';
 import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createMagnet } from './magnet';
@@ -50,4 +51,5 @@ export const SCENES: readonly Entry[] = [
   { name: 'temple', group: 'Fractals', make: createTemple },
   { name: 'passage', group: 'Fractals', make: createPassage },
   { name: 'marble', group: 'Trips', make: createMarble },
+  { name: 'gaze', group: 'Trips', make: createGaze },
 ];
