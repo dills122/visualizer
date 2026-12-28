@@ -94,9 +94,15 @@ async function followTab(): Promise<void> {
 
 /** Follow sound that is already playing somewhere else, and that arrives `late` seconds after it is made. */
 function follow(stream: MediaStream, late: number, about: Elsewhere): void {
+  try {
+    player.follow(stream, late);
+  } catch (error) {
+    for (const track of stream.getTracks()) track.stop(); // or it would stay shared, with nobody listening
+    throw error;
+  }
   current = null;
   elsewhere = about;
-  player.follow(stream, late);
+  refresh();
   ui.showLibrary(false);
 }
 
