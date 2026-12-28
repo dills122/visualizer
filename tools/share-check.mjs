@@ -37,7 +37,7 @@ async function timing() {
   const start = page.evaluate(() => new Promise((ready, failed) => {
     document.querySelector('button').onclick = async () => {
       try {
-        const [{ Player }, { shareSound }, { MusicTracker }] = await Promise.all([import('/src/audio/player.ts'), import('/src/audio/share.ts'), import('/src/music/tracker.ts')]);
+        const [{ Player }, { shareSound, TAB_DELAY }, { MusicTracker }] = await Promise.all([import('/src/audio/player.ts'), import('/src/audio/share.ts'), import('/src/music/tracker.ts')]);
         const shared = await shareSound(navigator.mediaDevices);
         const p = window.p = new Player();
         window.events = [];
@@ -59,7 +59,8 @@ async function timing() {
           }
           return connect.call(this, to, ...rest);
         };
-        p.follow(shared.stream);
+        p.follow(shared.stream, TAB_DELAY);
+        resets = 0;
         let last = performance.now();
         window.seen = [];
         setInterval(() => {

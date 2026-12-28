@@ -1,3 +1,6 @@
+/** Seconds that sound shared by a browser takes to get here after it is made. Measured in Chromium, where it was steady. */
+export const TAB_DELAY = 0.065;
+
 /** Something was shared, but not its sound. */
 export class NoSound extends Error {}
 
@@ -7,9 +10,9 @@ export interface Shared {
 }
 
 /** Not in TypeScript's own types yet. */
-interface CaptureController { setFocusBehavior(behaviour: string): void }
+interface FocusController { setFocusBehavior(behaviour: string): void }
 interface Surroundings {
-  CaptureController?: new () => CaptureController;
+  CaptureController?: new () => object;
   navigator: { mediaDevices?: { getDisplayMedia?: unknown } };
   document: { featurePolicy?: { allowsFeature(name: string): boolean } };
 }
@@ -49,10 +52,10 @@ export async function shareSound(devices: MediaDevices): Promise<Shared | null> 
 }
 
 /** Otherwise the browser jumps to the shared tab, away from the visuals. */
-function stayHere(): CaptureController | undefined {
+function stayHere(): FocusController | undefined {
   const Controller = (globalThis as Partial<Surroundings>).CaptureController;
   if (!Controller) return undefined;
-  const controller = new Controller();
+  const controller = new Controller() as FocusController;
   for (const behaviour of ['focus-capturing-application', 'no-focus-change']) {
     try {
       controller.setFocusBehavior(behaviour);

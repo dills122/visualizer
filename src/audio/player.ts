@@ -2,12 +2,14 @@ import { heardTime } from '../music/tracker';
 import workletUrl from './analyzer.worklet.ts?worker&url';
 import type { FeatureFrame } from './types';
 
-interface Graph { ctx: AudioContext; input: GainNode; output: GainNode }
+interface Graph { ctx: AudioContext; analysed: GainNode; output: GainNode }
+interface Source { node: MediaStreamAudioSourceNode; late: number }
+type Report = FeatureFrame[] | { what: 'song' | 'quiet'; time: number };
 
 /**
- * Plays a file and analyses whatever reaches its input.
- * Events: `state` (play, pause, position), `ended`, `error`, and `deaf` when the music plays
- * but cannot be analysed.
+ * Plays a file and analyses it, or analyses sound that is already playing somewhere else.
+ * Events: `state` (play, pause, position), `ended`, `error`, `deaf` when the music plays
+ * but cannot be analysed, and `left` when the sound from elsewhere was taken away.
  */
 export class Player extends EventTarget {
   onFrames: (frames: FeatureFrame[]) => void = () => {};
@@ -18,7 +20,10 @@ export class Player extends EventTarget {
   private graph: Graph | null = null;
   private analysis: Promise<AudioWorkletNode> | null = null;
   private analyzer: AudioWorkletNode | null = null;
-  private connected = false;
+  private source: Source | null = null;
+  /** Whether there is music in the sound from elsewhere, and when its song began. */
+  private sounding = false;
+  private songFrom = 0;
   private level = 1;
 
   constructor() {
@@ -30,8 +35,9 @@ export class Player extends EventTarget {
     }
     m.addEventListener('seeked', () => this.jumped('seek'));
     // Analysis waits out a pause or a stall, so the beat is still there when the music returns.
-    for (const name of ['pause', 'waiting']) m.addEventListener(name, () => this.analyzer?.port.postMessage('hold'));
-    for (const name of ['play', 'playing']) m.addEventListener(name, () => this.analyzer?.port.postMessage('release'));
+    const tell = (what: 'hold' | 'release') => { if (!this.source) this.analyzer?.port.postMessage(what); };
+    for (const name of ['pause', 'waiting']) m.addEventListener(name, () => tell('hold'));
+    for (const name of ['play', 'playing']) m.addEventListener(name, () => tell('release'));
     m.addEventListener('ended', () => this.dispatchEvent(new Event('ended')));
     m.addEventListener('error', () => {
       if (m.getAttribute('src')) this.dispatchEvent(new Event('error'));
@@ -39,6 +45,7 @@ export class Player extends EventTarget {
   }
 
   load(url: string): void {
+    this.unfollow();
     this.media.src = url;
     this.jumped('song');
   }
@@ -64,7 +71,7 @@ export class Player extends EventTarget {
     this.media.currentTime = Math.min(this.media.duration, Math.max(0, seconds));
   }
 
-  get playing(): boolean { return !this.media.paused && !this.failed; }
+  get playing(): boolean { return this.source ? this.sounding : !this.media.paused && !this.failed; }
   /** The file could not be loaded or decoded. */
   get failed(): boolean { return this.media.error !== null; }
   get position(): number { return this.media.currentTime; }
@@ -79,25 +86,54 @@ export class Player extends EventTarget {
 
   /** The time, on the same clock as the feature frames, now reaching the listener's ears. */
   get heardTime(): number {
-    return this.graph ? heardTime(this.graph.ctx) : 0;
+    return this.graph ? heardTime(this.graph.ctx, this.source?.late) : 0;
   }
 
   /** How far into the song that is. */
   get songTime(): number {
-    if (!this.graph || this.connected) return this.heardTime;
+    if (!this.graph) return 0;
+    if (this.source) return this.heardTime - this.songFrom;
     return this.media.currentTime - (this.graph.ctx.currentTime - this.heardTime);
   }
 
-  /** Listen to another source, such as a shared browser tab, instead of a file. */
-  connect(create: (ctx: AudioContext) => AudioNode): void {
-    const { ctx, input } = this.start();
-    this.connected = true;
-    create(ctx).connect(input);
+  /**
+   * Follow sound that is already playing somewhere else, such as in another tab, instead of a file. It is never
+   * played from here, or it would be heard twice. `late` is how many seconds it takes to get here.
+   */
+  follow(stream: MediaStream, late: number): void {
+    this.unfollow();
+    this.media.pause();
+    const { ctx, analysed } = this.start();
+    const node = ctx.createMediaStreamSource(stream);
+    const source = this.source = { node, late };
+    node.connect(analysed);
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener('ended', () => {
+        if (this.source !== source) return;
+        this.unfollow();
+        this.dispatchEvent(new Event('left'));
+      });
+    }
     void ctx.resume();
     this.listen();
-    this.jumped('song');
-    this.analyzer?.port.postMessage('release');
+    this.analyzer?.port.postMessage('follow');
+    this.onReset('song');
+    this.dispatchEvent(new Event('state'));
   }
+
+  /** Lets go of the sound from elsewhere, so the browser stops saying that it is being shared. */
+  unfollow(): void {
+    if (!this.source) return;
+    this.source.node.disconnect();
+    for (const track of this.source.node.mediaStream.getTracks()) track.stop();
+    this.source = null;
+    this.sounding = false;
+    this.analyzer?.port.postMessage('unfollow');
+    this.onReset('song');
+    this.dispatchEvent(new Event('state'));
+  }
+
+  get following(): boolean { return this.source !== null; }
 
   private jumped(to: 'song' | 'seek'): void {
     this.analyzer?.port.postMessage('reset');
@@ -107,12 +143,14 @@ export class Player extends EventTarget {
   private start(): Graph {
     if (this.graph) return this.graph;
     const ctx = new AudioContext({ latencyHint: 'balanced' });
-    const input = ctx.createGain();
+    const file = ctx.createMediaElementSource(this.media);
+    const analysed = ctx.createGain();
     const output = ctx.createGain();
     output.gain.value = this.level ** 2;
-    ctx.createMediaElementSource(this.media).connect(input);
-    input.connect(output).connect(ctx.destination);
-    this.graph = { ctx, input, output };
+    file.connect(output).connect(ctx.destination);
+    // Analysis taps the sound before the volume control, so turning it down does not calm the visuals.
+    file.connect(analysed);
+    this.graph = { ctx, analysed, output };
     return this.graph;
   }
 
@@ -125,14 +163,25 @@ export class Player extends EventTarget {
     });
   }
 
-  private async attach({ ctx, input }: Graph): Promise<AudioWorkletNode> {
+  private async attach({ ctx, analysed }: Graph): Promise<AudioWorkletNode> {
     await ctx.audioWorklet.addModule(workletUrl);
     const analyzer = new AudioWorkletNode(ctx, 'analyzer');
-    analyzer.port.onmessage = (e: MessageEvent<FeatureFrame[]>) => this.onFrames(e.data);
-    // Analysis taps the sound before the volume control, so turning it down does not calm the visuals.
-    input.connect(analyzer).connect(ctx.destination); // the analyzer outputs silence; connecting it keeps it running
-    if (this.media.paused && !this.connected) analyzer.port.postMessage('hold');
+    analyzer.port.onmessage = (e: MessageEvent<Report>) => this.hear(e.data);
+    analysed.connect(analyzer).connect(ctx.destination); // the analyzer outputs silence; connecting it keeps it running
+    if (this.source) analyzer.port.postMessage('follow');
+    else if (this.media.paused) analyzer.port.postMessage('hold');
     this.analyzer = analyzer;
     return analyzer;
+  }
+
+  private hear(report: Report): void {
+    if (Array.isArray(report)) return this.onFrames(report);
+    if (!this.source) return; // sent just before it was let go
+    this.sounding = report.what === 'song';
+    if (this.sounding) {
+      this.songFrom = report.time;
+      this.onReset('song');
+    }
+    this.dispatchEvent(new Event('state'));
   }
 }
