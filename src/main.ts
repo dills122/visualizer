@@ -1,11 +1,16 @@
 import { Player } from './audio/player';
+import { NoSound, TAB_DELAY, shareSound, sharing } from './audio/share';
 import { Director } from './director';
 import { MusicTracker } from './music/tracker';
 import { SCENES } from './scenes';
 import { runShow } from './show';
+import { BUNDLED, type Song } from './songs';
 import { TRACKS } from './tracks';
 import { Awake } from './ui/awake';
-import { Ui } from './ui/ui';
+import { Ui, type Way } from './ui/ui';
+
+/** What to say about sound that comes from somewhere else, while there is music in it and while there is none. */
+interface Elsewhere { title: string; playing: string; quiet: string; left: string }
 
 const params = new URLSearchParams(location.search);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -14,22 +19,42 @@ const player = new Player();
 const tracker = new MusicTracker({ reducedMotion });
 const director = new Director(SCENES);
 const awake = new Awake(navigator.wakeLock, document);
+let songs: readonly Song[] = BUNDLED;
 let current: number | null = null;
+let elsewhere: Elsewhere | null = null;
+
+const hears = sharing(window as unknown as Parameters<typeof sharing>[0]);
+const ways: Way[] = hears === 'yes' ? [{ text: 'follow another tab', go: () => void followTab() }] : [];
+const hint = {
+  yes: 'For another tab, such as YouTube, start the music there first, then share that tab with its sound.',
+  'other browser': 'Chrome and Edge on a computer can also follow another tab, such as YouTube.',
+  no: '',
+}[hears];
 
 const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, TRACKS, SCENES, {
-  pick: (i) => void start(i),
+  pick: (i) => playList(BUNDLED, i),
   toggle,
-  step: (by) => { if (current !== null) void start((current + by + TRACKS.length) % TRACKS.length); },
+  step,
   seek: (s) => player.seek(s),
   volume: (v) => { player.volume = v; },
   scene: chooseScene,
   auto: () => { director.auto = !director.auto; refresh(); },
   fullscreen,
-});
+}, ways, hint);
+
+function playList(list: readonly Song[], at: number): void {
+  songs = list;
+  void start(at);
+}
+
+function step(by: number): void {
+  if (current !== null) void start((current + by + songs.length) % songs.length);
+}
 
 async function start(index: number): Promise<void> {
   current = index;
-  player.load(import.meta.env.BASE_URL + TRACKS[index].file);
+  elsewhere = null;
+  player.load(songs[index].url());
   refresh();
   ui.showLibrary(false);
   await resume();
@@ -48,8 +73,50 @@ async function resume(): Promise<void> {
   }
 }
 
+async function followTab(): Promise<void> {
+  try {
+    const shared = await shareSound(navigator.mediaDevices);
+    if (!shared) return;
+    const tab = shared.from === 'tab';
+    follow(shared.stream, TAB_DELAY, {
+      title: tab ? 'Following another tab' : 'Following this computer',
+      playing: 'Nothing is recorded or sent anywhere.',
+      quiet: tab ? 'No sound from there. Press play in that tab.' : 'No sound. Press play in your music app.',
+      left: tab ? 'The other tab is no longer shared.' : 'The sound is no longer shared.',
+    });
+  } catch (error) {
+    if (!(error instanceof NoSound)) console.error(error);
+    ui.notice(error instanceof NoSound
+      ? 'That was shared without its sound. Try again: choose a tab, and leave the switch for its sound on.'
+      : 'This browser could not share the sound of another tab.');
+  }
+}
+
+/** Follow sound that is already playing somewhere else, and that arrives `late` seconds after it is made. */
+function follow(stream: MediaStream, late: number, about: Elsewhere): void {
+  try {
+    player.follow(stream, late);
+  } catch (error) {
+    for (const track of stream.getTracks()) track.stop(); // or it would stay shared, with nobody listening
+    throw error;
+  }
+  current = null;
+  elsewhere = about;
+  refresh();
+  ui.showLibrary(false);
+}
+
+/** Back to the list of tracks. */
+function leave(): void {
+  player.unfollow();
+  elsewhere = null;
+  refresh();
+  ui.showLibrary(true);
+}
+
 function toggle(): void {
-  if (current === null) void start(0);
+  if (elsewhere) leave();
+  else if (current === null) void start(0);
   else if (player.failed) void start(current);
   else if (player.playing) player.pause();
   else void resume();
@@ -68,7 +135,9 @@ function fullscreen(): void {
 
 function refresh(): void {
   ui.render({
-    track: current, playing: player.playing, position: player.position, duration: player.duration,
+    showing: elsewhere ? { title: elsewhere.title, credit: [player.playing ? elsewhere.playing : elsewhere.quiet], live: true }
+      : current === null ? null : songs[current],
+    playing: player.playing, position: player.position, duration: player.duration,
     volume: player.volume, scene: director.scene, auto: director.auto,
   });
   awake.set(player.playing);
@@ -80,9 +149,13 @@ player.onFrames = (frames) => {
   if (document.hidden) tracker.keepUp(player.heardTime, player.songTime);
 };
 player.addEventListener('state', refresh);
-player.addEventListener('ended', () => { if (current !== null) void start((current + 1) % TRACKS.length); });
+player.addEventListener('ended', () => step(1));
+player.addEventListener('left', () => {
+  if (elsewhere) ui.notice(elsewhere.left);
+  leave();
+});
 player.addEventListener('error', () => {
-  if (current !== null) ui.notice(`Could not load “${TRACKS[current].title}”. Pick another track.`);
+  if (current !== null) ui.notice(`Could not load “${songs[current].title}”. Pick another track.`);
   ui.showLibrary(true);
   refresh();
 });
@@ -97,13 +170,13 @@ window.addEventListener('keydown', (e) => {
   const onVolume = target.matches?.('.volume input');
   const onButton = target.matches?.('button, a');
   const keys: Record<string, () => void> = {
-    ' ': toggle,
+    ' ': () => { if (!elsewhere) toggle(); },
     ArrowLeft: () => player.seek(player.position - 5),
     ArrowRight: () => player.seek(player.position + 5),
-    ArrowUp: () => { player.volume += 0.05; },
-    ArrowDown: () => { player.volume -= 0.05; },
-    n: () => { if (current !== null) void start((current + 1) % TRACKS.length); },
-    p: () => { if (current !== null) void start((current - 1 + TRACKS.length) % TRACKS.length); },
+    ArrowUp: () => { if (!elsewhere) player.volume += 0.05; },
+    ArrowDown: () => { if (!elsewhere) player.volume -= 0.05; },
+    n: () => step(1),
+    p: () => step(-1),
     a: () => { director.auto = !director.auto; refresh(); },
     f: fullscreen,
     t: () => ui.showLibrary(!ui.libraryOpen),
