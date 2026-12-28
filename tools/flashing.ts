@@ -92,21 +92,41 @@ function turns(values: [time: number, value: number][], step: number, counts: (f
   return at;
 }
 
+/**
+ * Where things move, some places brighten while others darken. So a change is only undone by what comes after it: each
+ * time, enough of the view must have turned the other way since.
+ */
 function areaOver(film: [time: number, ...unknown[]][], view: Turn[][], atLeast: number): number {
-  const share = (t: number, way: 1 | -1) =>
-    view.filter((cell) => cell.some((e) => e.way === way && e.t <= t && e.t > t - TOGETHER)).length / view.length;
-  const moments = film.map(([t]) => ({ t, up: share(t, 1), down: share(t, -1) }));
-  let worst = atLeast;
-  for (let area = atLeast + 0.01; area <= 1.0001; area += 0.01) {
+  /** For every frame and cell, when it last went up and down. */
+  const last = { up: [] as Float64Array[], down: [] as Float64Array[] };
+  for (const [way, name] of [[1, 'up'], [-1, 'down']] as const) {
+    const next = view.map(() => 0);
+    const at = new Float64Array(view.length).fill(-Infinity);
+    for (const [t] of film) {
+      view.forEach((cell, c) => { for (; next[c] < cell.length && cell[next[c]].t <= t; next[c]++) if (cell[next[c]].way === way) at[c] = cell[next[c]].t; });
+      last[name].push(at.slice());
+    }
+  }
+  const share = (times: Float64Array, after: number) => {
+    let n = 0;
+    for (const t of times) if (t > after) n++;
+    return n / view.length;
+  };
+  const most = film.map(([t], i) => ({ up: share(last.up[i], t - TOGETHER), down: share(last.down[i], t - TOGETHER) }));
+  for (let area = most.reduce((m, { up, down }) => Math.max(m, up, down), 0); area > atLeast + 0.005; area -= 0.01) {
+    const enough = area - 1e-6;
     const changes: number[] = [];
     let way = 0;
-    for (const { t, up, down } of moments) {
-      if (way !== 1 && up >= area - 1e-6 && up >= down) { changes.push(t); way = 1; }
-      else if (way !== -1 && down >= area - 1e-6 && down > up) { changes.push(t); way = -1; }
+    for (let i = 0; i < film.length; i++) {
+      const [t] = film[i];
+      const after = Math.max(t - TOGETHER, changes.at(-1) ?? -Infinity);
+      if (way !== 1 && most[i].up >= enough && share(last.up[i], after) >= enough) way = 1;
+      else if (way !== -1 && most[i].down >= enough && share(last.down[i], after) >= enough) way = -1;
+      else continue;
+      changes.push(t);
+      // Three flashes are six changes.
+      if (changes.length > 6 && t - changes[changes.length - 7] < 1) return Math.min(1, area);
     }
-    // Three flashes are six changes.
-    if (!changes.some((t, i) => i + 6 < changes.length && changes[i + 6] - t < 1)) break;
-    worst = area;
   }
-  return Math.min(1, worst);
+  return atLeast;
 }
