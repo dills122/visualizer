@@ -58,7 +58,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const raised = fract(place.w).div(0.99);
   // The kick heaves up a ring of blocks in front of the viewer.
   const heave = u.kick.mul(u.motion).mul(exp(square(away.sub(5).div(2.6)).negate()));
-  const tall = heave.mul(1.1).add(smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.4).add(beat.mul(0.05)).add(0.3)).add(place.z));
+  const tall = heave.mul(0.7).add(smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.4).add(beat.mul(0.05)).add(0.3)).add(place.z));
 
   material.positionNode = Fn(() => {
     const at = vec2(positionGeometry.x, positionGeometry.y).sub(0.5).mul(0.955).add(0.5).toVar();
