@@ -10,6 +10,7 @@ import { createFlame } from './flame';
 import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createMagnet } from './magnet';
+import { createMarble } from './marble';
 import { createNest } from './nest';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
@@ -22,7 +23,7 @@ import { createTemple } from './temple';
 import { createWarp } from './warp';
 
 export interface Entry extends Listing {
-  group: 'Matter' | 'Classics' | 'Fractals';
+  group: 'Matter' | 'Classics' | 'Fractals' | 'Trips';
   make: SceneFactory;
 }
 
@@ -48,4 +49,5 @@ export const SCENES: readonly Entry[] = [
   { name: 'bulb', group: 'Fractals', make: createBulb },
   { name: 'temple', group: 'Fractals', make: createTemple },
   { name: 'passage', group: 'Fractals', make: createPassage },
+  { name: 'marble', group: 'Trips', make: createMarble },
 ];

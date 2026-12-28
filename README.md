@@ -44,6 +44,10 @@ sharing the entire screen with its sound lets it follow a music app as well.
 | Coral | Two chemicals growing coral, cells and mazes |
 | Aurora | Northern lights over water, for the quiet parts |
 
+| Trips | Poster colour, edge to edge |
+|---|---|
+| Marble | Marbled paper that is never finished: beats drop the paint, the tune holds the comb |
+
 ## Run it
 
 ```bash
