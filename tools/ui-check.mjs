@@ -261,6 +261,38 @@ async function shortWindows() {
   }
 }
 
+/** Room for more scenes than there are, so that adding some does not break the list. Nothing is drawn. */
+async function manyScenes() {
+  const page = await browser.newPage();
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; Object.defineProperty(navigator, 'gpu', { value: undefined }); });
+  await page.route('**/src/scenes/index.ts*', async (route) => {
+    const response = await route.fetch();
+    const extra = `SCENES.push(...[...Array(40 - SCENES.length)].map((_, i) => ({ name: 'scene' + (10 + i), group: i % 2 ? 'Matter' : 'Trips', make: SCENES[0].make })));`;
+    await route.fulfill({ response, body: `${await response.text()}\n${extra}` });
+  });
+  await page.goto(server.url);
+  await page.waitForSelector('.library ol button');
+  await page.evaluate(() => {
+    document.querySelector('.deck').hidden = false;
+    document.querySelector('.notice').style.display = 'none';
+    document.body.classList.replace('library-open', 'scenes-open');
+    document.querySelector('.library').inert = true;
+    document.querySelector('.picker').inert = false;
+  });
+  for (const [width, height] of [[1440, 900], [1366, 768], [1024, 768], [1280, 640], [960, 560], [844, 390], [667, 375], [390, 844], [360, 640]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    const missed = await page.evaluate(() => [...document.querySelectorAll('.picker button')].filter((b) => {
+      b.scrollIntoView({ block: 'nearest' }); // only phones held upright should need it
+      const r = b.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== b;
+    }).map((b) => b.textContent));
+    const scrolls = await page.evaluate(() => { const e = document.querySelector('.picker'); return e.scrollHeight > e.clientHeight + 1; });
+    check(`40 scenes can be picked at ${width} by ${height}`, missed.length === 0 && (!scrolls || height > width), `${missed.join() || 'all'}${scrolls ? ', scrolling' : ''}`);
+  }
+  await page.close();
+}
+
 /** The real list of tracks, which is much longer than the one the other checks use. */
 async function trackList() {
   const covered = (page) => page.evaluate(() => [...document.querySelectorAll('.library ol button')].filter((b) => {
@@ -303,7 +335,7 @@ async function changesOnDrop() {
   await page.close();
 }
 
-const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, shortWindows, trackList, changesOnDrop };
+const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, shortWindows, trackList, manyScenes, changesOnDrop };
 const chosen = process.argv.slice(2);
 const runs = Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run);
 // Three pages drawn without a graphics card are all that most machines can take at once.
