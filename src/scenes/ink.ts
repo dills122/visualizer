@@ -150,7 +150,9 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       foldMix.value = Math.min(1, foldMix.value + m.dt / 1.6);
       hue.value = (m.beatCount * 0.137) % 1;
-      moved.value = m.flow - (lastFlow ?? m.flow);
+      // Music that went by unseen, behind another scene or tab, must not be drawn as one long stroke.
+      const since = m.flow - (lastFlow ?? m.flow);
+      moved.value = since < 0.5 ? since : 0;
       fresh.value = lastFlow === null ? 1 : afterglow(m.dt, 0.07);
       lastFlow = m.flow;
 

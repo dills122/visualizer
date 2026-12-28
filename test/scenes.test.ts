@@ -61,6 +61,26 @@ describe.each(SCENES)('$name', (entry) => {
     }
   });
 
+  test('draws no more for an hour spent out of sight', () => {
+    // The music is followed meanwhile, so `flow` has gone on without the scene.
+    const { play, given } = open(entry);
+    const m = music({ dt: 1 / 60 });
+    const largest = (from: number) => {
+      const sizes = new Map<number, number>();
+      for (let i = 1; i <= 60; i++) {
+        play(Object.assign(m, { time: from + i / 60, flow: (from + i / 60) * 1.05 }));
+        given().forEach(({ size }, input) => sizes.set(input, Math.max(size, sizes.get(input) ?? 0)));
+      }
+      return sizes;
+    };
+    largest(0);
+    const before = largest(1);
+    const after = largest(3600);
+    const lines = given().map(({ line }) => line);
+    // Anything else that is larger has only turned round, or counted on.
+    expect(lines.filter((_, input) => after.get(input)! > 100 && after.get(input)! > before.get(input)! * 2 && !Number.isInteger(after.get(input)))).toEqual([]);
+  });
+
   test('gives it only numbers, whatever the music does', () => {
     const { play, given } = open(entry);
     const states = [
