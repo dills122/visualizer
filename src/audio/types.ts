@@ -1,5 +1,8 @@
 export const SPECTRUM_BINS = 64;
 export const WAVE_POINTS = 256;
+/** How many tones are told apart at a time, and the numbers each is given by. */
+export const TONES = 48;
+export const TONE_PARTS = 4;
 
 /** Beats fall at `anchor + n * period`. */
 export interface BeatGrid {
@@ -34,6 +37,11 @@ export interface FeatureFrame {
   spectrum: Float32Array;
   /** About a fiftieth of a second of the sound itself, -1..1, scaled so that the loudest recent moment fills it. */
   waveform: Float32Array;
+  /**
+   * The tones that stand out, the loudest first, four numbers each: how high (as in `spectrum`), how loud, where between
+   * the speakers (-1 left, 1 right), and how wide (0 is a point, 1 fills the room). The loudness of a missing one is 0.
+   */
+  tones: Float32Array;
   beat: BeatGrid;
   /** 0 in a breakdown, 1 at full tilt. */
   intensity: number;

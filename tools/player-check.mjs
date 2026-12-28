@@ -60,6 +60,16 @@ const r = await page.evaluate(async () => {
   await p.play();
   await wait(1500);
   out.resumed = { drops: frames.filter((f) => f.drop).length, confidence: Math.min(...frames.map((f) => f.beat.confidence)), n: frames.length, resets: resets - before };
+  const places = async (file) => {
+    p.load(file);
+    await p.play();
+    await wait(1200);
+    // The loudest tones: how high, and where.
+    const { tones } = frames.at(-1);
+    return [0, 4].filter((i) => tones[i + 1] > 0).map((i) => [30 * (16000 / 30) ** tones[i], tones[i + 2]]).sort((a, b) => a[0] - b[0]);
+  };
+  out.sides = await places('/__test/sides.wav');
+  out.middle = await places('/__test/house.wav');
   const failure = new Promise((f) => p.addEventListener('error', () => f(true), { once: true }));
   p.load('/__test/missing.wav');
   p.play().catch(() => {});
@@ -74,6 +84,9 @@ check('volume 0 still drives the visuals', r.mutedLevel > 0.3, r.mutedLevel.toFi
 check('a seek resets the analysis once', r.seekResets === 1 && r.confidenceAfterSeek < 0.3 && r.position > 20, `${r.seekResets}, ${r.confidenceAfterSeek.toFixed(2)}`);
 check('nothing is analysed while paused, and the song stands still', r.pausedFrames === 0 && Math.abs(r.pausedDrift) < 0.05, `${r.pausedFrames}, ${r.pausedDrift.toFixed(3)} s`);
 check('playing on keeps the beat, without a false drop', r.resumed.n > 60 && r.resumed.drops === 0 && r.resumed.confidence > 0.35 && r.resumed.resets === 1, JSON.stringify(r.resumed));
+const [low, high] = r.sides;
+check('hears which side a sound comes from', Math.abs(low?.[0] - 300) < 5 && low[1] > 0.95 && Math.abs(high?.[0] - 2000) < 10 && high[1] < -0.95, JSON.stringify(r.sides));
+check('hears a sound with one channel in the middle', r.middle.length > 0 && r.middle.every(([, place]) => Math.abs(place) < 1e-3), JSON.stringify(r.middle));
 check('a missing file raises an error event', r.error === true);
 check('no page errors', errors.length === 0, errors.join('; '));
 await browser.close();

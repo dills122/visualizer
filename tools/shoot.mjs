@@ -42,10 +42,10 @@ const result = await page.evaluate(async ({ o, width, height }) => {
     const file = await (await fetch('/' + TRACKS[Number(o.track)].file)).arrayBuffer();
     const sound = await new OfflineAudioContext(1, 1, signals.RATE).decodeAudioData(file);
     const [left, right] = [0, sound.numberOfChannels - 1].map((c) => sound.getChannelData(c));
-    return left.map((v, i) => (v + right[i]) / 2);
+    return [left.map((v, i) => (v + right[i]) / 2), left, right];
   };
-  const samples = o.track ? await track() : o.flash ? signals.fourOnFloor(Number(o.strobe), 14) : song.samples;
-  const frames = new Analyzer(signals.RATE).push(samples);
+  const samples = o.track ? await track() : [o.flash ? signals.fourOnFloor(Number(o.strobe), 14) : song.samples];
+  const frames = new Analyzer(signals.RATE).push(...samples);
   const from = o.track ? Number(o.from) : 9;
   const canvas = document.querySelector('canvas');
   const stage = await Stage.create(canvas, { forceWebGL: o.backend === 'webgl', quality: o.quality, reducedMotion: o.calm, guarded: !o.bare });

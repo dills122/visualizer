@@ -48,7 +48,7 @@ const ms = await page.evaluate(async ({ o, width, height }) => {
   const sound = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(bytes);
   const [left, right] = [0, sound.numberOfChannels - 1].map((c) => sound.getChannelData(c));
   const tracker = new MusicTracker({ reducedMotion: o.calm });
-  tracker.add(new Analyzer(RATE).push(left.subarray(0, Math.ceil((until + 1) * RATE)).map((v, i) => (v + right[i]) / 2)));
+  tracker.add(new Analyzer(RATE).push(left.subarray(0, Math.ceil((until + 1) * RATE)).map((v, i) => (v + right[i]) / 2), left, right));
   const canvas = document.querySelector('canvas');
   const stage = await Stage.create(canvas, { forceWebGL: o.backend === 'webgl', reducedMotion: o.calm });
   stage.resize(width, height);
