@@ -1,6 +1,12 @@
 import { Fn, cos, dot, float, fract, sin, vec2, vec3 } from './tsl';
 import type { Node } from './tsl';
 
+/** How fast each octave of a swirl runs, and the time after which all of them are back where they began. */
+export const SWIRL2_RATES = Array.from({ length: 6 }, (_, i) => 0.6 + i * 0.23);
+export const SWIRL2_ROUND = 200 * Math.PI;
+export const SWIRL3_RATES = Array.from({ length: 4 }, (_, i) => 0.35 + 0.2 * i);
+export const SWIRL3_ROUND = 40 * Math.PI;
+
 /**
  * Smooth swirling 2D flow with no sources or sinks, so whatever it carries never bunches up.
  * Each octave is a wave pushing sideways to its own direction, bent by the ones before it.
@@ -12,7 +18,7 @@ export const swirl2 = Fn(([point, t]: Node[]) => {
   waves.forEach(([angle, frequency, amount], i) => {
     const k = vec2(Math.cos(angle), Math.sin(angle)).mul(frequency);
     const across = vec2(-Math.sin(angle), Math.cos(angle));
-    const push = across.mul(cos(dot(k, p).add(float(t).mul(0.6 + i * 0.23)).add(i * 1.9)).mul(amount));
+    const push = across.mul(cos(dot(k, p).add(float(t).mul(SWIRL2_RATES[i])).add(i * 1.9)).mul(amount));
     v.addAssign(push);
     p.addAssign(push.mul(0.5));
   });
@@ -26,7 +32,7 @@ export const swirl3 = Fn(([point, t]: Node[]) => {
   for (let i = 0; i < 4; i++) {
     const f = 1.1 * 1.75 ** i;
     const a = 0.62 ** i;
-    const q = p.mul(f).add(vec3(1.7, 4.1, 2.3).mul(i + 1)).add(float(t).mul(0.35 + 0.2 * i));
+    const q = p.mul(f).add(vec3(1.7, 4.1, 2.3).mul(i + 1)).add(float(t).mul(SWIRL3_RATES[i]));
     const push = vec3(
       sin(q.z).add(cos(q.y)), sin(q.x).add(cos(q.z)), sin(q.y).add(cos(q.x)),
     ).mul(a * 0.5);

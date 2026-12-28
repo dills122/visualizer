@@ -1,5 +1,5 @@
 import { HalfFloatType, LinearFilter, MirroredRepeatWrapping, RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { texture } from './tsl';
+import { Fn, float, floatBitsToUint, select, texture, vec4 } from './tsl';
 import type { Node } from './tsl';
 
 export function pictureTarget(options: ConstructorParameters<typeof RenderTarget>[2] = {}): RenderTarget {
@@ -12,18 +12,30 @@ export function pictureTarget(options: ConstructorParameters<typeof RenderTarget
  */
 export const afterglow = (dt: number, seconds: number): number => 1 - Math.exp(-dt / seconds);
 
+/**
+ * Reads a pixel that is not a number as black. In a picture drawn from its own last frame, one such pixel would
+ * otherwise spread from frame to frame and never go away. Told by its bits, since a graphics driver may take
+ * it for granted that there are none.
+ */
+export const healed = Fn(([pixel]: Node[]) => {
+  const p = vec4(pixel).toVar();
+  const bits = floatBitsToUint(float(p.x.add(p.y).add(p.z).add(p.w)));
+  return select(bits.bitAnd(0x7f800000).equal(0x7f800000), vec4(0), p);
+}) as Node;
+
 /** A picture drawn from its own last frame, which is how nearly every visualizer of the time worked. */
 export class Feedback {
   private shown: RenderTarget;
   private spare: RenderTarget;
+  private readonly source: Node;
   /** The picture as it stands. Sample it both to draw the next frame and to show this one. */
-  readonly picture: Node;
+  readonly picture = { sample: (at: Node): Node => healed(this.source.sample(at)) };
 
   constructor(options: ConstructorParameters<typeof RenderTarget>[2] = {}) {
     const make = () => pictureTarget({ wrapS: MirroredRepeatWrapping, wrapT: MirroredRepeatWrapping, ...options });
     this.shown = make();
     this.spare = make();
-    this.picture = texture(this.shown.texture);
+    this.source = texture(this.shown.texture);
   }
 
   get texture(): Texture {
@@ -32,12 +44,12 @@ export class Feedback {
 
   /** Whatever `draw` draws, sampling `picture`, becomes the new picture. */
   advance(renderer: WebGPURenderer, draw: () => void): void {
-    this.picture.value = this.shown.texture;
+    this.source.value = this.shown.texture;
     renderer.setRenderTarget(this.spare);
     draw();
     renderer.setRenderTarget(null);
     [this.shown, this.spare] = [this.spare, this.shown];
-    this.picture.value = this.shown.texture;
+    this.source.value = this.shown.texture;
   }
 
   /** `height` rows, whatever the size of the window. */

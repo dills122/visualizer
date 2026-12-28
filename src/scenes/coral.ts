@@ -3,7 +3,7 @@ import { Fn, abs, atan, cos, dot, exp, float, length, max, mix, normalize, pow, 
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
-import { swirl2 } from '../render/noise';
+import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
@@ -49,7 +49,7 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const around = read(1, 0).add(read(-1, 0)).add(read(0, 1)).add(read(0, -1)).mul(0.2)
       .add(read(1, 1).add(read(-1, 1)).add(read(1, -1)).add(read(-1, -1)).mul(0.05)).sub(here).toVar();
     // Two kinds share the dish, and the border between them wanders.
-    const share = smoothstep(-0.35, 0.35, swirl2(at.mul(1.1), u.clock.mul(0.05)).x);
+    const share = smoothstep(-0.35, 0.35, swirl2(at.mul(1.1), u.clock.hand(0.05, SWIRL2_ROUND)).x);
     const rates = mix(kind.xy, kind.zw, share).toVar();
     const eaten = here.x.oneMinus().mul(square(here.y)).toVar();
     const next = here.add(vec2(
@@ -73,14 +73,14 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const here = read(0, 0).toVar();
     const slope = vec2(read(1, 0).y.sub(read(-1, 0).y), read(0, 1).y.sub(read(0, -1).y)).toVar();
     const n = normalize(vec3(slope.mul(-5.5), 1)).toVar();
-    const lampAt = normalize(vec3(cos(u.clock.mul(0.25)).mul(0.7), sin(u.clock.mul(0.25)).mul(0.7), 0.65)).toVar();
+    const lampAt = normalize(vec3(cos(u.clock.angle(0.25)).mul(0.7), sin(u.clock.angle(0.25)).mul(0.7), 0.65)).toVar();
     const lamp = max(dot(n, lampAt), 0).toVar();
     const flesh = smoothstep(0.08, 0.32, here.y).toVar();
     const r = length(p).toVar();
     // Sound spreads through the reef from the middle.
     const voice = u.heardSoftly(abs(atan(p.y, p.x)).div(Math.PI).mul(0.75), r.mul(0.9)).toVar();
     const deep = here.x.toVar();
-    const skin = turnHue(cycle(u, deep.mul(0.75).add(r.mul(0.35)).sub(u.flow.mul(0.03))), here.y.mul(2.4).sub(0.5));
+    const skin = turnHue(cycle(u, deep.mul(0.75).add(r.mul(0.35)).sub(u.flow.turns(0.03))), here.y.mul(2.4).sub(0.5));
     const c = skin.mul(lamp.mul(0.85).add(0.12)).mul(flesh).mul(voice.mul(0.8).add(0.55)).toVar();
     c.addAssign(u.palette(0.96).mul(pow(max(reflect(vec3(0, 0, -1), n).dot(lampAt), 0), 22)).mul(flesh).mul(0.5));
     // Growing tips are where the food is still fresh.
@@ -139,7 +139,7 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const steps = due + extra;
       const calm = u.motion.value;
       spread.value = 1 - (m.dt / Math.max(1, steps)) * (0.012 + 0.05 * m.intensity + 0.08 * m.drop) * calm;
-      spin.value = (m.dt / Math.max(1, steps)) * 0.02 * Math.sin(u.clock.value * 0.1) * calm;
+      spin.value = (m.dt / Math.max(1, steps)) * 0.02 * Math.sin(u.clock.now * 0.1) * calm;
       for (let i = 0; i < steps; i++) {
         dish.advance(renderer, () => growQuad.render(renderer));
         drop.value.z = 0;

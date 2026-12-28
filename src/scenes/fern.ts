@@ -59,7 +59,7 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const loud = u.level.mul(0.7).add(0.45);
     const w = u.wave(t).mul(loud);
     const trunk = vec2(w.mul(0.035).mul(sin(t.mul(Math.PI))), t.mul(TRUNK_HEIGHT).add(ROOT));
-    const a = t.mul(TAU).add(u.flow.mul(0.08));
+    const a = t.mul(TAU).add(u.flow.angle(0.08));
     const ring = vec2(sin(a), cos(a)).mul(u.waveLoop(t).mul(loud).mul(0.05).add(0.115));
     const line = vec2(t.sub(0.5).mul(2 * LINE_HALF), w.mul(0.07).mul(sin(t.mul(Math.PI))).add(LINE_HEIGHT));
     const is = (n: number): Node => step(abs(which.sub(n)), 0.5);
@@ -69,7 +69,7 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
     uniforms: u, points: 200,
     place: (t) => mix(shape(seedFrom, t), shape(seedTo, t), smoothstep(0, 1, morph)),
     width: () => u.beat.mul(0.002).add(0.0052),
-    light: (t) => cycle(u, abs(t.mul(2).sub(1)).mul(0.35).add(u.flow.mul(0.035))).mul(u.level.mul(0.45).add(u.beat.mul(0.35)).add(0.4)),
+    light: (t) => cycle(u, abs(t.mul(2).sub(1)).mul(0.35).add(u.flow.turns(0.035))).mul(u.level.mul(0.45).add(u.beat.mul(0.35)).add(0.4)),
   });
 
   const show = new NodeMaterial();

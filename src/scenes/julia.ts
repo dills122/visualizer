@@ -51,7 +51,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const away = abs(r.sub(u.waveLoop(t).mul(0.2).mul(u.level.mul(0.6).add(0.5)).add(0.62)));
         const wide = slope.mul(pixel).mul(1.2).add(0.011);
         const line = exp(away.div(wide).mul(away.div(wide)).negate()).mul(float(0.011).div(wide).clamp(0, 1));
-        sound.addAssign(cycle(u, n.mul(0.11).add(t).add(u.flow.mul(0.05))).mul(line).mul(exp(n.mul(-0.16))));
+        sound.addAssign(cycle(u, n.mul(0.11).add(t).add(u.flow.turns(0.05))).mul(line).mul(exp(n.mul(-0.16))));
       });
       If(r.greaterThan(ESCAPE), () => { gone.assign(1); Break(); });
       n.addAssign(1);
@@ -65,7 +65,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const pitch = smooth.mul(0.05).clamp(0, 1);
     const heard = u.heardSoftly(pitch, smooth.mul(0.03));
     const far = exp(smooth.mul(-0.13));
-    const outer = turnHue(cycle(u, smooth.mul(0.045).sub(u.flow.mul(0.06))), sin(smooth.mul(0.21)).mul(0.6))
+    const outer = turnHue(cycle(u, smooth.mul(0.045).sub(u.flow.turns(0.06))), sin(smooth.mul(0.21)).mul(0.6))
       .mul(heard.mul(0.95).add(0.1)).mul(far.oneMinus().mul(0.8).add(0.02));
     const core = u.palette(nearest.mul(0.8)).mul(exp(nearest.mul(-3)).mul(0.6).add(0.02));
     const picture = mix(core, outer.add(nested.mul(depth).mul(far.oneMinus().mul(0.75).add(0.1))), gone).add(sound.mul(u.level.mul(0.5).add(0.45))).toVar();

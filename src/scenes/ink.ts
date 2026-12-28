@@ -1,8 +1,8 @@
 import { HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector2, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, atan, cos, dot, exp, float, fract, length, max, mix, normalize, pow, sin, smoothstep, square, texture, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { Feedback, afterglow } from '../render/feedback';
-import { swirl2 } from '../render/noise';
+import { Feedback, afterglow, healed } from '../render/feedback';
+import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
@@ -23,7 +23,8 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const lit = new Feedback();
   const fresh = uniform(1);
 
-  const source = texture(previous.texture) as Node;
+  const held = texture(previous.texture) as Node;
+  const source = { sample: (at: Node): Node => healed(held.sample(at)) };
   const texel = uniform(new Vector2(1 / 1280, 1 / 720));
   const hue = uniform(0);
   const foldFrom = uniform(1);
@@ -46,7 +47,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Carry: a slow spiral outwards, a push on each beat, and turbulence.
     const outward = p.mul(u.beat.mul(0.55).add(u.bass.mul(0.25)).add(u.drop.mul(0.9)).add(0.13));
     const around = vec2(p.y.negate(), p.x).mul(turn).mul(float(0.22).div(r.add(0.25))).mul(drive);
-    const churn = swirl2(p.mul(1.5), u.flow.mul(0.6)).mul(u.mid.mul(0.2).add(0.12)).mul(smoothstep(0.04, 0.4, r).mul(0.8).add(0.2)).mul(drive);
+    const churn = swirl2(p.mul(1.5), u.flow.hand(0.6, SWIRL2_ROUND)).mul(u.mid.mul(0.2).add(0.12)).mul(smoothstep(0.04, 0.4, r).mul(0.8).add(0.2)).mul(drive);
     const velocity = outward.add(around).add(churn).mul(u.motion);
     const from = inLiquid(p.sub(velocity.mul(u.dt)));
 
@@ -58,20 +59,21 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const thickness = old.r.mul(exp(u.dt.mul(-0.2))).mul(edge);
 
     // New ink: a ring shaped by the spectrum, and three wandering drops.
-    const angle = atan(p.y, p.x).div(TAU).add(u.flow.mul(0.03));
+    const angle = atan(p.y, p.x).div(TAU).add(u.flow.turns(0.03));
     const pitch = abs(fract(angle.mul(2)).mul(2).sub(1));
     const loud = u.heard(pitch.mul(0.85), 0);
-    const breathe = sin(u.flow.mul(0.31)).mul(0.05).add(0.09);
-    const ringAt = breathe.add(loud.mul(0.24)).add(sin(angle.mul(TAU * 3).add(u.flow)).mul(0.012));
+    const breathe = sin(u.flow.angle(0.31)).mul(0.05).add(0.09);
+    const ringAt = breathe.add(loud.mul(0.24)).add(sin(angle.mul(TAU * 3).add(u.flow.angle(1))).mul(0.012));
     const width = loud.mul(0.012).add(0.004);
     const ring = exp(square(r.sub(ringAt).div(width)).negate()).mul(loud.add(0.12));
     const ink = ring.mul(u.beat.mul(14).add(u.level.mul(4)).add(0.5)).toVar();
     for (let i = 0; i < 3; i++) {
-      const t = u.flow.mul(0.55 + i * 0.17).add(i * 2.1);
-      const path = (when: Node) => vec2(sin(when.mul(1.3).add(i)), cos(when.mul(1.7))).mul(vec2(u.aspect.mul(0.42), 0.42));
+      const speed = 0.55 + i * 0.17;
+      const [across, up] = [u.flow.angle(speed * 1.3).add(i * 2.1 * 1.3 + i), u.flow.angle(speed * 1.7).add(i * 2.1 * 1.7)];
+      const path = (ago: Node) => vec2(sin(across.sub(ago.mul(1.3))), cos(up.sub(ago.mul(1.7)))).mul(vec2(u.aspect.mul(0.42), 0.42));
       // Drawn as a stroke from where it was last frame, so fast ones leave a line and not dots.
-      const at = path(t);
-      const back = path(t.sub(moved.mul(0.55 + i * 0.17))).sub(at);
+      const at = path(float(0)).toVar();
+      const back = path(moved.mul(speed)).sub(at).toVar();
       const along = dot(p.sub(at), back).div(dot(back, back).max(1e-8)).clamp(0, 1);
       const size = u.hat.mul(0.016).add(0.006);
       ink.addAssign(exp(square(length(p.sub(at).sub(back.mul(along))).div(size)).negate()).mul(u.hat.mul(14).add(u.mid.mul(4))));
@@ -90,7 +92,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** Folds the plane into `n` mirrored wedges. One wedge leaves it as it is. */
   const fold = (p: Node, n: Node): Node => {
     const wedge = float(TAU).div(n);
-    const a = atan(p.y, p.x).add(u.flow.mul(0.05));
+    const a = atan(p.y, p.x).add(u.flow.angle(0.05));
     const folded = abs(fract(a.div(wedge)).sub(0.5)).mul(wedge);
     const r = length(p);
     return mix(p, vec2(cos(folded), sin(folded)).mul(r), smoothstep(1.5, 2, n));
@@ -104,7 +106,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       source.sample(at.add(vec2(0, e.y))).r.sub(source.sample(at.sub(vec2(0, e.y))).r),
     );
     const normal = normalize(vec3(slope.mul(-2.6), 0.5)).toVar();
-    const light = normalize(vec3(sin(u.clock.mul(0.21)).mul(0.7), 0.6, 0.55));
+    const light = normalize(vec3(sin(u.clock.angle(0.21)).mul(0.7), 0.6, 0.55));
     const body = smoothstep(0, 1.1, here.r).toVar();
     const veins = pow(abs(sin(here.r.mul(9).add(here.g.mul(6)))), 6).mul(body).mul(0.35);
     const tone = body.mul(0.42).add(abs(here.g.mul(2).sub(1)).mul(0.42)).add(veins.mul(0.35));
@@ -113,7 +115,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const rim = square(float(1).sub(normal.z)).mul(body);
     // Between the ink, dim smoke, so the frame is never empty.
     const q = at.sub(0.5).mul(vec2(u.aspect, 1));
-    const smoke = swirl2(q.mul(0.9).add(swirl2(q.mul(0.7), u.clock.mul(0.05)).mul(0.6)), u.clock.mul(0.04));
+    const smoke = swirl2(q.mul(0.9).add(swirl2(q.mul(0.7), u.clock.hand(0.05, SWIRL2_ROUND)).mul(0.6)), u.clock.hand(0.04, SWIRL2_ROUND));
     const haze = u.palette(length(smoke).mul(0.26).add(0.1)).mul(u.level.mul(0.22).add(0.1)).mul(float(1).sub(body));
     return haze.add(u.palette(tone).mul(diffuse).mul(body.mul(1.15)))
       .add(u.palette(fract(here.g.add(0.25)).mul(0.35).add(0.5)).mul(rim).mul(0.55))
@@ -142,21 +144,23 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       if (now !== phrase) {
         phrase = now;
         foldFrom.value = foldTo.value;
-        foldTo.value = folds[now % folds.length];
+        foldTo.value = folds[((now % folds.length) + folds.length) % folds.length];
         foldMix.value = 0;
         turn.value *= -1;
       }
       foldMix.value = Math.min(1, foldMix.value + m.dt / 1.6);
       hue.value = (m.beatCount * 0.137) % 1;
-      moved.value = m.flow - (lastFlow ?? m.flow);
+      // Music that went by unseen, behind another scene or tab, must not be drawn as one long stroke.
+      const since = m.flow - (lastFlow ?? m.flow);
+      moved.value = since < 0.5 ? since : 0;
       fresh.value = lastFlow === null ? 1 : afterglow(m.dt, 0.07);
       lastFlow = m.flow;
 
-      source.value = previous.texture;
+      held.value = previous.texture;
       renderer.setRenderTarget(next);
       stepQuad.render(renderer);
       [previous, next] = [next, previous];
-      source.value = previous.texture;
+      held.value = previous.texture;
       lit.advance(renderer, () => lightQuad.render(renderer));
     },
     resize(width: number, h: number) {

@@ -53,6 +53,8 @@ export interface MusicState {
 export class MusicTracker {
   private readonly state: MusicState = emptyState();
   private readonly flashes = new FlashLimiter();
+  /** Seconds of watching. What is heard jumps when headphones come or go, and flashes must be counted without. */
+  private watched = 0;
   private queue: FeatureFrame[] = [];
   private current: FeatureFrame | null = null;
   private starved = 0;
@@ -78,7 +80,8 @@ export class MusicTracker {
   private phraseStart = 0;
   private phrasesBefore = 0;
 
-  constructor(private readonly opts: { reducedMotion: boolean }) {}
+  /** `reducedMotion` is read again at every flash, so it may follow the system's setting. */
+  constructor(private readonly opts: { readonly reducedMotion: boolean }) {}
 
   add(frames: FeatureFrame[]): void {
     this.queue.push(...frames);
@@ -105,9 +108,19 @@ export class MusicTracker {
     }
   }
 
+  /**
+   * Whether nothing has been drawn for a while: the page is out of sight, or its graphics have failed and the music
+   * plays on. Then `keepUp` is needed, or hours of sound would pile up here. No headphones are this slow.
+   */
+  get behind(): boolean {
+    return this.queue.length > 0 && this.queue[this.queue.length - 1].time - this.queue[0].time > 2;
+  }
+
   /** For when nothing is being drawn: stay in time, so nothing is left over when drawing starts again. */
   keepUp(heard: number, song = heard): void {
+    const { watched } = this;
     this.update(heard, this.lastHeard === null ? 0 : heard - this.lastHeard, song);
+    this.watched = watched; // the next frame that is seen counts all the time since the last one
     this.state.drop = 0;
   }
 
@@ -120,6 +133,7 @@ export class MusicTracker {
     const step = Math.min(MAX_STEP, Math.max(0, dt));
     s.time = heard;
     s.dt = step;
+    this.watched += Math.max(0, dt);
 
     let kick = 0;
     let hat = 0;
@@ -169,7 +183,7 @@ export class MusicTracker {
 
     this.followBeat(heard, song, droppedAgo, step);
     s.flow += step * (0.12 + (0.35 * s.level + 0.6 * s.bass + 0.45 * s.lead + 0.2 * s.note) * (0.3 + 1.1 * s.intensity) + 1.2 * s.drop);
-    this.flash(kick, dropped, heard, step);
+    this.flash(kick, dropped, step);
     return s;
   }
 
@@ -232,10 +246,10 @@ export class MusicTracker {
     s.beatPulse = Math.exp((-s.beatPhase * grid.period) / 0.13) * this.presence * fullness;
   }
 
-  private flash(kick: number, dropped: boolean, heard: number, step: number): void {
+  private flash(kick: number, dropped: boolean, step: number): void {
     const s = this.state;
     const wanted = dropped ? 1 : kick * 0.35 * s.intensity;
-    const lit = this.flashes.trigger(wanted, heard) * (this.opts.reducedMotion ? 0.25 : 1);
+    const lit = this.flashes.trigger(wanted, this.watched) * (this.opts.reducedMotion ? 0.25 : 1);
     s.flash = Math.max(s.flash * Math.exp(-step / 0.14), lit);
   }
 }

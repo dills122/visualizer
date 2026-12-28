@@ -133,7 +133,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const light = log(much.mul(2.2).add(1)).div(Math.log(140)).toVar();
     const c = here.y.div(max(here.x, 1e-4)).toVar();
     const hue = c.mul(0.62).add(0.3);
-    const colour = turnHue(u.palette(hue), c.sub(0.5).mul(1.1).add(sin(u.flow.mul(0.1)).mul(0.25)));
+    const colour = turnHue(u.palette(hue), c.sub(0.5).mul(1.1).add(sin(u.flow.angle(0.1)).mul(0.25)));
     const burn = u.palette(0.97).mul(pow(max(light, 0), 4)).mul(0.8);
     const back = u.palette(smoothstep(0.8, 0, length(at.sub(0.5).mul(vec2(u.aspect, 1)))).mul(0.12)).mul(0.5);
     return vec4(back.add(colour.mul(pow(max(light, 0), 1.35)).mul(u.level.mul(0.35).add(1.3))).add(burn), 1);
@@ -180,7 +180,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // One frame lands `count` points, and what is kept of all before adds up to 1 / (1 - keep) frames.
       usual.value = (count * 1.56) / pixels / (1 - keep.value + 1e-3);
       zoom.value = (0.64 + 0.05 * Math.sin(spin * 0.5)) * (1 + 0.03 * m.kick * u.motion.value);
-      turn.value = spin * 0.12;
+      turn.value = (spin * 0.12) % TAU;
 
       renderer.compute(throwPoints);
       fresh.value = 0;
@@ -208,6 +208,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       throwPoints.dispose();
       mesh.geometry.dispose();
       for (const material of [dots, fade, show]) material.dispose();
+      states.value.dispose();
     },
   };
 };

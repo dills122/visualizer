@@ -125,7 +125,10 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 
 **To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`. Give the singer something of their own to
 move, apart from what the kick moves. Then look at it on both backends with `npm run shoot`, and measure its flashing and,
-with `node tools/answers.mjs --scene NAME`, how much it answers to singing.
+with `node tools/answers.mjs --scene NAME`, how much it answers to singing. Read time from `u.clock` and `u.flow` with
+`angle(rate)`, `turns(rate)` or `hand(rate, round)`, which come round again where nobody sees it: a plain count of seconds
+gets too coarse for graphics cards within hours, and motion begins to jerk. `test/scenes.test.ts` plays every scene for
+twelve hours and says which numbers grow.
 
 **To add another sound source**, pass its stream to `follow()` in `src/main.ts`. That sound is analysed and never played,
 since it can be heard already. Nobody says when a song starts or stops there, so `LiveAnalyzer` takes a silence for the end
@@ -141,6 +144,7 @@ of one and finds the beat afresh.
 | `npm run check:share` | Follows the music in one real browser tab from another: tempo, timing, starting and stopping |
 | `npm run check:mic` | Listens through a pretended microphone to music across a room: tempo, timing, the choice of input, letting go |
 | `npm run check:build` | The production build plays a track |
+| `npm run check:long` | Changes scenes for a long time, and watches that nothing piles up in memory |
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
 | `node tools/listen.mjs song.mp3` | Prints the tempo, energy and drops heard in any audio file (needs ffmpeg) |

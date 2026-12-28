@@ -7,9 +7,13 @@ import type { Scene, SceneFactory } from './scene';
 
 const FOLDS = 6;
 const PULSE_SPEED = 3.2; // how fast a beat's light runs down the passage, in units a second
+/** The walls are the same again after this far. */
+const REPEAT = 2;
+/** The slow waves are not: how fast the passage winds, across and up, and how fast its colour comes and goes. */
+const WINDING = [0.31, 0.23, 0.5];
 
-const pathX = (z: number) => Math.sin(z * 0.31) * 0.55;
-const pathY = (z: number) => Math.cos(z * 0.23) * 0.4;
+const pathX = (z: number) => Math.sin(z * WINDING[0]) * 0.55;
+const pathY = (z: number) => Math.cos(z * WINDING[1]) * 0.4;
 
 /** A flight through endlessly folded architecture, lit by the beats that have already passed. */
 export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => {
@@ -19,11 +23,16 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
   const fresh = uniform(1);
   const eye = uniform(new Vector3());
   const ahead = uniform(new Vector3(0, 0, 1));
+  /**
+   * How far each slow wave has come where the present stretch begins. After an hour of flying, the way so far is too
+   * large a number for a graphics card to find a wall by, so the shader works from the start of the stretch.
+   */
+  const wound = uniform(new Vector3());
   const roll = uniform(0);
   const tightness = uniform(1.18);
   const clearance = uniform(0.3);
 
-  const path = (z: Node): Node => vec2(sin(z.mul(0.31)).mul(0.55), cos(z.mul(0.23)).mul(0.4));
+  const path = (z: Node): Node => vec2(sin(z.mul(WINDING[0]).add(wound.x)).mul(0.55), cos(z.mul(WINDING[1]).add(wound.y)).mul(0.4));
 
   /** Distance to the nearest wall, and how close the folding came to its own seams. */
   const map = Fn(([point]: Node[]) => {
@@ -79,7 +88,7 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     const side = max(dot(n, normalize(vec3(0.5, 0.8, -0.35))), 0);
     const mist = exp(travelled.mul(-0.24)).toVar();
     const seam = found.y;
-    const tone = smoothstep(0.05, 1.1, found.z).mul(0.5).add(sin(at.z.mul(0.5)).mul(0.1)).add(0.17);
+    const tone = smoothstep(0.05, 1.1, found.z).mul(0.5).add(sin(at.z.mul(WINDING[2]).add(wound.z)).mul(0.1)).add(0.17);
     const beatHere = u.heardSoftly(0.05, travelled.div(PULSE_SPEED)).toVar();
     // Lines engraved at even depths of the folding. Each answers to its own pitch.
     const depth = log(found.z.add(0.02)).mul(2.6).toVar();
@@ -112,8 +121,10 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const calm = u.motion.value;
       z += Math.min(Math.max(0, m.flow - (lastFlow ?? m.flow)) * 0.85, m.dt) * (0.4 + 0.6 * calm);
       lastFlow = m.flow;
-      eye.value.set(pathX(z), pathY(z), z);
-      ahead.value.set(pathX(z + 0.9), pathY(z + 0.9), z + 0.9);
+      const along = z % REPEAT;
+      wound.value.fromArray(WINDING.map((rate) => ((z - along) * rate) % (Math.PI * 2)));
+      eye.value.set(pathX(z), pathY(z), along);
+      ahead.value.set(pathX(z + 0.9), pathY(z + 0.9), along + 0.9);
       banking += m.dt * (0.05 + 0.1 * m.intensity) * calm;
       roll.value = Math.sin(banking) * 0.9 + (pathX(z + 0.6) - pathX(z)) * 0.8;
       const ease = 1 - Math.exp(-m.dt / 1.2);
