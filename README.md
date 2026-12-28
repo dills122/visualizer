@@ -41,7 +41,7 @@ more than about four seconds sounds like a fan to it.
 |---|---|
 | Warp | MilkDrop: the last frame is warped, dimmed and drawn over with the live sound |
 | Phosphor | Geiss: pure brightness, smeared along one flow after another, then coloured |
-| Scope | AVS superscopes: the sound wound around globes, tunnels and knots |
+| Scope | AVS superscopes, the sound wound around globes, tunnels and knots, and WhiteCap: nets that it runs through, folding from hills into a ring, a funnel, a cloth or a pair of lips, with the left speaker on the left and a ridge for whoever sings |
 | Range | Windows Media Player's bars, as a landscape that remembers |
 | Readout | The little spectrum displays of the old players, grown to fill the window: bars with falling caps, mist, flames, stripes, a voiceprint and lamps, each turning into the next |
 | Magnet | Magnetosphere, once the iTunes visualizer: charged motes round magnets, drawn in seven ways, from field lines to cut paper |

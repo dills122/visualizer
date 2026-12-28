@@ -25,7 +25,8 @@ The scenes were written for this project, on ideas other people worked out and s
 - Warp: MilkDrop by Ryan Geiss, studied through [projectM](https://github.com/projectM-visualizer/projectm) and
   [Butterchurn](https://github.com/jberg/butterchurn). The sums for its warp are MilkDrop's.
 - Phosphor: [Geiss](https://github.com/geissomatik/geiss) by Ryan Geiss.
-- Scope: superscopes from [Advanced Visualization Studio](https://github.com/grandchild/vis_avs) by Nullsoft.
+- Scope: superscopes from [Advanced Visualization Studio](https://github.com/grandchild/vis_avs) by Nullsoft, and WhiteCap by
+  SoundSpectrum for the nets. Of the latter only the idea, none of its code.
 - Readout: the spectrum display of Winamp by Nullsoft, and Bars and Waves and Musical Colors, which came with Microsoft's
   Windows Media Player. Their looks were a starting point. None of their code or pictures are used.
 - Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group, for the motes and for the many ways of drawing them.
