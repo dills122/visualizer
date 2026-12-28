@@ -149,7 +149,7 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
       grown += m.dt * (0.05 + 0.09 * m.intensity + 0.1 * tune.strength + 0.35 * tune.struck) * calm;
       const wanted = 6.4 + 2.4 * Math.sin(grown * 1.3) + (0.3 * m.bass + 1.2 * m.drop) * calm;
       budding += (wanted - budding) * (1 - Math.exp(-m.dt * 3));
-      power.value = budding + (tune.height * 1.1 + tune.struck * 0.5) * calm;
+      power.value = budding + (tune.height * 0.9 + tune.struck * 0.4) * calm;
       roll.value.set(Math.sin(grown * 2.1) * 0.7, (grown * 1.6) % (Math.PI * 2));
       const distance = 2.4 - 0.5 * Math.sin(orbit * 0.7) - 0.18 * m.intensity;
       const height = Math.sin(orbit * 0.53) * 0.8;
