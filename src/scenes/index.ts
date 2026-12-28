@@ -1,6 +1,10 @@
 import type { Listing } from '../director';
+import { createBulb } from './bulb';
+import { createCoral } from './coral';
 import { createDahlia } from './dahlia';
+import { createDive } from './dive';
 import { createFern } from './fern';
+import { createFerro } from './ferro';
 import { createFlame } from './flame';
 import { createInk } from './ink';
 import { createJulia } from './julia';
@@ -9,9 +13,11 @@ import { createNest } from './nest';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
 import { createRange } from './range';
+import { createSand } from './sand';
 import type { SceneFactory } from './scene';
 import { createScope } from './scope';
 import { createSwarm } from './swarm';
+import { createTemple } from './temple';
 import { createWarp } from './warp';
 
 export interface Entry extends Listing {
@@ -24,6 +30,9 @@ export const SCENES: readonly Entry[] = [
   { name: 'swarm', group: 'Matter', make: createSwarm },
   { name: 'dahlia', group: 'Matter', make: createDahlia },
   { name: 'ink', group: 'Matter', make: createInk },
+  { name: 'ferro', group: 'Matter', make: createFerro },
+  { name: 'sand', group: 'Matter', make: createSand },
+  { name: 'coral', group: 'Matter', make: createCoral },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },
   { name: 'scope', group: 'Classics', make: createScope },
@@ -31,7 +40,10 @@ export const SCENES: readonly Entry[] = [
   { name: 'magnet', group: 'Classics', make: createMagnet },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
+  { name: 'dive', group: 'Fractals', make: createDive },
   { name: 'fern', group: 'Fractals', make: createFern },
   { name: 'nest', group: 'Fractals', make: createNest },
+  { name: 'bulb', group: 'Fractals', make: createBulb },
+  { name: 'temple', group: 'Fractals', make: createTemple },
   { name: 'passage', group: 'Fractals', make: createPassage },
 ];
