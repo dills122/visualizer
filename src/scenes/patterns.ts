@@ -243,8 +243,8 @@ export const PATTERNS: readonly Pattern[] = [
           const g = Math.floor(x * GROUPS);
           const voice = h.voice[g];
           const a = (x + 0.004 * h.jolt * (ring - 1)) * TAU + h.time * (ring % 2 ? -0.24 : 0.17);
-          const r = 0.15 + ring * 0.12 + loop(h.waves[ring], x) * 0.055 + 0.05 * voice;
-          const size = (0.016 + 0.018 * h.groups[g] + 0.006 * ring) * (1 + voice * (0.9 + 0.6 * h.struck));
+          const r = 0.15 + ring * 0.12 + loop(h.waves[ring], x) * 0.055 + 0.05 * voice * (0.6 + 1.2 * h.struck);
+          const size = (0.016 + 0.018 * h.groups[g] + 0.006 * ring) * (1 + voice * (0.7 + 1.1 * h.struck));
           const flip = h.time * 1.7 + x * TAU * 2 + ring;
           const [out, across]: [Three, Three] = [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a) * Math.cos(flip), Math.cos(a) * Math.cos(flip), Math.sin(flip)]];
           const mid = out.map((v) => v * r);
@@ -308,11 +308,11 @@ export const PATTERNS: readonly Pattern[] = [
   },
   {
     // Six cones in a turning row.
-    name: 'cones', grows: 0.7,
+    name: 'cones', grows: 0.35,
     make: () => (k, h) => {
       k.look(0.95 * Math.sin(h.time * 0.42), 0.32 + 0.22 * Math.sin(h.time * 0.3), 0.12 * Math.sin(h.time * 0.21), h.grown);
       for (let g = 0; g < GROUPS; g++) {
-        const loud = h.groups[g] * 0.62 + 0.34 + 0.55 * h.voice[g] * (0.8 + 0.5 * h.struck);
+        const loud = h.groups[g] * 0.62 + 0.34 + 0.42 * h.voice[g] * (0.7 + 0.6 * h.struck);
         const x = (g - 2.5) * 0.27;
         const way = g % 2 ? -1 : 1;
         const lean = 0.35 * Math.sin(h.time * 0.9 + g);
