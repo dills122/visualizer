@@ -131,6 +131,17 @@ async function keyboardAndErrors() {
   await page.close();
 }
 
+/** The controls hide after three seconds, which a slow machine can take to click. Moving the mouse brings them back. */
+async function press(page, what) {
+  for (let tries = 0; ; tries++) {
+    await page.mouse.move(200 + tries, 300);
+    try {
+      return await what.click({ timeout: 2500 });
+    } catch (error) {
+      if (tries >= 8) throw error;
+    }
+  }
+}
 async function phone() {
   const page = await open(390, 844);
   await page.waitForTimeout(1500);
@@ -141,8 +152,7 @@ async function phone() {
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'shots/ui-phone-playing.png' });
   check('nothing runs off the side at 390, playing', (await overflow(page)).length === 0, (await overflow(page)).join());
-  await page.mouse.move(200, 300); // the controls may have hidden by now
-  await page.locator('[data-do=scenes]').click();
+  await press(page, page.locator('[data-do=scenes]'));
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'shots/ui-phone-scenes.png' });
   check('nothing runs off the side at 390, choosing a scene', (await overflow(page)).length === 0, (await overflow(page)).join());
