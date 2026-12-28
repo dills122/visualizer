@@ -13,7 +13,7 @@ const TRACKS = [
 ];
 mkdirSync('shots', { recursive: true });
 const { check, done } = checks();
-const server = await serve();
+const server = await serve({ coarse: true });
 const browser = await launch();
 const errors = [];
 

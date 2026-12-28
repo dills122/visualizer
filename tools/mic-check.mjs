@@ -7,7 +7,7 @@ import { checks, launch, serve, wav } from './harness.mjs';
 
 mkdirSync('shots', { recursive: true });
 const { check, done } = checks();
-const server = await serve();
+const server = await serve({ coarse: true });
 const errors = [];
 const files = mkdtempSync(join(tmpdir(), 'mic-'));
 const until = async (test, ms = 8000) => {

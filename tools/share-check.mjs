@@ -5,7 +5,7 @@ import { checks, launch, serve } from './harness.mjs';
 const MUSIC = 'Some other site';
 mkdirSync('shots', { recursive: true });
 const { check, done } = checks();
-const server = await serve();
+const server = await serve({ coarse: true });
 const errors = [];
 const until = async (test, ms = 8000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((f) => setTimeout(f, 60))) if (await test()) return true;
