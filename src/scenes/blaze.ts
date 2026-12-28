@@ -1,7 +1,7 @@
 import { AdditiveBlending, NodeMaterial, OrthographicCamera, QuadMesh, Scene as Graph, Sprite, SpriteNodeMaterial, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, exp, float, fract, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sin, smoothstep, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { turnHue } from '../render/colour';
+import { tameRed, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Fluid } from '../render/fluid';
 import { swirl2 } from '../render/noise';
@@ -162,7 +162,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     light.assign(mix(light, u.palette(mouth.mul(0.6).add(0.12)).mul(mouth.mul(1.1).add(0.12)), pipe));
     // The afterglow moves along with the fire, or anything quick would leave a row of copies behind.
     const carried = fire.flow.picture.sample(place).xy.mul(u.dt).div(vec2(u.aspect, 1)).mul(vec2(1, select(above, line, 0)));
-    return vec4(mix(canvas.picture.sample(at.sub(carried)).rgb, light.clamp(0, 8), fresh), 1);
+    return vec4(mix(canvas.picture.sample(at.sub(carried)).rgb, tameRed(light.clamp(0, 8)), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
 
