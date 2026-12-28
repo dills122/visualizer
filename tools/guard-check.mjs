@@ -35,6 +35,8 @@ const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guar
     // Three flashes all over in a second, which are allowed, and after them only small things move.
     'three flashes and a spark': (x, y, t) => Array(3).fill(x > 0.48 && x < 0.52 && y > 0.46 && y < 0.54 ? 0.1 + 0.7 * onOff(t, 6) : 0.2 + 0.6 * (t % 2 < 0.9 ? onOff(t % 2, 3.5) : 0)),
     sparks: (x, y, t) => Array(3).fill((Math.floor(x * 24) * 5 + Math.floor(y * 13) * 3) % 17 === 0 ? 0.1 + onOff(t + x, 9) : 0.2),
+    // A steady red whose hue wavers round the point where red counts as pure. Its light and its redness hardly change.
+    'wavering red': (x, y, t) => [0.6, 0.6 * (0.17 + 0.05 * (onOff(t, 5) * 2 - 1)), 0.6 * 0.17],
     'slow swell': (x, y, t) => Array(3).fill(0.4 + 0.38 * Math.sin(6.283 * (0.3 * t + x))),
   };
   const [w, h] = [96, 54];
@@ -95,7 +97,7 @@ await Promise.all(['webgpu', 'webgl'].filter((b) => b.includes(only)).map(async 
       check(`${backend}: the rest of the picture stays as it is`, far < 0.1, `up to ${far.toFixed(3)} apart`);
     }
   }
-  for (const name of ['beat', 'drum and bass', 'three flashes and a spark', 'sparks', 'slow swell'].filter((name) => name.includes(one))) {
+  for (const name of ['beat', 'drum and bass', 'three flashes and a spark', 'sparks', 'wavering red', 'slow swell'].filter((name) => name.includes(one))) {
     const [free, guarded] = await both(name);
     const [difference, before] = [apart(free, guarded), flashes(free)];
     check(`${backend}: ${name} left alone`, difference < 0.02 && before < 0.15, `up to ${difference.toFixed(3)} apart, ${percent(before)} of the view flashes`);
