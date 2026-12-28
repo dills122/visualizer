@@ -33,10 +33,20 @@ export class Tune {
   private lead = 0;
   private pitch = 0;
   private going = 0;
+  /** Like `struck`, but dying away row by row, and the wave that it sets off. */
+  private syllable = 0;
+  private wave = 0;
+  /** Seconds since the last syllable. */
+  private quiet = 9;
   /** How strongly somebody sings, 0..1. Dies away slowly. */
   strength = 0;
   /** How high the tune is, -1..1, and 0 when nobody sings. */
   height = 0;
+  /**
+   * How sure it is that this is a tune, 0..1: strong enough, and with a new note or syllable now and then.
+   * A chord that is only held, or drums, bring it back to 0. For scenes that change as a whole when somebody sings.
+   */
+  sure = 0;
   /** 1 when a note or syllable begins, then dying away. */
   struck = 0;
   /** The same for shaders. */
@@ -47,6 +57,11 @@ export class Tune {
     this.past.magFilter = this.past.minFilter = LinearFilter;
     this.past.wrapT = RepeatWrapping;
     this.past.needsUpdate = true;
+  }
+
+  /** Where the line itself is, -1..1. Unlike `height`, it stays there while nobody sings. */
+  get place(): number {
+    return this.line;
   }
 
   hear(m: MusicState): void {
@@ -70,30 +85,38 @@ export class Tune {
         for (const back of [0, 1]) this.rows[((this.written - back + ROWS) % ROWS) * 4 + 2] = 0;
       }
     }
+    this.quiet += m.dt;
+    const begins = this.notes.begins(m);
+    if (begins) [this.syllable, this.quiet] = [1, 0];
     // Moved on row by row, or a leap would have stairs in it when frames are slow.
     for (this.pending += m.dt * ROWS_PER_SECOND; this.pending >= 1; this.pending -= 1) {
       this.line = follow(this.line, this.goal, 0.04, 1 / ROWS_PER_SECOND);
       // It outlasts the breath between two syllables.
       this.strength = follow(this.strength, m.lead, m.lead > this.strength ? 0.03 : 0.4, 1 / ROWS_PER_SECOND);
+      this.syllable *= Math.exp(-1 / ROWS_PER_SECOND / 0.2);
+      this.wave = follow(this.wave, Math.min(1, this.syllable * this.strength * 2), 0.035, 1 / ROWS_PER_SECOND);
       const row = (++this.written % ROWS) * 4;
       this.rows[row] = DataUtils.toHalfFloat(this.strength);
       this.rows[row + 1] = DataUtils.toHalfFloat(this.line);
       this.rows[row + 2] = DataUtils.toHalfFloat(Math.min(1, Math.max(0, 1.3 - 4 * Math.abs(this.goal - this.line))));
+      this.rows[row + 3] = DataUtils.toHalfFloat(this.wave);
       this.past.needsUpdate = true;
     }
     this.head.value = (this.written % ROWS) + this.pending;
     this.height = follow(this.height, this.line * Math.min(1, this.strength * 1.6), 0.07);
-    this.struck = this.notes.begins(m) ? 1 : this.struck * Math.exp(-m.dt / 0.2);
+    this.struck = begins ? 1 : this.struck * Math.exp(-m.dt / 0.2);
     this.justNow.value = this.struck;
+    const enough = Math.min(1, Math.max(0, (this.strength - 0.25) / 0.25));
+    this.sure = follow(this.sure, enough * Math.min(1, Math.max(0, (2.4 - this.quiet) / 1.2)), 0.12);
   }
 
   /**
-   * The line `age` seconds ago: how strong, 0..1, how high, -1..1, and 0 in place of 1 where it leaps,
-   * for scenes that lift the pen there. Works in every kind of shader.
+   * The line `age` seconds ago: how strong, 0..1, how high, -1..1, 0 in place of 1 where it leaps, for scenes
+   * that lift the pen there, and a wave from 0 to about 0.7 and back for every syllable. Works in every kind of shader.
    */
   at = (age: Node): Node => {
     const row = this.head.sub(float(age).mul(ROWS_PER_SECOND).clamp(0, ROWS - 4).add(1)).add(0.5).div(ROWS);
-    return (texture(this.past, vec2(0.5, row)) as Node).level(0).rgb;
+    return (texture(this.past, vec2(0.5, row)) as Node).level(0);
   };
 
   dispose(): void {

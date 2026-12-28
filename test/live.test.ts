@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { LiveAnalyzer } from '../src/audio/live';
 import type { FeatureFrame } from '../src/audio/types';
-import { RATE, fourOnFloor } from './signals';
+import { RATE, fourOnFloor, scale } from './signals';
 
 const BLOCK = 128;
 
@@ -143,5 +143,26 @@ describe('following sound from elsewhere', () => {
     s.quiet(5);
     expect(s.told.map(([what]) => what)).toEqual(['song']);
     expect(s.frames.at(-1)!.time).toBeCloseTo(s.now(), 1);
+  });
+
+  test('hears where a sound stands between the speakers, though not through a microphone', () => {
+    const song = fourOnFloor(124, 6);
+    const [left, right] = [scale(song, 0.1), scale(song, 0.6)];
+    const mono = left.map((v, i) => (v + right[i]) / 2);
+    const place = (start: (live: LiveAnalyzer) => void) => {
+      const live = new LiveAnalyzer(RATE);
+      start(live);
+      const frames: FeatureFrame[] = [];
+      for (let i = 0; i + BLOCK <= mono.length; i += BLOCK) {
+        const part = (sound: Float32Array) => sound.subarray(i, i + BLOCK);
+        frames.push(...live.process(part(mono), i / RATE, part(left), part(right)));
+      }
+      const { tones } = frames.at(-1)!;
+      expect(tones[1]).toBeGreaterThan(0.2);
+      return tones[2];
+    };
+    expect(place(() => {})).toBeGreaterThan(0.6);
+    expect(place((live) => live.follow())).toBeGreaterThan(0.6);
+    expect(place((live) => live.listen())).toBeCloseTo(0, 5);
   });
 });

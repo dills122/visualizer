@@ -6,8 +6,8 @@ export const RELEASE_SECONDS = 12;
 const QUICK_JUMP = 3;
 const CLEAR_JUMP = 2;
 const KICK_SHARE = 0.2;
-const LOW_HZ = 30;
-const HIGH_HZ = 16000;
+export const LOW_HZ = 30;
+export const HIGH_HZ = 16000;
 
 /** Tracks a recent peak, so quiet and loud masters both use the full 0..1 range. */
 export class Peak {
@@ -188,8 +188,7 @@ export class BandAnalyzer {
         for (let k = Math.floor(from); k < Math.min(this.binCount, to); k++) sum = Math.max(sum, power[k]);
         value = Math.sqrt(sum);
       }
-      // Music falls off with frequency; lift the top so it is visible.
-      out[i] = value < FLOOR / 4 ? 0 : value * Math.sqrt(1 + ((from + to) * this.binHz) / 600);
+      out[i] = value < FLOOR / 4 ? 0 : value * lift(((from + to) / 2) * this.binHz);
       top = Math.max(top, out[i]);
     }
     const reference = this.peaks.spectrum.push(top);
@@ -197,6 +196,9 @@ export class BandAnalyzer {
     return out;
   }
 }
+
+/** Music falls off with frequency. This lifts the top so that it is visible. */
+export const lift = (hz: number): number => Math.sqrt(1 + hz / 300);
 
 export function normalise(x: number, peak: number): number {
   if (x <= FLOOR) return 0;

@@ -1,8 +1,7 @@
-/** Power spectrum of a real, Hann-windowed block, scaled so a band's bins sum to its mean square. */
-export class PowerSpectrum {
-  readonly bins: Float32Array;
-  private readonly re: Float32Array;
-  private readonly im: Float32Array;
+/** The Fourier transform of two Hann-windowed blocks at once: `re` and `im` hold it together, until it is taken apart. */
+export class Transform {
+  readonly re: Float32Array;
+  readonly im: Float32Array;
   private readonly window: Float32Array;
   private readonly cos: Float32Array;
   private readonly sin: Float32Array;
@@ -11,7 +10,6 @@ export class PowerSpectrum {
   constructor(readonly size: number) {
     const bits = Math.log2(size);
     if (!Number.isInteger(bits)) throw new Error('FFT size must be a power of two');
-    this.bins = new Float32Array(size / 2);
     this.re = new Float32Array(size);
     this.im = new Float32Array(size);
     this.window = new Float32Array(size);
@@ -30,13 +28,19 @@ export class PowerSpectrum {
     }
   }
 
-  /** Reads `size` samples from the ring buffer, oldest first, starting at `offset`. */
-  compute(ring: Float32Array, offset: number): Float32Array {
-    const { size, re, im, bins } = this;
+  /** What a bin's |x|² is multiplied by so that a band's bins sum to its mean square. */
+  get norm(): number {
+    return 2 / (this.size * this.size * 0.375);
+  }
+
+  /** Reads `size` samples from each ring buffer, oldest first, starting at `offset`. */
+  run(ring: Float32Array, second: Float32Array | null, offset: number): void {
+    const { size, re, im } = this;
     for (let i = 0; i < size; i++) {
       const j = this.reversed[i];
-      re[j] = ring[(offset + i) % size] * this.window[i];
-      im[j] = 0;
+      const at = (offset + i) % size;
+      re[j] = ring[at] * this.window[i];
+      im[j] = second ? second[at] * this.window[i] : 0;
     }
     for (let half = 1; half < size; half *= 2) {
       const step = size / (2 * half);
@@ -55,7 +59,24 @@ export class PowerSpectrum {
         }
       }
     }
-    const norm = 2 / (size * size * 0.375);
+  }
+}
+
+/** Power spectrum of a real, Hann-windowed block, scaled so a band's bins sum to its mean square. */
+export class PowerSpectrum {
+  readonly bins: Float32Array;
+  private readonly transform: Transform;
+
+  constructor(readonly size: number) {
+    this.transform = new Transform(size);
+    this.bins = new Float32Array(size / 2);
+  }
+
+  /** Reads `size` samples from the ring buffer, oldest first, starting at `offset`. */
+  compute(ring: Float32Array, offset: number): Float32Array {
+    const { bins, transform } = this;
+    transform.run(ring, null, offset);
+    const { re, im, norm } = transform;
     for (let k = 0; k < bins.length; k++) bins[k] = (re[k] * re[k] + im[k] * im[k]) * norm;
     return bins;
   }

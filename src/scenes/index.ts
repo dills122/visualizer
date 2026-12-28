@@ -1,4 +1,5 @@
 import type { Listing } from '../director';
+import { createAlembic } from './alembic';
 import { createAurora } from './aurora';
 import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
@@ -7,6 +8,7 @@ import { createCoral } from './coral';
 import { createCortex } from './cortex';
 import { createDahlia } from './dahlia';
 import { createDive } from './dive';
+import { createEnsemble } from './ensemble';
 import { createFacet } from './facet';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
@@ -16,6 +18,7 @@ import { createGaze } from './gaze';
 import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createLava } from './lava';
+import { createLumen } from './lumen';
 import { createMagma } from './magma';
 import { createMagnet } from './magnet';
 import { createMandala } from './mandala';
@@ -27,6 +30,8 @@ import { createOils } from './oils';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
 import { createPlasma } from './plasma';
+import { createPlatter } from './platter';
+import { createRails } from './rails';
 import { createRange } from './range';
 import { createSand } from './sand';
 import type { SceneFactory } from './scene';
@@ -36,6 +41,7 @@ import { createSlime } from './slime';
 import { createSoap } from './soap';
 import { createSwarm } from './swarm';
 import { createTemple } from './temple';
+import { createUndertow } from './undertow';
 import { createWarp } from './warp';
 
 export interface Entry extends Listing {
@@ -67,6 +73,12 @@ export const SCENES: readonly Entry[] = [
   { name: 'scope', group: 'Classics', make: createScope },
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'magnet', group: 'Classics', make: createMagnet },
+  { name: 'ensemble', group: 'Classics', make: createEnsemble },
+  { name: 'undertow', group: 'Classics', make: createUndertow },
+  { name: 'alembic', group: 'Classics', make: createAlembic },
+  { name: 'lumen', group: 'Classics', make: createLumen },
+  { name: 'rails', group: 'Classics', make: createRails },
+  { name: 'platter', group: 'Classics', make: createPlatter },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
   { name: 'dive', group: 'Fractals', make: createDive },

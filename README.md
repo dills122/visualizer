@@ -1,7 +1,7 @@
 # Visualizer
 
 Music visuals for the browser, in the spirit of the ones that shipped with desktop players in the 2000s.
-Thirty-five scenes follow the tempo, the beat, the pitch and the shape of a song.
+Dozens of scenes follow the tempo, the beat, the pitch and the shape of a song.
 
 **[Open it](https://dills122.github.io/visualizer/)**
 
@@ -44,6 +44,12 @@ more than about four seconds sounds like a fan to it.
 | Scope | AVS superscopes: the sound wound around globes, tunnels and knots |
 | Range | Windows Media Player's bars, as a landscape that remembers |
 | Magnet | Magnetosphere, once the iTunes visualizer: charged motes round magnets, drawn in seven ways, from field lines to cut paper |
+| Ensemble | Synaesthesia: every tone is a star, as high as it sounds, where its instrument stands between the speakers. The singer is a bird, with a feather for each overtone |
+| Undertow | The first iTunes visualizer and its kin: smoke drawn along by one current after another, and a voice that pulls it in from the edges |
+| Alembic | Windows Media Player's Alchemy: a melting picture folded into kaleidoscopes, where every sung syllable opens as a flower |
+| Lumen | Jeff Minter's light synthesizers: layers of pure light that bend and tint each other, and a voice with wings that bends them all |
+| Rails | The coasters people drew with AVS: a ride on rails that are laid at the horizon, out of the tune being sung |
+| Platter | The hidden picture show of the first PlayStation: ten patterns of hard, bright shapes that leave long trails |
 
 | Fractals | |
 |---|---|
@@ -132,6 +138,9 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   and `tameRed` in `colour.ts` where much red moves.
 - `src/render/feedback.ts` and `trace.ts` are what the classics were made of: a picture drawn from its own last frame,
   and a glowing line of sound.
+- `src/render/lights.ts` draws many small round lights at once.
+- `src/render/rota.ts` goes through a list on a clock of its own, crossing over slowly. Several side by side, for flow, shape
+  and colours, keep a scene from ever seeming to repeat.
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,
   and builds the next one in the background (`rehearse.ts`) while the current one plays.
 - `src/render/guard.ts` watches every frame just before it is shown. Where a large part of the picture is about to flash a

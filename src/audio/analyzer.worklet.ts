@@ -17,15 +17,13 @@ class AnalyzerProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
-    const channels = inputs[0];
-    const length = channels[0]?.length ?? outputs[0][0].length;
-    if (this.mono.length !== length) this.mono = new Float32Array(length);
-    this.mono.fill(0);
-    for (const channel of channels) {
-      for (let i = 0; i < length; i++) this.mono[i] += channel[i] / channels.length;
-    }
-    const frames = this.analyzer.process(this.mono, currentTime);
-    if (frames.length > 0) this.port.postMessage(frames, frames.map((f) => f.spectrum.buffer));
+    // While nothing is connected, or it has nothing to play, there may be no input at all.
+    const silence = outputs[0][0];
+    const [left = silence, right = left] = inputs[0];
+    if (this.mono.length !== left.length) this.mono = new Float32Array(left.length);
+    for (let i = 0; i < left.length; i++) this.mono[i] = (left[i] + right[i]) / 2;
+    const frames = this.analyzer.process(this.mono, currentTime, left, right);
+    if (frames.length > 0) this.port.postMessage(frames, frames.flatMap((f) => [f.spectrum.buffer, f.tones.buffer]));
     return true;
   }
 }
