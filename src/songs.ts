@@ -9,6 +9,8 @@ export interface Song {
   credit: Credit;
   /** Its place in the page's own list of tracks, if it is one of them. */
   listed?: number;
+  /** The browser has tried it and cannot play it. */
+  broken?: boolean;
   /** Asked for only when the song is about to play. */
   url(): string;
 }
@@ -20,3 +22,12 @@ export const BUNDLED: readonly Song[] = TRACKS.map((track, listed) => ({
   listed,
   url: () => import.meta.env.BASE_URL + track.file,
 }));
+
+/** The next song in a direction, past those that do not play and round at the ends. Null if none is left. */
+export function beside(songs: readonly Song[], at: number, by: number): number | null {
+  for (let i = 1; i <= songs.length; i++) {
+    const next = (((at + by * i) % songs.length) + songs.length) % songs.length;
+    if (!songs[next].broken) return next;
+  }
+  return null;
+}

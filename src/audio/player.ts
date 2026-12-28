@@ -3,7 +3,7 @@ import workletUrl from './analyzer.worklet.ts?worker&url';
 import type { FeatureFrame } from './types';
 
 interface Graph { ctx: AudioContext; analysed: GainNode; output: GainNode }
-interface Source { node: MediaStreamAudioSourceNode; late: number }
+interface Source { node: MediaStreamAudioSourceNode; late: number; room: boolean }
 type Report = FeatureFrame[] | { what: 'song' | 'quiet'; time: number };
 
 /**
@@ -86,7 +86,10 @@ export class Player extends EventTarget {
 
   /** The time, on the same clock as the feature frames, now reaching the listener's ears. */
   get heardTime(): number {
-    return this.graph ? heardTime(this.graph.ctx, this.source?.late) : 0;
+    if (!this.graph) return 0;
+    const { ctx } = this.graph;
+    // What a microphone hears has reached the listener as well. Our own way out to the speakers has no part in it.
+    return this.source?.room ? ctx.currentTime + this.source.late : heardTime(ctx, this.source?.late);
   }
 
   /** How far into the song that is. */
@@ -98,14 +101,15 @@ export class Player extends EventTarget {
 
   /**
    * Follow sound that is already playing somewhere else, such as in another tab, instead of a file. It is never
-   * played from here, or it would be heard twice. `late` is how many seconds it takes to get here.
+   * played from here, or it would be heard twice. `late` is how many seconds it takes to get here. `room` is for a
+   * microphone, which hears the noise and the echo of a room as well.
    */
-  follow(stream: MediaStream, late: number): void {
+  follow(stream: MediaStream, late: number, { room = false } = {}): void {
     this.unfollow();
     this.media.pause();
     const { ctx, analysed } = this.start();
     const node = ctx.createMediaStreamSource(stream);
-    const source = this.source = { node, late };
+    const source = this.source = { node, late, room };
     node.connect(analysed);
     for (const track of stream.getAudioTracks()) {
       track.addEventListener('ended', () => {
@@ -116,7 +120,7 @@ export class Player extends EventTarget {
     }
     void ctx.resume();
     this.listen();
-    this.analyzer?.port.postMessage('follow');
+    this.analyzer?.port.postMessage(room ? 'listen' : 'follow');
     this.onReset('song');
     this.dispatchEvent(new Event('state'));
   }
@@ -168,7 +172,7 @@ export class Player extends EventTarget {
     const analyzer = new AudioWorkletNode(ctx, 'analyzer');
     analyzer.port.onmessage = (e: MessageEvent<Report>) => this.hear(e.data);
     analysed.connect(analyzer).connect(ctx.destination); // the analyzer outputs silence; connecting it keeps it running
-    if (this.source) analyzer.port.postMessage('follow');
+    if (this.source) analyzer.port.postMessage(this.source.room ? 'listen' : 'follow');
     else if (this.media.paused) analyzer.port.postMessage('hold');
     this.analyzer = analyzer;
     return analyzer;

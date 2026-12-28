@@ -1,6 +1,10 @@
 // Uses the real page in a real browser, with synthetic tracks in place of the bundled ones.
-import { mkdirSync } from 'node:fs';
-import { checks, launch, serve } from './harness.mjs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as signals from '../test/signals.ts';
+import { chunk, latin, utf8 } from '../test/tagged.ts';
+import { checks, launch, serve, wav } from './harness.mjs';
 
 const TRACKS = [
   { title: 'Steady House', artist: 'Test Signal', genre: 'House', file: '__test/house.wav', license: 'CC0-1.0', source: 'https://example.com/house' },
@@ -9,7 +13,7 @@ const TRACKS = [
 ];
 mkdirSync('shots', { recursive: true });
 const { check, done } = checks();
-const server = await serve();
+const server = await serve({ coarse: true });
 const browser = await launch();
 const errors = [];
 
@@ -261,6 +265,28 @@ async function shortWindows() {
   }
 }
 
+/** Not every browser counts a drop as a click, and none starts sound before one. */
+async function dropBeforeClick() {
+  const page = await open(1024, 640, () => {
+    // Held back by hand, since whatever this check runs in the page counts as a click.
+    const { play } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.play = function () {
+      HTMLMediaElement.prototype.play = play;
+      return Promise.reject(new DOMException('No click yet', 'NotAllowedError'));
+    };
+  });
+  await page.evaluate(async () => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([await (await fetch('/__test/house.wav')).blob()], 'Dropped First.wav', { type: 'audio/wav' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  const said = await until(async () => (await notice(page)).includes('Press play'));
+  check('sound the browser holds back after a drop asks for a press of play', said, await notice(page));
+  await page.locator('.main').click();
+  check('and that press plays the dropped song', await plays(page, 'Dropped First'), await title(page));
+  await page.close();
+}
+
 /** Room for more scenes than there are, so that adding some does not break the list. Nothing is drawn. */
 async function manyScenes() {
   const page = await browser.newPage();
@@ -323,6 +349,127 @@ async function trackList() {
   await page.close();
 }
 
+// The listener's own songs, as real files.
+const short = wav(signals.fourOnFloor(124, 4));
+const long = wav(signals.fourOnFloor(124, 30));
+const title = (page) => text(page, '.now .title');
+const notice = (page) => text(page, '.notice');
+const plays = async (page, name, ms = 20000) => await until(async () => (await title(page)) === name, ms) && await playing(page, ms);
+const rows = (page) => page.locator('.own li .title').allTextContents();
+const libraryIs = (page, open) => until(() => page.evaluate((o) => document.body.classList.contains('library-open') === o, open));
+const way = (page, name) => page.locator('.ways button:visible', { hasText: name });
+
+/** Songs from the listener's own computer: picked, played in order, and listed. */
+async function ownFiles() {
+  const page = await open(1440, 900);
+  const file = (name, buffer = long) => ({ name, mimeType: '', buffer });
+  const tagged = Buffer.concat([long, chunk('LIST', latin('INFO'), chunk('INAM', utf8('Título')), chunk('IART', utf8('Bänd')))]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), way(page, 'play your own').click()]);
+  await chooser.setFiles([
+    file('10 - Band - Ten.wav'), file('cover.jpg'), file('03 - Nobody - Broken.mp3', Buffer.from('not music at all')),
+    file('02 - Band - Two.wav'), file('01.wav', short), file('04.wav', tagged),
+  ]);
+  check('picked files play at once, first the first by name', await plays(page, '01'), await title(page));
+  check('the next follows at the end of one, with title and artist from its name', await plays(page, 'Two') && (await text(page, '.credit')) === 'Band', await title(page));
+  await page.keyboard.press('n');
+  check('a file that cannot be played is named and passed over', await until(async () => (await notice(page)) === 'This browser cannot play “Broken”.') && await plays(page, 'Título'), await notice(page));
+  check('title and artist come from the tags where there are any', (await text(page, '.credit')) === 'Bänd', await text(page, '.credit'));
+  await page.keyboard.press('p');
+  check('P passes over it as well', await plays(page, 'Two'), await title(page));
+  await page.keyboard.press('t');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'shots/ui-own.png' });
+  check('the track list shows them in order', (await rows(page)).join() === '01,Two,Broken,Título,Ten', (await rows(page)).join());
+  check('and which one plays', (await page.locator('.own [aria-current] .title').allTextContents()).join() === 'Two');
+  await page.locator('.own li button').nth(4).click();
+  check('one can be picked from it', await plays(page, 'Ten') && await libraryIs(page, false), await title(page));
+
+  await page.keyboard.press('t');
+  await way(page, 'go back').click();
+  await page.locator('.library > ol button').nth(1).click();
+  check('the tracks of the page are one step away', await until(async () => (await title(page)).startsWith('Song With')) && await playing(page), await title(page));
+  await page.keyboard.press('p');
+  check('and then N and P go through those', await until(async () => (await title(page)) === 'Steady House'), await title(page));
+  await page.keyboard.press('t');
+  await way(page, 'play your own').click();
+  check('“play your own” brings back the songs chosen before, none of them marked', (await rows(page)).length === 5 && await page.locator('.own [aria-current]').count() === 0);
+  await page.close();
+}
+
+/** Songs dropped on the page, at moments when it is busy with something else. */
+async function ownDrops() {
+  const page = await open(1440, 900, () => {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const { stream } = new AudioContext().createMediaStreamDestination();
+      window.shared = stream.getAudioTracks()[0];
+      return stream;
+    };
+  });
+  const address = page.url();
+  const folder = mkdtempSync(join(tmpdir(), 'songs-'));
+  mkdirSync(join(folder, 'Album', 'Disc 2'), { recursive: true });
+  for (const name of ['2 Second.wav', '10 Tenth.wav', '.hidden.wav', 'Disc 2/1 Later.wav']) writeFileSync(join(folder, 'Album', name), long);
+  for (const name of ['notes.txt', 'Album/cover.jpg']) writeFileSync(join(folder, name), 'x');
+  // Files held over the page by the browser itself, though it is the developer tools that move them.
+  const tools = await page.context().newCDPSession(page);
+  const drag = (type, name) => tools.send('Input.dispatchDragEvent', {
+    type, x: 700, y: 300, data: { items: [], files: [join(folder, name)], dragOperationsMask: 1 },
+  });
+  const invited = (yes) => until(async () => (await page.locator('.invitation').isVisible()) === yes, 3000);
+
+  await page.locator('.library ol button').nth(0).click();
+  await playing(page);
+  await page.keyboard.press('t'); // or the controls would hide
+  await page.locator('[data-do=credits]').click();
+  await drag('dragEnter', 'notes.txt');
+  await drag('dragOver', 'notes.txt');
+  check('files held over the page are invited in, even over the credits', await invited(true) && await page.locator('dialog').evaluate((d) => !d.open));
+  await page.screenshot({ path: 'shots/ui-own-drop.png' });
+  await page.locator('.invitation').dispatchEvent('dragleave');
+  check('and the invitation goes when they leave', await invited(false));
+  await drag('dragOver', 'notes.txt');
+  await drag('dragOver', 'notes.txt'); // the first only tells the browser that the invitation has gone
+  const again = await invited(true);
+  await drag('dragCancel', 'notes.txt');
+  await page.mouse.move(600, 300);
+  check('or when the browser does not say that they have', again && await invited(false));
+  await drag('dragEnter', 'notes.txt');
+  await drag('drop', 'notes.txt');
+  check('a drop without music says so and changes nothing', await until(async () => (await notice(page)) === 'There is no music in that.') && (await title(page)) === 'Steady House' && await invited(false), await notice(page));
+  await drag('dragEnter', 'Album');
+  await drag('drop', 'Album');
+  check('a dropped folder plays, its own songs before those in the folders inside', await plays(page, '2 Second') && (await rows(page)).join() === '2 Second,10 Tenth,1 Later', (await rows(page)).join());
+  check('the page stays where it is', page.url() === address);
+
+  await page.keyboard.press('t');
+  await way(page, 'go back').click();
+  await way(page, 'follow another tab').click();
+  const following = await until(async () => /^Following/.test(await title(page)));
+  await drag('dragEnter', 'Album/2 Second.wav');
+  await drag('drop', 'Album/2 Second.wav');
+  check('a drop while following a tab plays, and lets go of the tab', following && await plays(page, '2 Second')
+    && await page.evaluate(() => window.shared.readyState === 'ended' && !document.querySelector('.deck.live')));
+  rmSync(folder, { recursive: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const drop = (count) => page.evaluate((n) => {
+    const data = new DataTransfer();
+    for (let i = 1; i <= n; i++) data.items.add(new File(['nothing to hear'], `${i} - A Band With Some Name - A Song Whose Name Goes On ${i}.mp3`));
+    const from = performance.now();
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
+    return new Promise((done) => { requestAnimationFrame(() => setTimeout(() => done(performance.now() - from))); });
+  }, count);
+  await drop(12);
+  check('when none can be played it says so, and stops trying', await until(async () => (await notice(page)) === 'This browser cannot play any of these songs.') && await libraryIs(page, true), await notice(page));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'shots/ui-own-phone.png' });
+  check('nothing runs off the side at 390', (await overflow(page)).length === 0, (await overflow(page)).join());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const took = await drop(5000); // most of which is drawing the picture without a graphics card
+  check('thousands of songs do not hold the page up', took < 3000 && (await rows(page)).length === 5000, `${Math.round(took)} ms`);
+  await page.close();
+}
+
 /** Runs alone: with other pages drawing, a machine without a graphics card can fall seconds behind and miss the drop. */
 async function changesOnDrop() {
   const page = await open(390, 844);
@@ -335,7 +482,7 @@ async function changesOnDrop() {
   await page.close();
 }
 
-const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, shortWindows, trackList, manyScenes, changesOnDrop };
+const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, shortWindows, trackList, manyScenes, ownFiles, ownDrops, dropBeforeClick, changesOnDrop };
 const chosen = process.argv.slice(2);
 const runs = Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run);
 // Three pages drawn without a graphics card are all that most machines can take at once.

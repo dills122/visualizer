@@ -186,3 +186,58 @@ export function concat(...parts: Float32Array[]): Float32Array {
 }
 
 export const scale = (x: Float32Array, gain: number) => x.map((v) => v * gain);
+
+/** Rolls off everything below `hz`, by 24 dB an octave. */
+function withoutBass(x: Float32Array, hz: number): Float32Array {
+  const w = (2 * Math.PI * hz) / RATE;
+  return [0.5412, 1.3066].reduce((input, q) => {
+    const alpha = Math.sin(w) / (2 * q);
+    const c = Math.cos(w);
+    const gain = (1 + c) / 2 / (1 + alpha);
+    let [x1, x2, y1, y2] = [0, 0, 0, 0];
+    return input.map((v) => {
+      const y = gain * (v - 2 * x1 + x2) + (2 * c * y1 - (1 - alpha) * y2) / (1 + alpha);
+      [x2, x1, y2, y1] = [x1, v, y1, y];
+      return y;
+    });
+  }, x);
+}
+
+/** Adds the echoes of a room, 8 dB louder in all than the sound itself, that take `seconds` to die away by 60 dB. */
+function echoing(x: Float32Array, seconds: number): Float32Array {
+  const r = rng(5);
+  const echoes = Array.from({ length: Math.round(seconds * 1000) }, (_, n) => {
+    const at = 0.004 + (n + r()) / 1000;
+    return { delay: Math.round(at * RATE), gain: (r() < 0.5 ? -1 : 1) * 10 ** ((-3 * at) / seconds) };
+  });
+  const share = Math.sqrt(10 ** 0.8 / echoes.reduce((sum, e) => sum + e.gain ** 2, 0));
+  const wet = new Float32Array(x.length);
+  for (const { delay, gain } of echoes) for (let i = delay; i < x.length; i++) wet[i] += gain * share * x[i - delay];
+  let dull = 0; // walls and curtains swallow the high notes first
+  return x.map((v, i) => v + (dull += 0.5 * (wet[i] - dull)));
+}
+
+function atLevel(x: Float32Array, db: number): Float32Array {
+  const heard = x.filter((v) => v !== 0);
+  return scale(x, 10 ** (db / 20) / Math.sqrt(heard.reduce((sum, v) => sum + v * v, 0) / heard.length));
+}
+
+/** The noise of a room as a phone hears it, at `db` below full scale: deep more than high, and never still. */
+export function roomNoise(seconds: number, db: number, seed = 3): Float32Array {
+  let [a, b, c] = [0, 0, 0];
+  const pink = noise(seconds, 1, seed).map((w) => {
+    a = 0.99765 * a + w * 0.099;
+    b = 0.963 * b + w * 0.2965;
+    c = 0.57 * c + w * 1.0527;
+    return a + b + c + w * 0.1848;
+  });
+  return atLevel(withoutBass(pink, 150), db);
+}
+
+/** Two sounds at once. The second may be longer. */
+export const mixed = (x: Float32Array, y: Float32Array) => y.map((v, i) => v + (x[i] ?? 0));
+
+/** What a phone on a table hears of a small speaker across the room: more echo than music, and no deep notes. */
+export function acrossTheRoom(song: Float32Array, db = -45, echo = 0.6): Float32Array {
+  return atLevel(withoutBass(echoing(withoutBass(song, 90), echo), 150), db);
+}
