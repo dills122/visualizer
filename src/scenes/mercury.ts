@@ -251,7 +251,7 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
       eye.value.set(Math.sin(Math.sin(orbit) * 0.5) * far, 0.35 * Math.sin(orbit * 0.7) + 0.12, Math.cos(Math.sin(orbit) * 0.5) * far);
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.5) / columns, (((frame * 3) % 8) / 8 - 0.5) / rows);
-      fresh.value = first ? 1 : afterglow(m.dt, 0.055);
+      fresh.value = first ? 1 : afterglow(m.dt, 0.085);
       first = false;
       canvas.advance(renderer, () => quad.render(renderer));
     },
