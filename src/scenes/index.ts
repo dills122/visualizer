@@ -1,8 +1,11 @@
 import type { Listing } from '../director';
 import { createDahlia } from './dahlia';
+import { createFern } from './fern';
 import { createFlame } from './flame';
 import { createInk } from './ink';
+import { createJulia } from './julia';
 import { createMagnet } from './magnet';
+import { createNest } from './nest';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
 import { createRange } from './range';
@@ -27,5 +30,8 @@ export const SCENES: readonly Entry[] = [
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'magnet', group: 'Classics', make: createMagnet },
   { name: 'flame', group: 'Fractals', make: createFlame },
+  { name: 'julia', group: 'Fractals', make: createJulia },
+  { name: 'fern', group: 'Fractals', make: createFern },
+  { name: 'nest', group: 'Fractals', make: createNest },
   { name: 'passage', group: 'Fractals', make: createPassage },
 ];
