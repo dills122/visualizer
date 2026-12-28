@@ -74,7 +74,8 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   and the live curve `wave(at)`. Use `heardSoftly` for light that covers much of the screen, so that it does not flicker.
 - `src/render/feedback.ts` and `trace.ts` are what the classics were made of: a picture drawn from its own last frame,
   and a glowing line of sound.
-- `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory.
+- `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,
+  and builds the next one in the background (`rehearse.ts`) while the current one plays.
 - `src/show.ts` draws every frame, lowers the resolution if the machine cannot keep up, and starts again if the
   graphics driver restarts.
 - `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat. The order is

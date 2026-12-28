@@ -1,6 +1,7 @@
-import { HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, cos, cross, dot, exp, float, floor, fract, length, log, max, min, normalize, pow, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { NodeMaterial, QuadMesh, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { Break, Fn, If, Loop, abs, cos, cross, dot, exp, float, floor, fract, length, log, max, min, mix, normalize, pow, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
@@ -14,6 +15,8 @@ const pathY = (z: number) => Math.cos(z * 0.23) * 0.4;
 export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const steps = quality === 'high' ? 72 : 48;
   const scale = quality === 'high' ? 0.75 : 0.55;
+  const canvas = new Feedback();
+  const fresh = uniform(1);
   const eye = uniform(new Vector3());
   const ahead = uniform(new Vector3(0, 0, 1));
   const roll = uniform(0);
@@ -93,18 +96,18 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     const far = u.palette(float(0.03).add(u.level.mul(0.05)).add(pow(max(dot(ray, forward), 0), 24).mul(0.12)));
     colour.addAssign(far.mul(float(1).sub(mist)));
     colour.addAssign(u.palette(0.62).mul(glow.min(1).mul(0.8)).mul(u.intensity.mul(0.7).add(0.3)));
-    return vec4(colour.clamp(0, 12), 1);
+    // Fine folds racing past would flicker, so each frame melts into the last.
+    return vec4(mix(canvas.picture.sample(uv()).rgb, colour.clamp(0, 12), fresh), 1);
   })();
 
   const quad = new QuadMesh(material);
-  const target = new RenderTarget(2, 2, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
   let z = 0;
   let lastFlow: number | null = null;
   let banking = 0;
 
   return {
     name: 'passage',
-    output: target.texture,
+    get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
       z += Math.min(Math.max(0, m.flow - (lastFlow ?? m.flow)) * 0.85, m.dt) * (0.4 + 0.6 * calm);
@@ -117,15 +120,14 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
       tightness.value += (1.27 - 0.1 * m.intensity - tightness.value) * ease;
       clearance.value += (0.2 + 0.12 * m.intensity + 0.22 * m.drop - clearance.value) * ease;
 
-      renderer.setRenderTarget(target);
-      quad.render(renderer);
-      renderer.setRenderTarget(null);
+      fresh.value = afterglow(m.dt, 0.05);
+      canvas.advance(renderer, () => quad.render(renderer));
     },
     resize(width: number, height: number) {
-      target.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)));
+      canvas.fit(width, height, Math.round(height * scale));
     },
     dispose() {
-      target.dispose();
+      canvas.dispose();
       material.dispose();
     },
   };
