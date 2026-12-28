@@ -14,6 +14,7 @@
     "check:share": "node tools/share-check.mjs",
     "check:mic": "node tools/mic-check.mjs",
     "check:build": "node tools/build-check.mjs",
+    "check:long": "node tools/long-check.mjs",
     "shoot": "node tools/shoot.mjs"
   },
   "dependencies": {

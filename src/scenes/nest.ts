@@ -10,6 +10,8 @@ const TAU = Math.PI * 2;
 /** Each world is this much smaller than the one around it. */
 const HOLE = 0.16;
 const WORLDS = 4;
+/** How far each world is turned from the last, in radians, and its colours too, in rounds. */
+const TWIST = 0.37;
 
 /**
  * Fractals in fractals in fractals. Every world is a ring of one kind of fractal; its cells hold Julia sets, whose
@@ -22,6 +24,8 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** How far into the present world, 0..1, and how many are behind us. */
   const fall = uniform(0);
   const passed = uniform(0);
+  /** How far those have turned the pattern, which is not the same again until long after its colours are. */
+  const twisted = uniform(0);
   const spin = uniform(0);
   const bend = uniform(1.15);
   const c = uniform(new Vector2(-0.75, 0.15));
@@ -46,7 +50,8 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const r = length(p).toVar();
     const angle = atan(p.y, p.x);
     const kind = mod(level, 3);
-    const own = level.mul(0.37);
+    const own = level.mul(TWIST);
+    const twist = level.sub(passed).mul(TWIST).add(twisted);
 
     // First fractal: folds and inversions. The number of folds and their strength differ from world to world.
     const q = vec2(log(r).mul(1.2), angle.mul(3 / Math.PI)).toVar();
@@ -57,17 +62,17 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const cross = float(4).toVar();
     for (let i = 0; i < 7; i++) {
       const next = mirror(q).toVar();
-      const k = bend.add(own.mul(3).sin().mul(0.08)).div(max(dot(next, next), 0.11)).toVar();
+      const k = bend.add(twist.mul(3).sin().mul(0.08)).div(max(dot(next, next), 0.11)).toVar();
       const clear = smoothstep(0.5, 0.1, scale);
       const fine = smoothstep(0.5, 0.1, scale.mul(k)).toVar();
-      q.assign(mix(q, turn(next.mul(k), own.add(0.35)), smoothstep(0, 0.2, fine)));
+      q.assign(mix(q, turn(next.mul(k), twist.add(0.35)), smoothstep(0, 0.2, fine)));
       scale.mulAssign(mix(1, k, smoothstep(0, 0.2, fine)));
       const d = length(next);
       nearest.assign(min(nearest, mix(4, d, clear)));
       cross.assign(min(cross, mix(4, min(abs(next.x), abs(next.y)).mul(2), clear)));
       // Each step listens to its own pitch.
       const ring = exp(abs(d.sub(0.72)).mul(-16)).mul(fine);
-      light.addAssign(cycle(u, own.add(i * 0.13).add(u.flow.mul(0.03))).mul(ring).mul(u.heardSoftly(i / 7, i * 0.05).mul(0.9).add(0.08)).mul(0.85 ** i));
+      light.addAssign(cycle(u, own.add(i * 0.13).add(u.flow.turns(0.03))).mul(ring).mul(u.heardSoftly(i / 7, i * 0.05).mul(0.9).add(0.08)).mul(0.85 ** i));
     }
 
     // Second fractal: a Julia set in each cell of the first.
@@ -84,7 +89,7 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
       n.addAssign(1);
     });
     const still = smoothstep(0.6, 0.08, scale);
-    const julia = turnHue(cycle(u, n.mul(0.07).add(own).sub(u.flow.mul(0.05))), n.mul(0.12).sin().mul(0.7))
+    const julia = turnHue(cycle(u, n.mul(0.07).add(own).sub(u.flow.turns(0.05))), n.mul(0.12).sin().mul(0.7))
       .mul(exp(trap.mul(-9)).mul(gone.mul(0.6).add(0.15)).add(n.mul(0.022).mul(gone))).mul(still.mul(0.75).add(0.25));
 
     // Third: in the cells of the Julia set, stars of the first kind again.
@@ -127,7 +132,8 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
       fall.value = depth % 1;
       // Worlds repeat in threes, and their colours in hundreds, so the count can start again unseen.
       passed.value = Math.floor(depth) % 300;
-      spin.value = wander * 0.5 + Math.floor(depth) * 1.1;
+      twisted.value = (Math.floor(depth) * TWIST) % TAU;
+      spin.value = (wander * 0.5 + Math.floor(depth) * 1.1) % TAU;
       bend.value = 1.12 + 0.1 * Math.sin(wander * 0.8) + 0.05 * m.bass * u.motion.value;
       const a = 1.9 + Math.sin(wander * 0.37) * 0.35;
       c.value.set((Math.cos(a) / 2 - Math.cos(2 * a) / 4) * 1.03, (Math.sin(a) / 2 - Math.sin(2 * a) / 4) * 1.03);

@@ -1,4 +1,5 @@
 import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, RGFormat, RepeatWrapping, ClampToEdgeWrapping, Vector2 } from 'three/webgpu';
+import { Clock } from './clock';
 import { Fn, float, fract, mix, smoothstep, texture, uniform, vec2, vec3 } from './tsl';
 import type { Node } from './tsl';
 import { WAVE_POINTS } from '../audio/types';
@@ -15,8 +16,9 @@ const SOFT_ROWS = 15;
 export class MusicUniforms {
   readonly dt = uniform(1 / 60);
   /** Steady seconds, for motion that should not follow the music. */
-  readonly clock = uniform(0);
-  readonly flow = uniform(0);
+  readonly clock = new Clock();
+  /** `flow` in the music, which runs faster when the music is bigger. */
+  readonly flow = new Clock();
   readonly level = uniform(0);
   readonly bass = uniform(0);
   readonly mid = uniform(0);
@@ -29,12 +31,12 @@ export class MusicUniforms {
   readonly note = uniform(0);
   readonly pitch = uniform(0.4);
   readonly beat = uniform(0);
-  readonly beatCount = uniform(0);
   readonly intensity = uniform(0);
   readonly drop = uniform(0);
   readonly flash = uniform(0);
   /** 1 normally, lower when the listener prefers reduced motion. */
   readonly motion = uniform(1);
+  private wantedMotion = 1;
   readonly resolution = uniform(new Vector2(1, 1));
   readonly aspect = uniform(1);
 
@@ -53,7 +55,10 @@ export class MusicUniforms {
   private written = 0;
   private pending = 0;
 
-  constructor() {
+  constructor(reducedMotion = false) {
+    this.reducedMotion = reducedMotion;
+    this.motion.value = this.wantedMotion;
+
     const t = new DataTexture(this.rows, BINS, ROWS, RGFormat, HalfFloatType);
     t.magFilter = t.minFilter = LinearFilter;
     t.wrapS = ClampToEdgeWrapping;
@@ -73,10 +78,17 @@ export class MusicUniforms {
     this.waveTexture = w;
   }
 
+  /** May change at any time. Scenes ease over to it. */
+  set reducedMotion(wanted: boolean) {
+    this.wantedMotion = wanted ? 0.45 : 1;
+  }
+
   update(m: MusicState): void {
     this.dt.value = m.dt;
-    this.clock.value += m.dt;
-    for (const key of ['flow', 'level', 'bass', 'mid', 'high', 'kick', 'hat', 'snare', 'lead', 'note', 'pitch', 'beatCount', 'intensity', 'drop', 'flash'] as const) {
+    this.motion.value += (this.wantedMotion - this.motion.value) * (1 - Math.exp(-m.dt / 0.5));
+    this.clock.now += m.dt;
+    this.flow.now = m.flow;
+    for (const key of ['level', 'bass', 'mid', 'high', 'kick', 'hat', 'snare', 'lead', 'note', 'pitch', 'intensity', 'drop', 'flash'] as const) {
       this[key].value = m[key];
     }
     this.beat.value = m.beatPulse;

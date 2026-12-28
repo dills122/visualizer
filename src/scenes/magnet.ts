@@ -3,7 +3,7 @@ import { Fn, abs, cameraViewMatrix, floor, texture, cross, dot, exp, float, hash
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback } from '../render/feedback';
-import { swirl3 } from '../render/noise';
+import { SWIRL3_ROUND, swirl3 } from '../render/noise';
 import { Trace } from '../render/trace';
 import { heightAt, held } from '../render/voice';
 import type { Node } from '../render/tsl';
@@ -70,7 +70,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     force.mulAssign(min(float(26).div(max(strength, 0.001)), 1));
     const winding = cross(v, field).mul(1.3);
     winding.mulAssign(min(float(30).div(max(length(winding), 0.001)), 1));
-    const drift = swirl3(p.mul(0.5), u.flow.mul(0.3)).mul(u.mid.mul(1.2).add(0.25));
+    const drift = swirl3(p.mul(0.5), u.flow.hand(0.3, SWIRL3_ROUND)).mul(u.mid.mul(1.2).add(0.25));
     const home = p.mul(max(length(p).sub(2.4), 0).mul(-0.9));
     v.addAssign(force.add(winding).add(drift).add(home).div(mass).mul(u.dt).mul(u.motion.mul(0.6).add(0.4)));
     v.subAssign(toStar.div(starFar.add(0.05)).mul(exp(starFar.mul(-1.6))).mul(exp(burst.mul(-14))).mul(u.dt).mul(u.motion).mul(420));
@@ -87,7 +87,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const size = max(float(quality === 'high' ? 0.0075 : 0.011), depth.div(u.resolution.y).mul(1.1));
   motes.positionNode = at;
   motes.scaleNode = vec2(size);
-  const tint = turnHue(cycle(u, speed.mul(0.11).add(chance(6).mul(0.12)).add(u.flow.mul(0.02))), chance(7).sub(0.5).mul(0.8));
+  const tint = turnHue(cycle(u, speed.mul(0.11).add(chance(6).mul(0.12)).add(u.flow.turns(0.02))), chance(7).sub(0.5).mul(0.8));
   const bright = float(quality === 'high' ? 0.07 : 0.14).mul(speed.mul(0.3).add(0.1)).mul(u.level.mul(0.5).add(0.6)).mul(smoothstep(0.5, 1.6, depth));
   // Dust that has flocked to the singer takes on the colour of the note.
   const near = exp(square(length(at.sub(star.xyz)).mul(0.9)).negate()).mul(star.w);
@@ -124,7 +124,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     uniforms: u, points: 128,
     place: (t) => {
       const sung = u.sung(t.mul(1.8));
-      return vec2(starX.sub(t.mul(0.62)), heightAt(sung.y).mul(0.33).add(sin(t.mul(11).add(u.flow.mul(2))).mul(0.012).mul(t)));
+      return vec2(starX.sub(t.mul(0.62)), heightAt(sung.y).mul(0.33).add(sin(t.mul(11).add(u.flow.angle(2))).mul(0.012).mul(t)));
     },
     width: (t) => u.sung(t.mul(1.8)).x.mul(t.oneMinus()).mul(0.009).add(0.0015),
     light: (t) => {
@@ -154,7 +154,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const pitch = source.mul(2).add(0.6).div(POLES).mul(0.8);
       const pulse = u.heard(pitch, t.mul(RUN));
       const w = onScreen(t, line).z;
-      return turnHue(cycle(u, source.mul(0.23).add(t.mul(0.3)).add(u.flow.mul(0.02))), source.sub(1.5).mul(0.35))
+      return turnHue(cycle(u, source.mul(0.23).add(t.mul(0.3)).add(u.flow.turns(0.02))), source.sub(1.5).mul(0.35))
         .mul(square(pulse).mul(1.5).add(0.1)).mul(along(t, line).w).mul(smoothstep(0.3, 1.5, w)).mul(exp(w.sub(4).mul(-0.3))).mul(0.62);
     },
   });
@@ -246,6 +246,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       cloud.geometry.dispose();
       filaments.dispose();
       map.dispose();
+      for (const held of [positions, velocities]) held.value.dispose(); // three.js does not free these with the rest
     },
   };
 };

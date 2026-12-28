@@ -1,6 +1,7 @@
 import { NodeMaterial, QuadMesh, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, atan, cos, exp, float, fract, length, max, mix, pow, sin, smoothstep, square, step, uniform, uv, vec2, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { Clock } from '../render/clock';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Trace } from '../render/trace';
@@ -62,7 +63,7 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const waveFrom = uniform(0);
   const waveTo = uniform(0);
   const morph = uniform(1);
-  const time = uniform(0);
+  const time = new Clock();
 
   /** Where the singer is: x, y with up above zero, and how strongly it sings. */
   const voice = uniform(new Vector4(0, 0, 0, 0));
@@ -78,22 +79,22 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const ang = atan(p.y, p.x);
     const beat = u.beat.mul(u.motion);
 
-    const petal = cos(ang.mul(now.petalCount).add(time.mul(0.35))).mul(now.petals).mul(rad);
+    const petal = cos(ang.mul(now.petalCount).add(time.angle(0.35))).mul(now.petals).mul(rad);
     const zoom = max(now.zoom.add(now.zoomOut.mul(rad)).add(petal).add(beat.mul(0.018).mul(now.zoom.sub(1).sign())), 0.5);
     const zoomed = pow(zoom, pow(max(now.zoomExp, 0.01), rad.mul(2).sub(1)).mul(ticks));
     const at = p.mul(0.5).div(zoomed).toVar();
     at.divAssign(vec2(pow(now.sx, ticks), pow(now.sy, ticks)));
 
     const [a, b, c, d] = [[11.68, 1.413, 10], [8.77, 1.113, 7], [10.54, 1.233, 3], [11.49, 0.933, 5]]
-      .map(([base, speed, phase]) => cos(time.mul(speed).add(phase)).mul(4).add(base));
+      .map(([base, speed, phase]) => cos(time.angle(speed).add(phase)).mul(4).add(base));
     const amount = now.warp.mul(0.0035).mul(ticks).mul(u.mid.mul(1.2).add(0.6));
     const scale = float(1).div(now.warpScale);
     at.addAssign(vec2(
-      sin(time.mul(0.333).add(scale.mul(p.x.mul(a).sub(p.y.mul(d))))).add(cos(time.mul(0.753).sub(scale.mul(p.x.mul(b).sub(p.y.mul(c)))))),
-      cos(time.mul(0.375).sub(scale.mul(p.x.mul(c).add(p.y.mul(b))))).add(sin(time.mul(0.825).add(scale.mul(p.x.mul(a).add(p.y.mul(d)))))),
+      sin(time.angle(0.333).add(scale.mul(p.x.mul(a).sub(p.y.mul(d))))).add(cos(time.angle(0.753).sub(scale.mul(p.x.mul(b).sub(p.y.mul(c)))))),
+      cos(time.angle(0.375).sub(scale.mul(p.x.mul(c).add(p.y.mul(b))))).add(sin(time.angle(0.825).add(scale.mul(p.x.mul(a).add(p.y.mul(d)))))),
     ).mul(amount));
 
-    const turn = now.rot.add(now.rotOut.mul(rad)).add(now.rotWave.mul(sin(rad.mul(9).sub(time.mul(0.8))))).mul(ticks);
+    const turn = now.rot.add(now.rotOut.mul(rad)).add(now.rotWave.mul(sin(rad.mul(9).sub(time.angle(0.8))))).mul(ticks);
     // The picture is wound round whoever sings, and every new note sends a swell through it.
     const near = at.sub(vec2(voice.x, voice.y.negate())).toVar();
     const apart = length(near).toVar();
@@ -120,8 +121,8 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const around = t.mul(TAU);
 
     const round = u.waveLoop(t).mul(loud).mul(0.16).add(0.24);
-    const ring = vec2(cos(around.add(time.mul(0.2))), sin(around.add(time.mul(0.2)))).mul(round);
-    const scribbleAngle = other.mul(Math.PI / 2).add(time.mul(2.3)).add(around);
+    const ring = vec2(cos(around.add(time.angle(0.2))), sin(around.add(time.angle(0.2)))).mul(round);
+    const scribbleAngle = other.mul(Math.PI / 2).add(time.angle(2.3)).add(around);
     const scribble = vec2(cos(scribbleAngle), sin(scribbleAngle)).mul(w.mul(0.2).add(0.2));
     const across = t.sub(0.5).mul(u.aspect).mul(1.1);
     const line = vec2(across, w.mul(0.2));
@@ -130,10 +131,10 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const pair = vec2(half.sub(0.5).mul(u.aspect).mul(1.1), side.mul(0.16).add(u.wave(half).mul(loud).mul(0.13)));
     const pitch = abs(fract(t.mul(3)).mul(2).sub(1));
     const spike = u.heard(pitch, 0).mul(0.24).add(0.09);
-    const star = vec2(cos(around.sub(time.mul(0.3))), sin(around.sub(time.mul(0.3)))).mul(spike);
+    const star = vec2(cos(around.sub(time.angle(0.3))), sin(around.sub(time.angle(0.3)))).mul(spike);
     // The sound against itself an eighth of the way on, which draws loops.
     const orbit = vec2(w.mul(other).mul(2), w.mul(w).sub(other.mul(other))).mul(0.34)
-      .add(vec2(sin(time.mul(0.7)).mul(0.3).mul(u.aspect), cos(time.mul(0.53)).mul(0.26)));
+      .add(vec2(sin(time.angle(0.7)).mul(0.3).mul(u.aspect), cos(time.angle(0.53)).mul(0.26)));
 
     const is = (n: number) => step(abs(which.sub(n)), 0.5);
     return ring.mul(is(RING)).add(scribble.mul(is(SCRIBBLE))).add(line.mul(is(LINE)))
@@ -146,7 +147,7 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     light: (t) => {
       // The two halves of the pair must not be joined by a line.
       const joint = smoothstep(0, 0.012, abs(t.sub(0.5))).max(step(0.5, abs(mix(waveFrom, waveTo, step(0.5, morph)).sub(PAIR))));
-      return turnHue(cycle(u, abs(t.mul(2).sub(1)).mul(0.5).add(time.mul(0.11))), sin(time.mul(0.23)).mul(0.5))
+      return turnHue(cycle(u, abs(t.mul(2).sub(1)).mul(0.5).add(time.turns(0.11))), sin(time.angle(0.23)).mul(0.5))
         .mul(u.level.mul(0.55).add(u.beat.mul(0.5)).add(0.2)).mul(joint).mul(ticks.min(2));
     },
   });
@@ -160,7 +161,7 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     uniforms: u, points: 160,
     place: (t) => {
       const sung = u.sung(t.mul(1.5));
-      return vec2(singer.sub(t.mul(0.8)), height(sung.y).add(sin(t.mul(16).sub(time.mul(7))).mul(sung.x).mul(0.008)));
+      return vec2(singer.sub(t.mul(0.8)), height(sung.y).add(sin(t.mul(16).sub(time.angle(7))).mul(sung.x).mul(0.008)));
     },
     width: (t) => u.sung(t.mul(1.5)).x.mul(t.oneMinus()).mul(0.022).add(0.002),
     light: (t) => {
@@ -223,9 +224,9 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const k = morph.value ** 2 * (3 - 2 * morph.value);
       for (const key of Object.keys(STILL) as (keyof Motion)[]) now[key].value = from[key] + (to[key] - from[key]) * k;
       ticks.value = m.dt * 30 * (0.55 + 0.45 * m.intensity + 0.6 * m.drop + 0.12 * m.lead) * (0.4 + 0.6 * u.motion.value);
-      time.value += m.dt * (0.6 + 0.7 * m.intensity);
+      time.now += m.dt * (0.6 + 0.7 * m.intensity);
 
-      singer.value = 0.3 + 0.12 * Math.sin(time.value * 0.21);
+      singer.value = 0.3 + 0.12 * Math.sin(time.now * 0.21);
       since.value = Math.min(9, since.value + m.dt);
       if (notes.begins(m)) {
         since.value = 0;

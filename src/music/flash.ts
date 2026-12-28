@@ -6,16 +6,12 @@ export class FlashLimiter {
   private recent: number[] = [];
   constructor(private readonly maxPerSecond = 3) {}
 
-  /** Returns the amount to flash by, or 0 if it is too soon. */
+  /** Returns the amount to flash by, or 0 if it is too soon. `time` is the viewer's, which only ever runs forward. */
   trigger(amount: number, time: number): number {
-    this.recent = this.recent.filter((t) => t <= time && time - t < 1);
+    this.recent = this.recent.filter((t) => time - t < 1);
     const slots = amount >= 0.5 ? this.maxPerSecond : this.maxPerSecond - 1;
     if (amount <= 0 || this.recent.length >= slots) return 0;
     this.recent.push(time);
     return amount;
-  }
-
-  reset(): void {
-    this.recent = [];
   }
 }

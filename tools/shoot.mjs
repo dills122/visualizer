@@ -6,6 +6,7 @@
 // The last form measures flashing instead, under a very fast beat or five seconds of a bundled track.
 // --rehearse makes the scene ready in the background first, as the show does.
 // --calm is what people who ask their system for reduced motion get.
+// --hours 12 starts as if the scene had already been on for so long, to see whether anything has worn out by then.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { ACROSS, DOWN, flashingArea, redFlashingArea } from './flashing.ts';
@@ -15,7 +16,7 @@ const { values: o } = parseArgs({ options: {
   scene: { type: 'string', default: 'ink' }, at: { type: 'string', default: 'break,drop' },
   backend: { type: 'string', default: 'webgpu' }, size: { type: 'string', default: '640x360' },
   warm: { type: 'string', default: '3' }, palette: { type: 'string', default: '0' }, fps: { type: 'string', default: '30' },
-  quality: { type: 'string' }, flash: { type: 'boolean', default: false }, strobe: { type: 'string', default: '240' }, track: { type: 'string' }, from: { type: 'string', default: '30' }, calm: { type: 'boolean', default: false }, rehearse: { type: 'boolean', default: false }, out: { type: 'string', default: 'shots' },
+  quality: { type: 'string' }, flash: { type: 'boolean', default: false }, strobe: { type: 'string', default: '240' }, track: { type: 'string' }, from: { type: 'string', default: '30' }, calm: { type: 'boolean', default: false }, rehearse: { type: 'boolean', default: false }, hours: { type: 'string', default: '0' }, out: { type: 'string', default: 'shots' },
 } });
 const [width, height] = o.size.split('x').map(Number);
 const server = await serve();
@@ -59,6 +60,16 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
     }
   }
   stage.setScene(o.scene, 0);
+  if (Number(o.hours) > 0) { // every clock runs ahead, ten seconds at a time, and nothing is drawn
+    const nothing = { setRenderTarget() {}, render() {}, compute() {}, autoClear: true };
+    const m = tracker.update(0, 0);
+    for (let s = 0; s < o.hours * 3600; s += 10) {
+      m.flow += 10;
+      stage.uniforms.clock.now += 10;
+      stage.current.update({ ...m, dt: 10, intensity: 0.5 }, nothing);
+    }
+    stage.current.restart?.();
+  }
   const fps = Number(o.fps);
   const labels = o.flash ? [] : o.at.split(',');
   const moments = o.flash ? [from + 5] : labels.map((a) => names[a] ?? Number(a)).sort((a, b) => a - b);
@@ -93,7 +104,7 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
 
 mkdirSync(o.out, { recursive: true });
 result.shots.forEach((url, i) => {
-  const file = `${o.out}/${o.scene}-${o.track ? `track${o.track}-` : ''}${result.labels[i]}-${result.backend}.png`;
+  const file = `${o.out}/${o.scene}-${o.track ? `track${o.track}-` : ''}${result.labels[i]}-${Number(o.hours) ? `${o.hours}h-` : ''}${result.backend}.png`;
   writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
   console.log(file);
 });

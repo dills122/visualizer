@@ -147,7 +147,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const lamp = u.heardSoftly(r.mul(0.6), r.mul(0.5)).mul(0.45).add(u.heardSoftly(0.06, r.mul(0.7)).mul(0.3)).add(0.55).mul(smoothstep(1.25, 0.2, r).mul(0.6).add(0.4));
     const light = upper.colour.mul(lower.colour.mul(1.25).add(0.4)).mul(lamp).toVar();
     // Edges are lenses: a dark line where light is thrown aside, a bright one where it lands.
-    const lampAt = normalize(vec2(sin(u.clock.mul(0.13)), cos(u.clock.mul(0.13))));
+    const lampAt = normalize(vec2(sin(u.clock.angle(0.13)), cos(u.clock.angle(0.13))));
     const caught = dot(upper.bend, lampAt).toVar();
     light.mulAssign(upper.edge.mul(0.9).oneMinus());
     light.mulAssign(lower.edge.mul(0.5).oneMinus());
@@ -201,13 +201,13 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
       if (spray.value.y >= 1) spray.value.w = 0;
       if (m.drop > 0.97) presses[0].value.set(0, 0, 0.24 * calm, hue.value + 2.2);
       const quick = 1 - Math.exp(-m.dt * 5);
-      singer.value.x = Math.sin(u.clock.value * 0.27) * 0.3 * u.aspect.value;
+      singer.value.x = Math.sin(u.clock.now * 0.27) * 0.3 * u.aspect.value;
       singer.value.y += (-heightOf(m.pitch) * 0.36 - singer.value.y) * quick;
       singer.value.z = Math.max(0, m.lead * 1.4 - 0.15);
       singer.value.w = notes.begins(m) ? 0.028 * calm : singer.value.w * Math.exp(-m.dt * 6);
       time.value = (time.value + m.dt * (0.12 + 0.3 * m.mid)) % 1000;
       stir.value = (0.012 + 0.05 * m.level + 0.05 * m.intensity + 0.12 * m.drop) * calm;
-      tilt.value.set(Math.sin(u.clock.value * 0.31), Math.cos(u.clock.value * 0.23)).multiplyScalar(0.012 * calm);
+      tilt.value.set(Math.sin(u.clock.now * 0.31), Math.cos(u.clock.now * 0.23)).multiplyScalar(0.012 * calm);
       share.value = 0.5 + 0.1 * Math.sin((m.phraseBeat / 32) * TAU) + 0.12 * m.bass;
       turned = (turned + m.dt * (0.015 + 0.03 * m.intensity + 0.1 * m.drop) * calm) % TAU;
       plate.value = turned;

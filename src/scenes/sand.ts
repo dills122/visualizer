@@ -122,7 +122,7 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const thrown = wide.z.div(max(wide.x, 1e-3)).toVar();
     const light = log(much.mul(1.6).add(1)).div(Math.log(9)).toVar();
     const p = at.sub(0.5).mul(vec2(u.aspect, 1)).toVar();
-    const hue = cycle(u, light.mul(0.35).add(length(p).mul(0.5)).sub(u.flow.mul(0.04)).add(thrown.mul(0.5)));
+    const hue = cycle(u, light.mul(0.35).add(length(p).mul(0.5)).sub(u.flow.turns(0.04)).add(thrown.mul(0.5)));
     const sand = turnHue(hue, speed.mul(1.6).min(1.2)).mul(light).mul(side.mul(0.35).add(0.95)).mul(u.level.mul(0.25).add(0.95));
 
     // Under the sand, the plate itself glows where it swings.
@@ -204,6 +204,7 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
       settle.dispose();
       mesh.geometry.dispose();
       for (const material of [dots, fade, show]) material.dispose();
+      grains.value.dispose();
     },
   };
 };

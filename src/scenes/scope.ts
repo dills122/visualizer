@@ -1,6 +1,7 @@
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, cos, exp, float, fract, length, max, mix, pow, select, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { Clock } from '../render/clock';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback } from '../render/feedback';
 import { Trace } from '../render/trace';
@@ -21,7 +22,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const formFrom = uniform(0);
   const formTo = uniform(0);
   const morph = uniform(1);
-  const time = uniform(0);
+  const time = new Clock();
   const yaw = uniform(0);
   const tilt = uniform(0);
   const fade = uniform(0.9);
@@ -38,21 +39,21 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const globe = vec3(cos(a).mul(cos(up)), sin(up), sin(a).mul(cos(up))).mul(swell);
 
     // Rings coming down a tunnel, bent by what was heard as each one set out.
-    const deep = fract(c.add(time.mul(0.06)));
+    const deep = fract(c.add(time.turns(0.06)));
     const pitch = abs(fract(t.mul(3)).mul(2).sub(1));
     const bore = u.heard(pitch, deep.oneMinus().mul(1.6)).mul(0.75).add(0.55);
-    const bend = deep.mul(2).add(time.mul(0.5));
-    const tunnel = vec3(cos(a.add(deep.mul(1.5))).mul(bore).add(sin(bend).mul(0.25)), sin(a.add(deep.mul(1.5))).mul(bore).add(cos(bend.mul(0.8)).mul(0.2)), deep.mul(5.2).sub(2.7));
+    const bend = deep.mul(2);
+    const tunnel = vec3(cos(a.add(deep.mul(1.5))).mul(bore).add(sin(bend.add(time.angle(0.5))).mul(0.25)), sin(a.add(deep.mul(1.5))).mul(bore).add(cos(bend.mul(0.8).add(time.angle(0.4))).mul(0.2)), deep.mul(5.2).sub(2.7));
 
     // "Spiral graph fun".
-    const r = a.mul(9).add(time);
+    const r = a.mul(9).add(time.angle(1));
     const small = c.mul(0.55).add(0.08).add(u.bass.mul(0.12));
-    const graph = vec3(cos(a).mul(0.85).add(sin(r).mul(small)), sin(a).mul(0.85).add(cos(r).mul(small)), sin(a.mul(3).add(c.mul(4)).add(time)).mul(0.35).add(beatWave.mul(0.15)));
+    const graph = vec3(cos(a).mul(0.85).add(sin(r).mul(small)), sin(a).mul(0.85).add(cos(r).mul(small)), sin(a.mul(3).add(c.mul(4)).add(time.angle(1))).mul(0.35).add(beatWave.mul(0.15)));
 
     // "Rotating bow thing", forty times over.
     const bowSize = sin(a.mul(3)).add(beatWave.mul(0.4)).mul(0.95);
     const lag = c.mul(1.1);
-    const bow = vec3(cos(time.mul(0.6).add(a).add(lag)).mul(bowSize), sin(time.mul(0.6).sub(a).add(lag)).mul(bowSize), c.sub(0.5).mul(1.4));
+    const bow = vec3(cos(time.angle(0.6).add(a).add(lag)).mul(bowSize), sin(time.angle(0.6).sub(a).add(lag)).mul(bowSize), c.sub(0.5).mul(1.4));
 
     // "3D scope dish": a bowl that fills with ripples.
     const out = c.mul(1.25).add(0.05);
@@ -64,7 +65,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const thick = c.sub(0.5).mul(0.55);
     const radius = cos(k.mul(1.5)).mul(0.34).add(0.78).add(beatWave.mul(0.12));
     const knot = vec3(cos(k).mul(radius), sin(k.mul(1.5)).mul(0.5), sin(k).mul(radius))
-      .add(vec3(sin(k.mul(1.5).add(time)), cos(k.add(time)), cos(k.mul(1.5).add(time))).mul(thick).mul(u.bass.mul(0.5).add(0.6)));
+      .add(vec3(sin(k.mul(1.5).add(time.angle(1))), cos(k.add(time.angle(1))), cos(k.mul(1.5).add(time.angle(1)))).mul(thick).mul(u.bass.mul(0.5).add(0.6)));
 
     const list = [globe, tunnel, graph, bow, dish, knot];
     return list.slice(0, -1).reduceRight((rest, value, i) => select(which.lessThan(i + 0.5), value, rest), list[FORMS - 1]);
@@ -91,8 +92,8 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const away = seen(t, copy).z;
       const near = exp(away.sub(EYE).mul(-0.75)).min(2.2).mul(smoothstep(0.12, 0.7, away));
       const loud = u.heardSoftly(abs(c.mul(2).sub(1)), 0).mul(0.75).add(0.35);
-      const runs = pow(max(cos(t.mul(TAU).mul(2).sub(time.mul(2)).add(c.mul(9))), 0), 12).mul(u.high.mul(1.4));
-      return turnHue(cycle(u, c.mul(0.5).add(time.mul(0.04))), c.sub(0.5).mul(0.9)).mul(loud.add(runs)).mul(near).mul(0.5);
+      const runs = pow(max(cos(t.mul(TAU).mul(2).sub(time.angle(2)).add(c.mul(9))), 0), 12).mul(u.high.mul(1.4));
+      return turnHue(cycle(u, c.mul(0.5).add(time.turns(0.04))), c.sub(0.5).mul(0.9)).mul(loud.add(runs)).mul(near).mul(0.5);
     },
   });
 
@@ -117,13 +118,13 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
         phrase = m.phrase;
       }
       morph.value = Math.min(1, morph.value + m.dt / 3);
-      time.value += m.dt * (0.35 + 1.1 * m.intensity + 1.5 * m.drop) * u.motion.value;
+      time.now += m.dt * (0.35 + 1.1 * m.intensity + 1.5 * m.drop) * u.motion.value;
       // The tunnel is looked down, the rest are walked around.
       const down = formTo.value === 1 ? morph.value : formFrom.value === 1 ? 1 - morph.value : 0;
-      yaw.value += m.dt * (0.12 + 0.3 * m.intensity) * u.motion.value * (1 - down);
+      yaw.value = (yaw.value + m.dt * (0.12 + 0.3 * m.intensity) * u.motion.value * (1 - down)) % TAU;
       const turn = ((yaw.value + Math.PI) % TAU) - Math.PI;
       if (down > 0) yaw.value = turn * Math.exp(-m.dt * 3 * down);
-      tilt.value = (0.42 + 0.3 * Math.sin(time.value * 0.21)) * (1 - down);
+      tilt.value = (0.42 + 0.3 * Math.sin(time.now * 0.21)) * (1 - down);
       fade.value = Math.exp(-m.dt * 17);
 
       canvas.advance(renderer, () => {
