@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cos, exp, float, fract, length, max, mix, pow, select, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, abs, cos, exp, float, fract, length, max, mix, pow, select, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { Clock } from '../render/clock';
 import { cycle, tameRed, turnHue } from '../render/colour';
@@ -12,10 +12,16 @@ const TAU = Math.PI * 2;
 const COPIES = 40;
 const FORMS = 6;
 const EYE = 3.4;
+/** The voice: how many strands, how many seconds of it are seen, and how fast it flies round, in radians a second. */
+const STRANDS = 5;
+const TAIL = 2.4;
+const FLIGHT = 2.2;
 
 /**
  * After the superscope in Winamp's AVS, where a formula said where each point of a line went. Here every
  * formula draws forty lines at once in three dimensions. Several begin from the examples that came with it.
+ * Each of the forty is a pitch, and a voice plucks the one it sings. It also flies round them all, as high as its
+ * tune, and leaves what it sang behind it in the air.
  */
 export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const canvas = new Feedback();
@@ -26,6 +32,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const yaw = uniform(0);
   const tilt = uniform(0);
   const fade = uniform(0.9);
+  const flight = new Clock();
 
   /** A place in space for step `t` along line `c`, both 0..1. */
   const form = (which: Node, t: Node, c: Node): Node => {
@@ -73,11 +80,16 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     return list.slice(0, -1).reduceRight((rest, value, i) => select(which.lessThan(i + 0.5), value, rest), list[FORMS - 1]);
   };
 
-  /** Where that is seen, and how far off. */
-  const seen = (t: Node, copy: Node): Node => {
-    const c = copy.add(0.5).div(COPIES);
-    const k = smoothstep(c.mul(0.5), c.mul(0.5).add(0.5), morph);
-    const p = mix(form(formFrom, t, c), form(formTo, t, c), k);
+  /** Where the tune lies between the lowest line, 0, and the highest, 1. */
+  const heightOf = (tune: Node) => smoothstep(0.1, 0.85, tune);
+  /** How strongly line `c` is sung at `t`. The bend runs round it both ways, and meets itself on the far side. */
+  const sung = (t: Node, c: Node): Node => {
+    const tune = u.sungSmoothly(abs(t.sub(0.5)).mul(-1.4).add(0.7));
+    return exp(square(c.sub(heightOf(tune.y)).mul(9)).negate()).mul(tune.x);
+  };
+
+  /** Where a place in space is seen, and how far off. */
+  const view = (p: Node): Node => {
     const x = p.x.mul(cos(yaw)).add(p.z.mul(sin(yaw)));
     const z = p.z.mul(cos(yaw)).sub(p.x.mul(sin(yaw)));
     const y = p.y.mul(cos(tilt)).sub(z.mul(sin(tilt)));
@@ -85,17 +97,43 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const away = max(float(EYE).sub(near), 0.12);
     return vec3(x.div(away).mul(1.35), y.div(away).mul(1.35), away);
   };
+  /** Nearer is brighter, but not what is about to hit the eye. */
+  const nearness = (away: Node) => exp(away.sub(EYE).mul(-0.75)).min(2.2).mul(smoothstep(0.12, 0.7, away));
+
+  const seen = (t: Node, copy: Node): Node => {
+    const c = copy.add(0.5).div(COPIES);
+    const k = smoothstep(c.mul(0.5), c.mul(0.5).add(0.5), morph);
+    return view(mix(form(formFrom, t, c), form(formTo, t, c), k).mul(sung(t, c).mul(0.35).add(1)));
+  };
   const lines = new Trace({
     uniforms: u, points: quality === 'high' ? 360 : 200, copies: COPIES,
     place: (t, copy) => seen(t, copy).xy,
     width: (t, copy) => float(0.0042).div(seen(t, copy).z),
     light: (t, copy) => {
       const c = copy.add(0.5).div(COPIES);
-      const away = seen(t, copy).z;
-      const near = exp(away.sub(EYE).mul(-0.75)).min(2.2).mul(smoothstep(0.12, 0.7, away));
       const loud = u.heardSoftly(abs(c.mul(2).sub(1)), 0).mul(0.75).add(0.35);
-      const runs = pow(max(cos(t.mul(TAU).mul(2).sub(time.angle(2)).add(c.mul(9))), 0), 12).mul(u.high.mul(1.4));
-      return tameRed(turnHue(cycle(u, c.mul(0.5).add(time.turns(0.04))), c.sub(0.5).mul(0.9))).mul(loud.add(runs)).mul(near).mul(0.44);
+      const runs = pow(max(cos(t.mul(TAU).mul(2).sub(time.angle(2)).add(c.mul(9))), 0), 12).mul(u.high.mul(1.4).add(u.snare));
+      return tameRed(turnHue(cycle(u, c.mul(0.5).add(time.turns(0.04))), c.sub(0.5).mul(0.9))).mul(loud.add(runs).add(sung(t, c)))
+        .mul(nearness(seen(t, copy).z)).mul(0.44);
+    },
+  });
+
+  const flown = (t: Node, strand: Node): Node => {
+    const age = t.mul(TAIL);
+    const tune = u.sungSmoothly(age);
+    const a = flight.angle(FLIGHT).sub(age.mul(u.motion).mul(FLIGHT));
+    const apart = strand.sub((STRANDS - 1) / 2).mul(tune.x.mul(0.05).add(0.006));
+    return view(vec3(cos(a).mul(1.15), heightOf(tune.y).mul(1.4).sub(0.55).add(apart), sin(a).mul(1.15)));
+  };
+  const voice = new Trace({
+    uniforms: u, points: quality === 'high' ? 240 : 160, copies: STRANDS,
+    place: (t, strand) => flown(t, strand).xy,
+    width: (t, strand) => float(0.0045).div(flown(t, strand).z),
+    light: (t, strand) => {
+      const loud = u.sungSmoothly(t.mul(TAIL)).x;
+      const head = u.note.mul(exp(t.mul(-14))).mul(1.5);
+      return mix(u.palette(0.92), u.palette(0.7), t.mul(2).min(1)).mul(loud).mul(square(t.oneMinus()).add(head))
+        .mul(nearness(flown(t, strand).z).min(1.3)).mul(0.7);
     },
   });
 
@@ -121,6 +159,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       morph.value = Math.min(1, morph.value + m.dt / 3);
       time.now += m.dt * (0.35 + 1.1 * m.intensity + 1.5 * m.drop) * u.motion.value;
+      flight.now += m.dt * u.motion.value;
       // The tunnel is looked down, the rest are walked around.
       const down = formTo.value === 1 ? morph.value : formFrom.value === 1 ? 1 - morph.value : 0;
       yaw.value = (yaw.value + m.dt * (0.12 + 0.3 * m.intensity) * u.motion.value * (1 - down)) % TAU;
@@ -132,6 +171,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       canvas.advance(renderer, () => {
         trailQuad.render(renderer);
         lines.draw(renderer);
+        voice.draw(renderer);
       });
     },
     resize(width: number, height: number) {
@@ -140,6 +180,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     dispose() {
       canvas.dispose();
       lines.dispose();
+      voice.dispose();
       trail.dispose();
     },
   };

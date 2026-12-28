@@ -107,7 +107,9 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   flashes to three a second and counts 32-beat phrases from the first sound or the latest drop.
 - `src/scenes/` has one file per scene. A scene sees only `MusicState` and draws into its own texture.
 - `src/render/uniforms.ts` gives every scene the last four seconds of sound: `heard(pitch, age)`, `heardSoftly(pitch, age)`
-  and the live curve `wave(at)`. `sung(age)` is the melody itself, how strong and how high. Use `heardSoftly` for light that covers much of the screen, so that it does not flicker.
+  and the live curve `wave(at)`. `sung(age)` is the melody itself, how strong and how high, and `sungSmoothly(age)` the
+  same as a flowing line to draw. Use `heardSoftly` for light that covers much of the screen, so that it does not flicker,
+  and `tameRed` in `colour.ts` where much red moves.
 - `src/render/feedback.ts` and `trace.ts` are what the classics were made of: a picture drawn from its own last frame,
   and a glowing line of sound.
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,
