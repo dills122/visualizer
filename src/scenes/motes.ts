@@ -125,19 +125,31 @@ export const STYLES: readonly Style[] = [
   { name: 'wire', wears: { wire: 1, mote: 0.35, ball: 0.6, fog: 0.5 } },
 ];
 
+/** Seconds that a style is worn at least, and at most: some music has no beat to count phrases by. */
+const SOONEST = 5;
+const LATEST = 24;
+
 /** Another style for every phrase. One is taken off while the next is put on. */
 export class Wardrobe {
   style: Style = STYLES[0];
   readonly weight = Object.fromEntries(LAYERS.map((l) => [l, 0])) as Record<Layer, number>;
   private readonly halfway = Object.fromEntries(LAYERS.map((l) => [l, 0])) as Record<Layer, number>;
   private phrase: number | null = null;
+  private index = 0;
+  private worn = 0;
+
+  private chosen(): Style {
+    return STYLES[((this.index % STYLES.length) + STYLES.length) % STYLES.length];
+  }
 
   step(m: Pick<MusicState, 'dt' | 'phrase' | 'drop'>): void {
     const first = this.phrase === null;
-    if (m.phrase !== this.phrase) {
-      this.phrase = m.phrase;
-      this.style = STYLES[((m.phrase % STYLES.length) + STYLES.length) % STYLES.length];
-    }
+    this.worn += m.dt;
+    if (first) this.index = m.phrase;
+    else if ((m.phrase !== this.phrase && this.worn > SOONEST) || this.worn > LATEST) this.index++;
+    if (first || this.style !== this.chosen()) this.worn = 0;
+    this.phrase = m.phrase;
+    this.style = this.chosen();
     for (const layer of LAYERS) {
       const wanted = this.style.wears[layer] ?? 0;
       const seconds = layer === 'ground' ? 1.1 : 0.65 - 0.4 * m.drop;

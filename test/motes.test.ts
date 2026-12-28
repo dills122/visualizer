@@ -59,7 +59,7 @@ describe('the styles', () => {
     const seen = new Set<string>();
     let last = '';
     for (let phrase = 0; phrase < STYLES.length * 2; phrase++) {
-      w.step(music({ phrase }));
+      for (let i = 0; i < 60 * 12; i++) w.step(music({ phrase }));
       expect(w.style.name).not.toBe(last);
       last = w.style.name;
       seen.add(last);
@@ -82,6 +82,25 @@ describe('the styles', () => {
     expect(steepest).toBeLessThan(0.4);
     expect(w.weight.ground).toBeGreaterThan(0.97);
     expect(w.weight.paper).toBeGreaterThan(0.97);
+  });
+
+  test('change even in music without a beat, where no phrase ever ends', () => {
+    const w = new Wardrobe();
+    w.step(music());
+    const first = w.style;
+    for (let i = 0; i < 60 * 30; i++) w.step(music());
+    expect(w.style).not.toBe(first);
+  });
+
+  test('do not change twice within a few seconds, as when a drop comes early in a phrase', () => {
+    const w = new Wardrobe();
+    w.step(music({ phrase: 4 }));
+    for (let i = 0; i < 60 * 10; i++) w.step(music({ phrase: 4 }));
+    w.step(music({ phrase: 5 }));
+    const now = w.style;
+    for (let i = 0; i < 60 * 2; i++) w.step(music({ phrase: 5 }));
+    w.step(music({ phrase: 6 }));
+    expect(w.style).toBe(now);
   });
 
   test('start as they are meant to look, and not by fading in', () => {
