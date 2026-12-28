@@ -59,7 +59,7 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const feel = (turn: Node): Node => {
       const at = p.add(vec2(cos(facing.add(turn)), sin(facing.add(turn))).mul(habit.x)).toVar();
       const away = at.sub(food.xy).toVar();
-      return dot(trail.picture.sample(at.div(flat())).level(0).rgb.min(2.6), likes).add(exp(dot(away, away).mul(-90)).mul(food.z).mul(7));
+      return dot(trail.picture.peek(at.div(flat())).rgb.min(2.6), likes).add(exp(dot(away, away).mul(-90)).mul(food.z).mul(7));
     };
     const ahead = feel(float(0)).toVar();
     const left = feel(habit.y).toVar();
@@ -150,7 +150,7 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const h = thick(wet).toVar();
     const slope = vec2(thick(read(q, 1.6, 0)).sub(thick(read(q, -1.6, 0))), thick(read(q, 0, 1.6)).sub(thick(read(q, 0, -1.6)))).toVar();
     const n = normalize(vec3(slope.x.mul(-1), 1, slope.y.mul(-1))).toVar();
-    const lampAt = normalize(vec3(cos(u.clock.mul(0.17)).mul(0.7), 0.6, -0.75)).toVar();
+    const lampAt = normalize(vec3(cos(u.clock.angle(0.17)).mul(0.7), 0.6, -0.75)).toVar();
     const lit = max(dot(n, lampAt), 0).toVar();
     const parts = wet.div(max(dot(wet, vec3(1)), 1e-3)).toVar();
     const flesh = smoothstep(0.35, 1.1, h).toVar();

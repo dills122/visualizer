@@ -3,7 +3,7 @@ import { Break, Fn, If, Loop, abs, cross, dot, exp, float, max, mix, normalize, 
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
-import { grain, swirl2 } from '../render/noise';
+import { SWIRL2_ROUND, grain, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 import { Block, SKIN, TANK, Wax, hotness, type Warmth } from './wax';
@@ -97,7 +97,7 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const climb = q.y.add(1).mul(0.5).clamp(0, 1).toVar();
 
       // The far wall, for whatever the ray did not run into.
-      const drift = swirl2(vec2(q.x, q.y).mul(0.8), u.clock.mul(0.05)).x.mul(0.05).toVar();
+      const drift = swirl2(vec2(q.x, q.y).mul(0.8), u.clock.hand(0.05, SWIRL2_ROUND)).x.mul(0.05).toVar();
       const wall = turnHue(u.palette(climb.oneMinus().mul(0.24).add(0.14).add(drift)), hue.mul(0.6)).mul(climb.oneMinus().mul(0.85).add(0.12)).mul(look(q).z.mul(0.8).add(0.2)).toVar();
       const seen = wall.mul(lamp).mul(0.55).toVar();
 
@@ -108,8 +108,8 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
         n.divAssign(max(sqrt(dot(n, n)), 1e-5));
         // The sound climbs the wax as fine rings, high notes the finest.
         const age = climb.mul(1.1).toVar();
-        const rings = sin(q.y.mul(46).sub(u.flow.mul(5)).add(q.x.mul(3))).mul(u.heard(0.62, age))
-          .add(sin(q.y.mul(21).sub(u.flow.mul(3)).sub(q.x.mul(4))).mul(u.heard(0.3, age)));
+        const rings = sin(q.y.mul(46).sub(u.flow.angle(5)).add(q.x.mul(3))).mul(u.heard(0.62, age))
+          .add(sin(q.y.mul(21).sub(u.flow.angle(3)).sub(q.x.mul(4))).mul(u.heard(0.3, age)));
         n.assign(normalize(n.add(vec3(0, rings.mul(0.05).mul(u.motion), 0))));
         const warm = look(q.sub(n.mul(0.05))).y.toVar();
         const under = look(q.add(n.mul(0.08)).sub(vec3(0, 0.05, 0))).z.toVar();
@@ -121,7 +121,7 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const body = turnHue(u.palette(tone), hue.mul(-0.5)).toVar();
         const c = body.mul(wrap.mul(under).mul(2.6).add(through.mul(under.mul(1.2).add(0.4))).add(0.09)).mul(exp(climb.mul(-0.9)).mul(0.8).add(0.35)).mul(lamp).toVar();
         // Each blob carries the sound that was playing when the light set out from the floor.
-        const voice = u.heardSoftly(sin(q.x.mul(1.7).add(q.y).add(u.clock.mul(0.1))).mul(0.3).add(0.35), age);
+        const voice = u.heardSoftly(sin(q.x.mul(1.7).add(q.y).add(u.clock.angle(0.1))).mul(0.3).add(0.35), age);
         c.addAssign(turnHue(u.palette(tone.add(0.12)), hue.mul(-0.5)).mul(square(voice)).mul(square(warm)).mul(0.4));
         const rim = pow(dot(n, way.negate()).max(0).oneMinus().max(0), 3).toVar();
         c.addAssign(u.palette(0.62).mul(rim).mul(under.mul(0.5).add(0.12)).mul(lamp));
@@ -168,7 +168,7 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       surge.value += (m.drop - surge.value) * (1 - Math.exp(-m.dt / 0.25));
       wax.step(m.dt, warmth);
       // The pool swells where the floor is hottest, jumps a little with each kick, and throws up columns at a drop.
-      const time = u.clock.value;
+      const time = u.clock.now;
       // One after the other, and never quite in the same places.
       const spouts = [-1.05, 0.12, 1.15].map((x, i) => [
         x + 0.35 * Math.sin(time * 0.37 + i * 2.1),
@@ -183,7 +183,7 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       });
       solid.needsUpdate = true;
 
-      hue.value = 0.5 * Math.sin(u.clock.value * 0.05) + 0.65 * surge.value;
+      hue.value = 0.5 * Math.sin(u.clock.now * 0.05) + 0.65 * surge.value;
       sway += m.dt * 0.11 * calm;
       eye.value.set(Math.sin(sway) * 0.42, Math.sin(sway * 0.7) * 0.16, 3.4 - 0.12 * m.intensity);
       frame = (frame + 1) % 8;

@@ -3,7 +3,7 @@ import { Break, Fn, If, Loop, abs, cos, cross, dot, exp, float, floor, fract, ha
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
-import { swirl2 } from '../render/noise';
+import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
@@ -142,7 +142,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const surveyQuad = new QuadMesh(survey);
 
-  const ground = (at: Node): Node => map.picture.sample(toMap(vec2(at))).level(0);
+  const ground = (at: Node): Node => map.picture.peek(toMap(vec2(at)));
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {
@@ -153,7 +153,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const ray = normalize(right.mul(p.x).add(up.mul(p.y)).add(forward.mul(1.5))).toVar();
 
     // Smoke over the lake, lit from below.
-    const drift = swirl2(vec2(ray.x.mul(2.2), ray.y.mul(4.5)), u.clock.mul(0.06)).x;
+    const drift = swirl2(vec2(ray.x.mul(2.2), ray.y.mul(4.5)), u.clock.hand(0.06, SWIRL2_ROUND)).x;
     const glow = u.heardSoftly(0.06, 0.5).mul(0.5).add(0.3).add(shatter.mul(0.25)).toVar();
     const sky = u.palette(exp(abs(ray.y).mul(-2.4)).mul(0.3).add(0.05).add(drift.mul(0.09))).mul(exp(ray.y.max(0).mul(-2.2)).mul(0.75)).mul(glow).toVar();
     const colour = vec3(sky).toVar();
@@ -212,8 +212,8 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const luck = (salt: number): Node => hash(instanceIndex.add(salt * 7919));
   const since = uniform(9);
   const thrown = luck(1).lessThan(0.6);
-  const age = fract(u.clock.mul(floor(luck(2).mul(6)).add(5)).div(50).add(luck(3)));
-  const wind = swirl2(vec2(luck(4), luck(5)).mul(9), u.clock.mul(0.3)).mul(age);
+  const age = fract(u.clock.turns(1 / 50).mul(floor(luck(2).mul(6)).add(5)).add(luck(3)));
+  const wind = vec2(sin(u.clock.angle(0.41).add(luck(13).mul(20))), cos(u.clock.angle(0.33).add(luck(14).mul(20)))).mul(0.45).mul(age);
   const risen = vec3(luck(4).sub(0.5).mul(7).add(wind.x.mul(0.7)), age.mul(luck(6).mul(1.4).add(0.6)), luck(5).mul(-6).sub(0.6).add(wind.y.mul(0.5)));
   const vent = floor(luck(7).mul(5));
   const start = vec3(vec2(vent.sub(2).mul(1.15), 0).x.add(hash(vent.add(3)).sub(0.5)), 0, hash(vent.add(11)).mul(-3.4).sub(1.7));

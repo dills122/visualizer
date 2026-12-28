@@ -3,7 +3,7 @@ import { Fn, abs, attribute, cos, dot, exp, float, floor, fract, hash, instanceI
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow, pictureTarget } from '../render/feedback';
-import { swirl2 } from '../render/noise';
+import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 import { Growth, shards } from './shards';
@@ -66,11 +66,11 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   /** Out of focus around the crystal: slow coloured lights in the cold. `near` is how close they are held. */
   const night = (p: Node, near: Node): Node => {
-    const bend = swirl2(p.mul(0.9), u.clock.mul(0.045)).toVar();
+    const bend = swirl2(p.mul(0.9), u.clock.hand(0.045, SWIRL2_ROUND)).toVar();
     const q = p.add(bend.mul(0.3)).toVar();
     const c = u.palette(q.y.mul(0.1).add(bend.x.mul(0.06)).add(0.1)).mul(0.35).toVar();
     [[-0.62, 0.22, 0.05, 0.46], [0.58, -0.2, 0.3, 0.66], [0.12, 0.46, 0.6, 0.85], [-0.3, -0.42, 0.15, 0.56]].forEach(([x, y, pitch, shade], i) => {
-      const d = length(q.sub(vec2(sin(u.clock.mul(0.07 + i * 0.013).add(i)).mul(0.14).add(x), y)));
+      const d = length(q.sub(vec2(sin(u.clock.angle(0.07 + i * 0.013).add(i)).mul(0.14).add(x), y)));
       c.addAssign(turnHue(u.palette(shade), i % 2 ? 0.7 : -0.5).mul(exp(d.mul(-5).div(near))).mul(u.heardSoftly(pitch, 0.05).mul(0.8).add(0.25)).mul(near));
     });
     return c;
@@ -109,7 +109,7 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const lie = roll(p.xy, spin).toVar();
       const near = p.z.add(fract(luck.mul(31)).sub(0.25).mul(age).mul(0.75)).toVar();
       // The whole crystal rocks a little, so that light runs over its faces.
-      near.addAssign(lie.x.mul(sin(u.clock.mul(0.33))).mul(0.16).add(lie.y.mul(cos(u.clock.mul(0.27))).mul(0.16)));
+      near.addAssign(lie.x.mul(sin(u.clock.angle(0.33))).mul(0.16).add(lie.y.mul(cos(u.clock.angle(0.27))).mul(0.16)));
       const seen = lie.mul(size).div(near.mul(-0.55).add(1).max(0.18));
       seen.y.subAssign(age.mul(age).mul(0.16));
       return vec4(seen.x.div(u.aspect).mul(2), seen.y.mul(2), 0, 1);
@@ -140,13 +140,13 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const through = night(p.add(aside.mul(0.7)), float(1.2)).mul(steep.mul(1.2).add(0.2)).toVar();
       // Ice between crossed polarisers: its thickness turns into bands of colour that follow every ridge.
       const thick = read(0, 0).sub(0.88).add(read(3, 0).add(read(-3, 0)).add(read(0, 3)).add(read(0, -3)).sub(0.88 * 4).mul(0.35)).toVar();
-      const band = turnHue(cycle(u, thick.mul(0.42).add(r.mul(0.55)).sub(u.flow.mul(0.035)).add(own.mul(apart).mul(0.4))), thick.mul(0.5).sub(0.45)).toVar();
+      const band = turnHue(cycle(u, thick.mul(0.42).add(r.mul(0.55)).sub(u.flow.turns(0.035)).add(own.mul(apart).mul(0.4))), thick.mul(0.5).sub(0.45)).toVar();
       const body = through.add(band.mul(thick.min(1.3).mul(0.34).add(0.12)).mul(u.heardSoftly(0.08, r.mul(0.5)).mul(0.9).add(0.45))).toVar();
       // Rings that remember: each lights again when its own pitch comes round, running outward from the middle.
       const voice = u.heardSoftly(here.g, r.mul(0.7)).toVar();
       body.addAssign(turnHue(cycle(u, here.g.mul(0.8).add(0.1)), r.mul(1.4).sub(0.5)).mul(here.b.mul(0.7).add(0.3)).mul(square(voice)).mul(1.5));
       // Facets, under a lamp that goes round.
-      const lampAt = normalize(vec3(cos(u.clock.mul(0.21)).mul(0.85), sin(u.clock.mul(0.21)).mul(0.85), 0.5)).toVar();
+      const lampAt = normalize(vec3(cos(u.clock.angle(0.21)).mul(0.85), sin(u.clock.angle(0.21)).mul(0.85), 0.5)).toVar();
       const half = normalize(lampAt.add(vec3(0, 0, 1)));
       body.addAssign(mix(vec3(0.8), u.palette(0.97), 0.6).mul(pow(max(dot(n, half), 0), 24)).mul(smoothstep(0.05, 0.3, steep)).mul(0.85));
       // The growing edge, where frost is newest, is white.
@@ -178,12 +178,13 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const deep = luck(1);
   const wide = mix(float(0.035), 0.19, pow(deep, 3));
   flakes.vertexNode = Fn(() => {
-    const fall = fract(u.clock.mul(floor(luck(2).mul(5)).add(4)).mul(0.0065).mul(deep.add(0.5).mul(4).floor().mul(0.25)).add(luck(3)));
-    const a = u.clock.mul(luck(4).sub(0.5)).mul(0.5).add(luck(5).mul(6));
-    const lean = u.clock.mul(luck(6).mul(0.3).add(0.15)).add(luck(7).mul(6));
+    // Each falls and turns a whole number of times while the clock goes round once.
+    const fall = fract(u.clock.turns(0.001625).mul(floor(luck(2).mul(5)).add(4)).mul(deep.add(0.5).mul(4).floor()).add(luck(3)));
+    const a = u.clock.angle(0.01).mul(floor(luck(4).mul(50)).sub(25)).add(luck(5).mul(6));
+    const lean = u.clock.angle(0.01).mul(floor(luck(6).mul(30)).add(15)).add(luck(7).mul(6));
     const c = positionGeometry.xy.mul(vec2(cos(lean).mul(0.75).add(0.1), 1));
     const p = vec2(c.x.mul(cos(a)).sub(c.y.mul(sin(a))), c.x.mul(sin(a)).add(c.y.mul(cos(a)))).mul(wide);
-    const x = luck(8).sub(0.5).mul(u.aspect.add(0.3)).add(sin(u.clock.mul(0.2).add(luck(9).mul(6))).mul(0.06));
+    const x = luck(8).sub(0.5).mul(u.aspect.add(0.3)).add(sin(u.clock.angle(0.2).add(luck(9).mul(6))).mul(0.06));
     return vec4(p.x.add(x).div(u.aspect).mul(2), p.y.add(fall.mul(-1.5).add(0.75)).mul(2), 0, 1);
   })();
   flakes.transparent = true;
@@ -259,7 +260,7 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
         start.value = 0;
       }
       spin.value = (spin.value + m.dt * (0.04 + 0.1 * m.intensity) * calm) % (Math.PI * 2);
-      const wanted = 0.68 + 0.16 * Math.sin(u.clock.value * 0.11) + 0.05 * m.beatPulse * calm;
+      const wanted = 0.68 + 0.16 * Math.sin(u.clock.now * 0.11) + 0.05 * m.beatPulse * calm;
       zoom.value += (wanted - zoom.value) * (1 - Math.exp(-m.dt / 0.15));
       raw.advance(renderer, () => {
         backQuad.render(renderer);

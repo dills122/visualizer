@@ -3,7 +3,7 @@ import { Break, Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, length, ma
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
-import { swirl3 } from '../render/noise';
+import { SWIRL3_ROUND, swirl3 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import { half, melt, type Grid } from './pieces';
 import { FORMS, Quicksilver, ROOM } from './quicksilver';
@@ -68,7 +68,7 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
     // Below lies a floor of light, with the bass running out over it in rings.
     const down = smoothstep(-0.12, -0.5, d.y).toVar();
     const across = length(d.xz).div(max(d.y.negate(), 0.12)).toVar();
-    const rings = sin(across.mul(7).sub(u.flow.mul(1.6))).mul(0.5).add(0.5).toVar();
+    const rings = sin(across.mul(7).sub(u.flow.angle(1.6))).mul(0.5).add(0.5).toVar();
     const floor = u.palette(rings.mul(0.42).add(0.24)).mul(rings.mul(rings).mul(1.1).add(0.1)).mul(u.heardSoftly(0.07, across.mul(0.22)).mul(1.15).add(0.25));
     light.addAssign(turnHue(floor, across.mul(0.35).sub(0.7)).mul(down));
     light.addAssign(mix(vec3(0.9), u.palette(0.96), 0.6).mul(smoothstep(0.075, 0.03, abs(length(d.xz).sub(0.46)))).mul(smoothstep(0, 0.4, d.y)).mul(1.7));
@@ -124,8 +124,8 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
         q.assign(eye.add(ray.mul(t)));
         const n = outward(q).toVar();
         // The sound itself shivers across the skin, low notes in long waves and high ones in fine ones.
-        const shiver = swirl3(q.mul(5.5), u.flow.mul(1.6)).mul(u.heardSoftly(0.16, length(q).mul(0.3)).mul(0.12).add(0.02))
-          .add(swirl3(q.mul(15), u.flow.mul(2.6)).mul(u.heardSoftly(0.6, length(q).mul(0.3)).mul(0.05)));
+        const shiver = swirl3(q.mul(5.5), u.flow.hand(1.6, SWIRL3_ROUND)).mul(u.heardSoftly(0.16, length(q).mul(0.3)).mul(0.12).add(0.02))
+          .add(swirl3(q.mul(15), u.flow.hand(2.6, SWIRL3_ROUND)).mul(u.heardSoftly(0.6, length(q).mul(0.3)).mul(0.05)));
         n.assign(normalize(n.add(shiver.mul(u.motion))));
         const bounced = reflect(ray, n).toVar();
         const facing = max(dot(n, ray.negate()), 0).toVar();

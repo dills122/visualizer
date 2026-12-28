@@ -73,7 +73,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const chance = (salt: number): Node => hash(instanceIndex.add(salt * 7919).add(seed.mul(131)));
   const settle = Fn(() => {
     const s = sparks.element(instanceIndex);
-    const v = fire.flow.picture.sample(s.xy).level(0).xy;
+    const v = fire.flow.picture.peek(s.xy).xy;
     const own = swirl2(s.xy.mul(vec2(u.aspect, 1)).mul(9).add(hash(instanceIndex).mul(20)), drift.mul(2)).mul(0.22);
     const next = s.xy.add(v.mul(0.85).add(own).add(vec2(0, -0.05)).mul(u.dt).div(vec2(u.aspect, 1)));
     const left = s.z.sub(u.dt.mul(hash(instanceIndex.add(77)).mul(0.5).add(0.3)));

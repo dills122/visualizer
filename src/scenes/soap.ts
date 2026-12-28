@@ -1,10 +1,10 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RGBAFormat, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, hash, length, max, mix, pow, sin, smoothstep, sqrt, square, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, hash, length, max, mix, mod, pow, sin, smoothstep, sqrt, square, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Fluid } from '../render/fluid';
-import { swirl2 } from '../render/noise';
+import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import { Bubbles, MOST, filmColour } from './film';
@@ -43,7 +43,7 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const round = vec2(p.y.negate(), p.x);
       // The beat drives four whirls against each other; high notes ruffle the film finely.
       const whirl = vec2(sin(p.y.mul(3.1).add(stir).add(p.x)), sin(p.x.mul(2.7).sub(stir.mul(0.7)).add(p.y.mul(1.6)).add(1))).mul(beat.mul(0.8).mul(u.intensity.add(0.25)));
-      const ruffle = swirl2(p.mul(2.6), u.flow.mul(0.7)).mul(u.high.mul(0.4).add(u.mid.mul(0.35)).add(0.1));
+      const ruffle = swirl2(p.mul(2.6), u.flow.hand(0.7, SWIRL2_ROUND)).mul(u.high.mul(0.4).add(u.mid.mul(0.35)).add(0.1));
       return vec2(0, heavy).add(whirl).add(ruffle).add(round.mul(u.drop.mul(0.9)));
     },
     paint: ({ at, dye }) => {
@@ -91,9 +91,9 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Far away and out of focus: lights in the dark, each breathing with a pitch.
     const glow = u.palette(exp(length(p.add(vec2(0, 0.35))).mul(-1.6)).mul(0.2).add(0.03)).mul(u.heardSoftly(0.05, length(p)).mul(0.5).add(0.45)).toVar();
     for (const [scale, seed] of [[3.1, 1], [4.7, 2]]) {
-      const q = p.mul(scale).add(vec2(u.clock.mul(0.012 * seed).mod(1000), seed * 3.7)).toVar();
+      const q = p.mul(scale).add(vec2(u.clock.hand(0.012 * seed, 64), seed * 3.7)).toVar();
       const cell = floor(q).toVar();
-      const pick = hash(cell.x.add(500).mul(57).add(cell.y.add(500).mul(131)).add(seed)).toVar();
+      const pick = hash(mod(cell.x.add(64), 64).mul(57).add(cell.y.add(500).mul(131)).add(seed)).toVar();
       const off = fract(q).sub(0.5).sub(vec2(pick.sub(0.5), fract(pick.mul(7.3)).sub(0.5)).mul(0.4));
       const disc = smoothstep(0.24, 0.2, length(off)).mul(smoothstep(0.1, 0.24, length(off)).mul(0.6).add(0.4));
       glow.addAssign(u.palette(pick.mul(0.5).add(0.35)).mul(disc).mul(smoothstep(0.55, 0.9, fract(pick.mul(17.7)))).mul(u.heardSoftly(pick, 0).mul(0.3).add(0.05)));
