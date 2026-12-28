@@ -30,6 +30,7 @@ const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guar
     'strobe in a corner': (x, y, t) => Array(3).fill(x < 0.5 && y < 0.5 ? 0.03 + 2 * onOff(t, 5) : 0.6),
     stutter: (x, y, t) => Array(3).fill((t * 3.7 + 0.5 + 0.4 * Math.sin(4 * t)) % 1 < 0.3 + 0.2 * Math.sin(7 * t) ? 0.7 : 0.1),
     'scattered strobe': (x, y, t) => Array(3).fill((Math.floor(x * 24) * 5 + Math.floor(y * 13) * 3) % 17 < 7 ? 0.1 + onOff(t, 4) : 0.2),
+    'drum and bass': (x, y, t) => Array(3).fill(0.1 + 1.2 * Math.exp(-9 * ((t * 174 / 60) % 1))),
     beat: (x, y, t) => Array(3).fill(0.1 + 1.6 * Math.exp(-5 * ((t * 128 / 60) % 1))),
     sparks: (x, y, t) => Array(3).fill((Math.floor(x * 24) * 5 + Math.floor(y * 13) * 3) % 17 === 0 ? 0.1 + onOff(t + x, 9) : 0.2),
     'slow swell': (x, y, t) => Array(3).fill(0.4 + 0.38 * Math.sin(6.283 * (0.3 * t + x))),
@@ -69,6 +70,8 @@ const flashes = (f) => flashingArea(f.map(([t, cells]) => [t, cells.map(luminanc
 const percent = (x) => `${Math.round(x * 100)}%`;
 /** The largest difference between two films in any cell that `counts`. */
 const apart = (a, b, counts = () => true) => Math.max(...a.map(([, cells], k) => Math.max(...cells.map((c, i) => (counts(i % ACROSS, Math.floor(i / ACROSS)) ? Math.abs(luminance(c) - luminance(b[k][1][i])) : 0)))));
+/** How much light a film gives on average, in its last three seconds. */
+const brightness = (f) => { const late = f.slice(30).flatMap(([, cells]) => cells.map(luminance)); return late.reduce((a, b) => a + b, 0) / late.length; };
 
 const [, , only = '', one = ''] = process.argv; // webgpu or webgl alone, and one scene, if wanted
 await Promise.all(['webgpu', 'webgl'].filter((b) => b.includes(only)).map(async (backend) => {
@@ -82,13 +85,15 @@ await Promise.all(['webgpu', 'webgl'].filter((b) => b.includes(only)).map(async 
     const [free, guarded] = await both(name);
     const [before, after] = [measure(free), measure(guarded)];
     check(`${backend}: a ${name} is held back`, before > 0.3 && after < 0.2, `${percent(before)} of the view flashes unguarded, ${percent(after)} guarded`);
+    const kept = brightness(guarded) / brightness(free);
+    check(`${backend}: and does not go dark`, kept > 0.6, `${percent(kept)} of the light is left`);
     if (name.endsWith('corner')) {
-      const far = apart(free, guarded, (x, y) => x > ACROSS * 0.7 || y > DOWN * 0.75);
-      // The strobe's glow reaches a little way into it.
-      check(`${backend}: the rest of the picture stays as it is`, far < 0.05, `up to ${far.toFixed(3)} apart`);
+      const far = apart(free, guarded, (x, y) => x > ACROSS * 0.8 || y > DOWN * 0.85);
+      // The strobe's own glow flickers that much there, and lingers with it.
+      check(`${backend}: the rest of the picture stays as it is`, far < 0.1, `up to ${far.toFixed(3)} apart`);
     }
   }
-  for (const name of ['beat', 'sparks', 'slow swell'].filter((name) => name.includes(one))) {
+  for (const name of ['beat', 'drum and bass', 'sparks', 'slow swell'].filter((name) => name.includes(one))) {
     const [free, guarded] = await both(name);
     const [difference, before] = [apart(free, guarded), flashes(free)];
     check(`${backend}: ${name} left alone`, difference < 0.02 && before < 0.15, `up to ${difference.toFixed(3)} apart, ${percent(before)} of the view flashes`);

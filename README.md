@@ -133,7 +133,8 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,
   and builds the next one in the background (`rehearse.ts`) while the current one plays.
 - `src/render/guard.ts` watches every frame just before it is shown. Where a large part of the picture is about to flash a
-  fourth time within a second, which can set off seizures (WCAG 2.3.1), it keeps that part dark until the flashing is over.
+  fourth time within a second, which can set off seizures (WCAG 2.3.1), it lets that part linger until the flashing is over:
+  what is new fades in slowly over what was there.
   So the limit holds for any scene, palette and sound, not only for those that were measured.
 - `src/show.ts` draws every frame, lowers the resolution if the machine cannot keep up, and starts again if the
   graphics driver restarts.
@@ -168,7 +169,7 @@ of one and finds the beat afresh.
 | `npm run check:share` | Follows the music in one real browser tab from another: tempo, timing, starting and stopping |
 | `npm run check:mic` | Listens through a pretended microphone to music across a room: tempo, timing, the choice of input, letting go |
 | `npm run check:build` | The production build plays a track |
-| `npm run check:guard` | Strobes are held back, and slower beats, small lights and swells are left as they are |
+| `npm run check:guard` | Strobes are held back without going dark, and slower beats, small lights and swells are left as they are |
 | `npm run check:long` | Changes scenes for a long time, and watches that nothing piles up in memory |
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
