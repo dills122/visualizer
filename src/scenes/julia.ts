@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, Vector2, type WebGPURenderer } from 'three/webgpu';
-import { Fn, Break, If, Loop, abs, atan, cos, exp, float, length, log, max, min, mix, pow, sin, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, Break, If, Loop, abs, atan, cos, exp, float, fract, length, log, max, min, mix, pow, sin, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -9,6 +9,8 @@ import type { Scene, SceneFactory } from './scene';
 const TAU = Math.PI * 2;
 /** How far out a point must get to count as gone. Large, so that the picture inside each cell is whole. */
 const ESCAPE = 12;
+/** Seconds of the tune that go once around the ring. */
+const TUNE = 2.4;
 
 /** Places along the edge of the Mandelbrot set where the Julia set is at its most ornate: turn, and how far outside. */
 const PLACES: [turn: number, out: number][] = [
@@ -18,6 +20,7 @@ const PLACES: [turn: number, out: number][] = [
 /**
  * A Julia set that never stops changing. The sound is drawn as a ring in its plane, and the fractal carries that
  * ring to every scale. Each cell of the pattern also holds the whole picture, which holds the whole picture.
+ * What is sung crosses the ring as a bright thread, further out for high notes, and bends the whole set with it.
  */
 export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const rows = quality === 'high' ? 900 : 480;
@@ -37,6 +40,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const n = float(0).toVar();
     const gone = float(0).toVar();
     const sound = vec3(0).toVar();
+    const thread = float(0).toVar();
     const nearest = float(10).toVar();
     const slope = float(1).toVar();
     const pixel = zoom.div(u.resolution.y);
@@ -52,6 +56,15 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const wide = slope.mul(pixel).mul(1.2).add(0.011);
         const line = exp(away.div(wide).mul(away.div(wide)).negate()).mul(float(0.011).div(wide).clamp(0, 1));
         sound.addAssign(cycle(u, n.mul(0.11).add(t).add(u.flow.turns(0.05))).mul(line).mul(exp(n.mul(-0.16))));
+      });
+      If(n.lessThan(9), () => {
+        // The thread is drawn at one place on the ring and carried around it from there.
+        const age = fract(atan(z.y, z.x).div(TAU).add(0.25)).toVar();
+        const sung = u.sung(age.mul(TUNE)).toVar();
+        const away = abs(r.sub(sung.y.mul(0.95).add(0.2)));
+        const core = slope.mul(pixel).mul(1.2).add(sung.x.mul(0.022).add(0.004)).toVar();
+        const line = exp(square(away.div(core)).negate()).add(exp(away.div(core).mul(-0.9)).mul(0.22)).mul(float(0.026).div(core).clamp(0, 1));
+        thread.addAssign(line.mul(sung.x).mul(age.oneMinus()).mul(exp(n.mul(-0.2))));
       });
       If(r.greaterThan(ESCAPE), () => { gone.assign(1); Break(); });
       n.addAssign(1);
@@ -69,6 +82,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       .mul(heard.mul(0.95).add(0.1)).mul(far.oneMinus().mul(0.8).add(0.02));
     const core = u.palette(nearest.mul(0.8)).mul(exp(nearest.mul(-3)).mul(0.6).add(0.02));
     const picture = mix(core, outer.add(nested.mul(depth).mul(far.oneMinus().mul(0.75).add(0.1))), gone).add(sound.mul(u.level.mul(0.5).add(0.45))).toVar();
+    picture.addAssign(mix(turnHue(u.palette(0.7), 2.6), u.palette(1), thread.min(1)).mul(thread).mul(1.5));
     // Bright places are held back rather than cut off, or copies of copies would all turn white.
     picture.mulAssign(max(picture.r, max(picture.g, picture.b)).mul(1.1).add(0.55));
     const peak = max(picture.r, max(picture.g, picture.b));
@@ -81,6 +95,8 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let to = PLACES[0];
   let morph = 1;
   let wander = 0;
+  /** How far the tune is above or below the middle; 0 when nobody sings. */
+  let tune = 0;
 
   return {
     name: 'julia',
@@ -96,9 +112,10 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       morph = Math.min(1, morph + m.dt / 6);
       const k = morph * morph * (3 - 2 * morph);
       wander += m.dt * (0.05 + 0.12 * m.intensity) * u.motion.value;
-      const turn = (from[0] + (to[0] - from[0]) * k + Math.sin(wander) * 0.018) * TAU;
+      tune += ((m.pitch - 0.45) * Math.min(1, m.lead * 1.6) - tune) * (1 - Math.exp(-m.dt * 9));
+      const turn = (from[0] + (to[0] - from[0]) * k + Math.sin(wander) * 0.018 + tune * 0.04 * u.motion.value) * TAU;
       // Bass pushes the point away from the set, and the pattern opens up.
-      const out = from[1] + (to[1] - from[1]) * k + (0.02 * m.bass + 0.03 * m.drop) * u.motion.value;
+      const out = from[1] + (to[1] - from[1]) * k + (0.02 * m.bass + 0.03 * m.drop + 0.012 * m.note + 0.02 * tune) * u.motion.value;
       const x = (Math.cos(turn) / 2 - Math.cos(2 * turn) / 4 - 0.25) * out + 0.25;
       const y = (Math.sin(turn) / 2 - Math.sin(2 * turn) / 4) * out;
       const follow = m.dt > 0 ? 1 - Math.exp(-m.dt * 7) : 1;
