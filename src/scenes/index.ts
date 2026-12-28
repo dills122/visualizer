@@ -2,6 +2,7 @@ import type { Listing } from '../director';
 import { createAurora } from './aurora';
 import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
+import { createCascade } from './cascade';
 import { createCoral } from './coral';
 import { createCortex } from './cortex';
 import { createDahlia } from './dahlia';
@@ -30,6 +31,7 @@ import { createRange } from './range';
 import { createSand } from './sand';
 import type { SceneFactory } from './scene';
 import { createScope } from './scope';
+import { createSilk } from './silk';
 import { createSlime } from './slime';
 import { createSoap } from './soap';
 import { createSwarm } from './swarm';
@@ -56,7 +58,9 @@ export const SCENES: readonly Entry[] = [
   { name: 'magma', group: 'Matter', make: createMagma },
   { name: 'frost', group: 'Matter', make: createFrost },
   { name: 'mercury', group: 'Matter', make: createMercury },
+  { name: 'cascade', group: 'Matter', make: createCascade },
   { name: 'slime', group: 'Matter', make: createSlime },
+  { name: 'silk', group: 'Matter', calm: true, make: createSilk },
   { name: 'aurora', group: 'Matter', calm: true, make: createAurora },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },

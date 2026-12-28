@@ -69,7 +69,9 @@ more than about four seconds sounds like a fan to it.
 | Magma | A lake of magma whose crust cracks to the bass and shatters at a drop |
 | Frost | A snow crystal that remembers the music it froze to, and shatters at a drop |
 | Mercury | Weightless liquid metal that takes one form after another and mirrors itself |
+| Cascade | A fountain that plays the song, with the singer as the tall jet in the middle and a geyser at a drop |
 | Slime | Three colonies of slime mould, spinning nets of veins that a drop blows apart |
+| Silk | Ribbons of shot silk in still air, for the quiet parts. The one in front hangs from the tune |
 | Aurora | Northern lights over water, for the quiet parts |
 
 | Trips | Poster colour, edge to edge |
