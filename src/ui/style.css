@@ -96,7 +96,8 @@ body:not(.scenes-open) .picker { opacity: 0; transform: translateY(8px); pointer
 .scenes-open #ui::before {
   background: linear-gradient(to left, rgb(5 2 8 / 0.72), rgb(5 2 8 / 0.3) 40%, transparent 62%), linear-gradient(to top, rgb(5 2 8 / 0.8), transparent 50%);
 }
-.picker div { display: flex; flex-direction: column; align-items: flex-start; }
+/* Each group takes as many columns as its names need at this height */
+.choices { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 10), auto); justify-items: start; column-gap: clamp(14px, 1.8vw, 26px); }
 .picker h2 { font-size: 15px; font-weight: 450; color: var(--quiet); margin-bottom: 8px; }
 .picker button { font-size: 21px; line-height: 1.1; font-weight: 600; font-stretch: 114%; padding: 6px 0; min-height: 34px; color: var(--ink); }
 .picker:has(button:hover) button:not(:hover, [aria-pressed='true']) { color: var(--quiet); }
@@ -152,7 +153,9 @@ input[type='range']:hover::-webkit-slider-thumb { background: var(--accent); }
   .options { flex-wrap: wrap; gap: 0 14px; }
   .volume { order: 1; flex: 1 0 100%; }
   .volume input { width: 100%; }
-  .picker { justify-self: stretch; justify-content: space-between; flex-wrap: nowrap; gap: 14px; }
+  .picker { justify-self: stretch; flex-flow: column; justify-content: flex-start; gap: 10px; }
+  .picker h2 { margin-bottom: 0; }
+  .choices { display: flex; flex-wrap: wrap; gap: 0 18px; }
   .picker button { font-size: 18px; min-height: 40px; }
   .scenes-open #ui::before { background: rgb(5 2 8 / 0.62); }
 }
@@ -161,11 +164,10 @@ input[type='range']:hover::-webkit-slider-thumb { background: var(--accent); }
   .library ol { column-count: 3; }
   .library .title { font-size: min(2vw, 4.4vh); }
 }
+@media (max-height: 700px) { .picker { --rows: 8; } }
 @media (max-height: 620px) and (min-width: 560px) {
-  .picker { flex-wrap: nowrap; gap: clamp(16px, 3vw, 40px); padding-top: 8px; }
-  .picker div { display: block; column-count: 2; column-gap: clamp(12px, 1.6vw, 22px); }
-  .picker h2 { column-span: all; }
-  .picker button { display: block; font-size: 17px; min-height: 30px; padding: 4px 0; }
+  .picker { --rows: 7; flex-wrap: nowrap; gap: clamp(16px, 3vw, 40px); padding-top: 8px; }
+  .picker button { font-size: 17px; min-height: 30px; padding: 4px 0; }
 }
 @media (max-height: 460px) and (min-width: 560px) {
   .library { padding-top: 6px; }
@@ -174,7 +176,9 @@ input[type='range']:hover::-webkit-slider-thumb { background: var(--accent); }
   .library ol { column-gap: 18px; }
   .library .title { font-size: 15px; font-stretch: 108%; letter-spacing: -0.01em; }
   .library ol button { font-size: 12px; column-gap: 8px; }
-  .picker { padding-bottom: 4px; mask-image: none; }
+  .scenes-open :is(.scrub, .now, .transport) { display: none; } /* the names need the room more */
+  .picker { --rows: 8; gap: clamp(12px, 3vw, 40px); padding-bottom: 4px; mask-image: none; }
+  .choices { column-gap: clamp(8px, 1.8vw, 26px); }
   .picker h2 { display: none; }
   .picker button { font-size: 15px; }
 }
