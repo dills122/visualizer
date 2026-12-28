@@ -18,6 +18,7 @@ import { createRange } from './range';
 import { createSand } from './sand';
 import type { SceneFactory } from './scene';
 import { createScope } from './scope';
+import { createSoap } from './soap';
 import { createSwarm } from './swarm';
 import { createTemple } from './temple';
 import { createWarp } from './warp';
@@ -36,6 +37,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'sand', group: 'Matter', make: createSand },
   { name: 'coral', group: 'Matter', make: createCoral },
   { name: 'lava', group: 'Matter', make: createLava },
+  { name: 'soap', group: 'Matter', make: createSoap },
   { name: 'aurora', group: 'Matter', calm: true, make: createAurora },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },

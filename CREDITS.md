@@ -35,6 +35,9 @@ The scenes were written for this project, on ideas other people worked out and s
 - Sand: figures by Ernst Chladni. Coral: the reaction of Peter Gray and Stephen Scott.
 - Lava: pressures after Simon Clavet, Philippe Beaudoin and Pierre Poulin; a skin that rounds itself after Nadir Akinci,
   Gizem Akinci and Matthias Teschner; warm particles as a lava lamp after Matthias Müller and colleagues.
+- Soap: colours of thin films as Isaac Newton and Thomas Young explained them, with the eye's curves by Chris Wyman,
+  Peter-Pike Sloan and Peter Shirley. Its flowing film is Jos Stam's stable fluid, with whirls kept alive after
+  Ronald Fedkiw, Jos Stam and Henrik Wann Jensen.
 
 Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.
 
