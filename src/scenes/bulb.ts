@@ -6,9 +6,13 @@ import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
+/** Seconds a sung note takes from the middle of the bulb to its edge. */
+const ROUND = 0.9;
+
 /**
  * The Mandelbulb: the Mandelbrot rule in three dimensions. Its power, which decides how many buds grow on every
- * bud, moves with the music, and each depth of budding glows with its own pitch.
+ * bud, moves with the music, and each depth of budding glows with its own pitch. What is sung is a belt of light around
+ * it, which climbs with the pitch and runs off to both sides; and high notes make it bud more finely.
  */
 export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const steps = quality === 'high' ? 80 : 48;
@@ -44,6 +48,12 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
     }
     return vec3(log(max(r, 1e-6)).mul(r).div(slope).mul(0.5), near, plane);
   });
+
+  /** How far a point at this height is from the belt, where it holds the tune of `past` seconds ago. */
+  const belt = (height: Node, sung: Node, past: Node): Node => {
+    const slope = u.sung(past.add(0.04)).y.sub(sung.y).mul(1.7 * ROUND / 0.04); // or it would break where the tune leaps
+    return abs(height.sub(sung.y.sub(0.45).mul(1.7))).div(sqrt(square(slope).add(1)));
+  };
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {
@@ -82,6 +92,11 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Ripples of bass leave the bulb behind it.
     const voice = u.heardSoftly(0.1, sky.mul(0.7));
     const colour = halo.add(cycle(u, sky.mul(0.4).sub(u.flow.turns(0.03))).mul(square(voice)).mul(0.1)).toVar();
+    // Off the bulb, the belt runs on through the air.
+    const singer = turnHue(u.palette(0.72), 2.6).toVar();
+    const past = abs(p.x).mul(ROUND * 1.1).toVar();
+    const sung = u.sung(past).toVar();
+    colour.addAssign(singer.mul(exp(belt(p.y.mul(length(eye)).div(1.9), sung, past).mul(-26))).mul(0.8).mul(sung.x).mul(exp(past.mul(-0.7))));
     colour.addAssign(cycle(u, u.flow.turns(0.03)).mul(exp(closest.mul(-70))).mul(smoothstep(1.5, 1.15, miss)).mul(u.level.mul(0.35).add(0.14)));
 
     If(hit.greaterThan(0.5), () => {
@@ -105,6 +120,12 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
       lit.addAssign(u.palette(0.85).mul(inside).mul(0.8));
       const crease = smoothstep(0.62, 0.25, depth).mul(u.heardSoftly(0.05, length(at).mul(0.25))).mul(1.1);
       lit.addAssign(u.palette(0.6).mul(crease).mul(0.7));
+      past.assign(abs(atan(dot(at, right), dot(at, forward).negate())).mul(ROUND));
+      sung.assign(u.sung(past));
+      const off = belt(dot(at, up), sung, past).toVar();
+      // It shines brightest out of the folds between the buds.
+      const folded = exp(found.z.mul(-7)).add(smoothstep(0.7, 0.25, depth)).mul(exp(off.mul(-5)));
+      lit.addAssign(mix(singer, u.palette(1), exp(off.mul(-45)).mul(0.6)).mul(sung.x).mul(exp(off.mul(-32)).mul(1.3).add(folded.mul(0.9))).mul(open.mul(0.75).add(0.25)));
       colour.assign(lit);
     });
     return vec4(mix(canvas.picture.sample(uv()).rgb, colour.clamp(0, 8), fresh), 1);
@@ -112,6 +133,9 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const quad = new QuadMesh(draw);
   let orbit = 0;
   let grown = 0;
+  let budding = 8;
+  /** How far the tune is above or below the middle; 0 when nobody sings. */
+  let tune = 0;
   let frame = 0;
   let [columns, rows] = [2, 2];
   let first = true;
@@ -123,8 +147,10 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const calm = u.motion.value;
       orbit += m.dt * (0.1 + 0.16 * m.intensity) * calm;
       grown += m.dt * (0.05 + 0.09 * m.intensity) * calm;
-      const wanted = 6.4 + 2.4 * Math.sin(grown * 1.3) + (0.5 * m.bass + 1.2 * m.drop) * calm;
-      power.value += (wanted - power.value) * (1 - Math.exp(-m.dt * 3));
+      const wanted = 6.4 + 2.4 * Math.sin(grown * 1.3) + (0.3 * m.bass + 1.2 * m.drop) * calm;
+      budding += (wanted - budding) * (1 - Math.exp(-m.dt * 3));
+      tune += ((m.pitch - 0.45) * Math.min(1, m.lead * 1.6) - tune) * (1 - Math.exp(-m.dt * 8));
+      power.value = budding + tune * 2.6 * calm;
       roll.value.set(Math.sin(grown * 2.1) * 0.7, (grown * 1.6) % (Math.PI * 2));
       const distance = 2.4 - 0.5 * Math.sin(orbit * 0.7) - 0.18 * m.intensity;
       const height = Math.sin(orbit * 0.53) * 0.8;
