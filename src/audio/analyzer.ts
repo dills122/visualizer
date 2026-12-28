@@ -1,5 +1,6 @@
 import { BandAnalyzer } from './bands';
 import { PowerSpectrum } from './fft';
+import { Echo } from './room';
 import { SectionTracker } from './sections';
 import { TempoTracker } from './tempo';
 import type { FeatureFrame } from './types';
@@ -14,12 +15,14 @@ export class Analyzer {
   private readonly ring = new Float32Array(WINDOW);
   private bands!: BandAnalyzer;
   private waveform!: WaveformCutter;
+  private echo: Echo | null = null;
   private readonly tempo: TempoTracker;
   private readonly sections = new SectionTracker();
   private count = 0;
   private startTime = 0;
 
-  constructor(private readonly sampleRate: number, startTime = 0) {
+  /** `echoes` is for sound that comes through a room. */
+  constructor(private readonly sampleRate: number, startTime = 0, private readonly echoes = false) {
     this.tempo = new TempoTracker(sampleRate / HOP);
     this.reset(startTime);
   }
@@ -29,8 +32,9 @@ export class Analyzer {
     this.ring.fill(0);
     this.count = 0;
     this.startTime = startTime;
-    this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP);
+    this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
     this.waveform = new WaveformCutter(this.sampleRate / HOP);
+    if (this.echoes) this.echo = new Echo(WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
     this.tempo.reset();
     this.sections.reset();
   }
@@ -59,7 +63,8 @@ export class Analyzer {
 
   private frame(): FeatureFrame {
     const time = this.now;
-    const b = this.bands.push(this.spectrum.compute(this.ring, this.count % WINDOW));
+    const power = this.spectrum.compute(this.ring, this.count % WINDOW);
+    const b = this.bands.push(power, this.echo?.remove(power));
     const section = this.sections.push(b.bassRaw, b.levelRaw, time);
     const beat = this.tempo.push(b.onset, time, b.kick > 0);
     return {

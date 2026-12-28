@@ -91,8 +91,10 @@ export class BandAnalyzer {
   private readonly hats: OnsetPicker;
   private readonly bassJump: Jump;
   private readonly edges: number[];
+  private heard = 0;
 
-  constructor(private readonly binHz: number, private readonly binCount: number, hopRate: number) {
+  /** `overlap` is how many times in a row the same sound is looked at. */
+  constructor(private readonly binHz: number, private readonly binCount: number, hopRate: number, private readonly overlap = 0) {
     const decay = Math.exp(-1 / (RELEASE_SECONDS * hopRate));
     const peak = () => new Peak(decay);
     this.peaks = { level: peak(), bass: peak(), mid: peak(), high: peak(), spectrum: peak(), bin: peak() };
@@ -105,7 +107,8 @@ export class BandAnalyzer {
       (LOW_HZ * (HIGH_HZ / LOW_HZ) ** (i / SPECTRUM_BINS)) / binHz);
   }
 
-  push(power: Float32Array): BandFrame {
+  /** `fresh` is the part of the sound to find hits in, where that is not all of it. */
+  push(power: Float32Array, fresh = power): BandFrame {
     const bassRaw = this.amplitude(power, 30, 150);
     const midRaw = this.amplitude(power, 150, 2500);
     const highRaw = this.amplitude(power, 2500, 16000);
@@ -114,8 +117,12 @@ export class BandAnalyzer {
     const loudest = p.level.push(levelRaw);
     // A band is never scaled up past -40 dB below the whole, so leakage is not mistaken for music.
     const share = loudest * 0.01;
-    const flux = this.flux(power);
-    const jump = this.bassJump.push(bassRaw);
+    const rise = this.flux(fresh);
+    // We may begin to listen in the middle of a song. What sounds already is no hit, though it would seem the greatest of
+    // all, and none after it would match it for many seconds.
+    const begun = this.heard++ >= this.overlap;
+    const flux = begun ? rise : { low: 0, mid: 0, high: 0 };
+    const jump = begun ? this.bassJump.push(bassRaw) : { quick: 0, clear: 0 };
     const weight = bassRaw / Math.max(loudest, FLOOR);
     const heavy = weight > KICK_SHARE;
     const loudness = Math.min(1, weight / 0.5);

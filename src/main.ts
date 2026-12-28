@@ -1,16 +1,18 @@
+import { InUse, NoMicrophone, ROOM_DELAY, hearing, inputs, openMicrophone } from './audio/microphone';
 import { Player } from './audio/player';
 import { NoSound, TAB_DELAY, shareSound, sharing } from './audio/share';
 import { Director } from './director';
 import { MusicTracker } from './music/tracker';
+import { OwnMusic } from './own/music';
 import { SCENES } from './scenes';
 import { runShow } from './show';
-import { BUNDLED, type Song } from './songs';
+import { BUNDLED, beside, type Song } from './songs';
 import { TRACKS } from './tracks';
 import { Awake } from './ui/awake';
-import { Ui, type Way } from './ui/ui';
+import { Ui, type Choice, type Way } from './ui/ui';
 
 /** What to say about sound that comes from somewhere else, while there is music in it and while there is none. */
-interface Elsewhere { title: string; playing: string; quiet: string; left: string }
+interface Elsewhere { title: string; playing: string; quiet: string; left: string; choice?: Choice }
 
 const params = new URLSearchParams(location.search);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,9 +24,18 @@ const awake = new Awake(navigator.wakeLock, document);
 let songs: readonly Song[] = BUNDLED;
 let current: number | null = null;
 let elsewhere: Elsewhere | null = null;
+/** Which way the listener last went through the songs. */
+let going = 1;
+/** The microphone or line in that was chosen, for as long as the page is open. */
+let input: string | undefined;
 
 const hears = sharing(window as unknown as Parameters<typeof sharing>[0]);
-const ways: Way[] = hears === 'yes' ? [{ text: 'follow another tab', go: () => void followTab() }] : [];
+const own = new OwnMusic({ play: playList, show: (list) => ui.showInstead(list), refresh, notice: (text) => ui.notice(text) });
+const ways: Way[] = [
+  { text: 'play your own', go: () => own.open() },
+  ...(hears === 'yes' ? [{ text: 'follow another tab', go: () => void followTab() }] : []),
+  ...(hearing(window as unknown as Parameters<typeof hearing>[0]) ? [{ text: 'use the microphone', go: () => void listen() }] : []),
+];
 const hint = {
   yes: 'For another tab, such as YouTube, start the music there first, then share that tab with its sound.',
   'other browser': 'Chrome and Edge on a computer can also follow another tab, such as YouTube.',
@@ -44,11 +55,14 @@ const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, TRACKS, SCENES, {
 
 function playList(list: readonly Song[], at: number): void {
   songs = list;
+  going = 1;
   void start(at);
 }
 
 function step(by: number): void {
-  if (current !== null) void start((current + by + songs.length) % songs.length);
+  going = by;
+  const next = current === null ? null : beside(songs, current, by);
+  if (next !== null) void start(next);
 }
 
 async function start(index: number): Promise<void> {
@@ -65,11 +79,11 @@ async function resume(): Promise<void> {
     await player.play();
   } catch (error) {
     const { name } = error as DOMException;
-    if (name === 'AbortError' || player.failed) return; // interrupted by another track, or already explained
+    // Interrupted by another track, or a file that cannot be played, which the player's `error` event explains.
+    if (name === 'AbortError' || name === 'NotSupportedError' || player.failed) return;
+    if (name === 'NotAllowedError') return ui.notice('Your browser blocked the sound. Press play to start.');
     console.error(error);
-    ui.notice(name === 'NotAllowedError'
-      ? 'Your browser blocked the sound. Press play to start.'
-      : 'This browser could not start the sound. Press play to try again.');
+    ui.notice('This browser could not start the sound. Press play to try again.');
   }
 }
 
@@ -92,10 +106,45 @@ async function followTab(): Promise<void> {
   }
 }
 
-/** Follow sound that is already playing somewhere else, and that arrives `late` seconds after it is made. */
-function follow(stream: MediaStream, late: number, about: Elsewhere): void {
+async function listen(id = input): Promise<void> {
   try {
-    player.follow(stream, late);
+    const stream = await openMicrophone(navigator.mediaDevices, id);
+    if (!stream) {
+      ui.notice('The microphone stays off. If your browser did not ask, allow it in the settings for this page.');
+      return;
+    }
+    input = id;
+    const about: Elsewhere = {
+      title: 'Listening to the room',
+      playing: 'The microphone is on. Nothing is recorded or sent.',
+      quiet: 'The microphone is on, but hears no music. Nothing is recorded or sent.',
+      left: 'The microphone was unplugged or turned off.',
+    };
+    follow(stream, ROOM_DELAY, about, { room: true });
+    const offer = async () => {
+      const found = await inputs(navigator.mediaDevices, stream);
+      about.choice = found.length < 2 ? undefined
+        : { label: 'Input:', options: found.map(({ id, name, inUse }) => ({ name, inUse, pick: () => void listen(id) })) };
+      refresh();
+    };
+    navigator.mediaDevices.ondevicechange = () => void offer();
+    await offer();
+  } catch (error) {
+    if (error instanceof NoMicrophone && id) { // the chosen one is gone, but there may be others
+      input = undefined;
+      return listen();
+    }
+    if (!(error instanceof NoMicrophone || error instanceof InUse)) console.error(error);
+    ui.notice(error instanceof NoMicrophone ? 'No microphone was found. Connect one and try again.'
+      : error instanceof InUse ? 'The microphone did not start. Another app may be using it.'
+      : 'This browser could not open the microphone.');
+  }
+}
+
+/** Follow sound that is already playing somewhere else, and that arrives `late` seconds after it is made. */
+function follow(stream: MediaStream, late: number, about: Elsewhere, options?: { room: boolean }): void {
+  try {
+    player.follow(stream, late, options);
   } catch (error) {
     for (const track of stream.getTracks()) track.stop(); // or it would stay shared, with nobody listening
     throw error;
@@ -135,11 +184,12 @@ function fullscreen(): void {
 
 function refresh(): void {
   ui.render({
-    showing: elsewhere ? { title: elsewhere.title, credit: [player.playing ? elsewhere.playing : elsewhere.quiet], live: true }
+    showing: elsewhere ? { title: elsewhere.title, credit: [player.playing ? elsewhere.playing : elsewhere.quiet], live: true, choice: elsewhere.choice }
       : current === null ? null : songs[current],
     playing: player.playing, position: player.position, duration: player.duration,
     volume: player.volume, scene: director.scene, auto: director.auto,
   });
+  own.mark(songs, current);
   awake.set(player.playing);
 }
 
@@ -155,7 +205,11 @@ player.addEventListener('left', () => {
   leave();
 });
 player.addEventListener('error', () => {
-  if (current !== null) ui.notice(`Could not load “${songs[current].title}”. Pick another track.`);
+  if (current !== null) {
+    const failed = own.failed(songs, current);
+    ui.notice(failed?.notice ?? `Could not load “${songs[current].title}”. Pick another track.`);
+    if (failed?.goOn) return step(going);
+  }
   ui.showLibrary(true);
   refresh();
 });
@@ -167,6 +221,7 @@ player.addEventListener('deaf', () => {
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || ui.creditsOpen) return;
   const target = e.target as Element;
+  if (target.matches?.('select')) return;
   const onVolume = target.matches?.('.volume input');
   const onButton = target.matches?.('button, a');
   const keys: Record<string, () => void> = {

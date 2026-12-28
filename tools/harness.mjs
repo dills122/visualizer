@@ -23,12 +23,19 @@ const make = {
   'strobe.wav': () => signals.fourOnFloor(180, 30),
 };
 
-export async function serve() {
+/**
+ * `coarse` draws a sixteenth of the pixels, for checks of all but the picture: without a graphics card, it holds up the
+ * page. GitHub's machines take half a minute to build some scenes, so there one light scene goes by all their names.
+ */
+export async function serve({ coarse = false } = {}) {
   const server = await createServer({
     logLevel: 'error',
     server: { port: 0, host: '127.0.0.1' },
     plugins: [{
       name: 'test-audio',
+      enforce: 'pre',
+      transform: (code, id) => (coarse && process.env.CI && id.endsWith('src/scenes/index.ts') ? code.replace(/name: '(\w+)'(.*)make: \w+/g, `name: '$1'$2make: (ctx) => Object.defineProperty(createScope(ctx), 'name', { value: '$1' })`) : null),
+      transformIndexHtml: () => (coarse ? [{ tag: 'script', injectTo: 'head-prepend', children: `Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 })` }] : []),
       configureServer: (s) => { s.middlewares.use('/__test/', (req, res, next) => {
         const name = req.url.slice(1).split('?')[0];
         if (!make[name]) return next();
@@ -51,15 +58,17 @@ export async function serve() {
 
 /**
  * `strict` keeps the browser's rule that sound may only start from a click. `shares` is the title of the tab to
- * pick whenever a page asks to share one, which takes the full browser: the lighter one cannot share.
+ * pick whenever a page asks to share one, which takes the full browser: the lighter one cannot share. `microphone` is a
+ * WAV file that pretended microphones hear, over and over.
  */
-export const launch = ({ strict = false, shares = '' } = {}) => chromium.launch({
+export const launch = ({ strict = false, shares = '', microphone = '' } = {}) => chromium.launch({
   ...(shares && { channel: 'chromium', ignoreDefaultArgs: ['--mute-audio'] }),
   // Without the Vulkan flags, software WebGPU crashes when it presents to a canvas.
   args: [
     '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan',
     '--use-vulkan=swiftshader', '--use-angle=swiftshader', ...(strict ? [] : ['--autoplay-policy=no-user-gesture-required']),
     ...(shares ? [`--auto-select-tab-capture-source-by-title=${shares}`] : []),
+    ...(microphone ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}`] : []),
   ],
 });
 

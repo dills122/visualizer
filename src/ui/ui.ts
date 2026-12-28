@@ -10,7 +10,7 @@ import { parseCredits } from './credits';
 import { icons } from './icons';
 
 const HIDE_AFTER = 3000;
-/** Twenty names take longer to read. */
+/** A long list of names takes longer to read. */
 const HIDE_LIST_AFTER = 9000;
 
 export interface UiActions {
@@ -32,6 +32,13 @@ export interface Showing {
   listed?: number;
   /** Sound from elsewhere: nothing to seek in, skip or turn down here. */
   live?: boolean;
+  /** One of several things it can be about. */
+  choice?: Choice;
+}
+
+export interface Choice {
+  label: string;
+  options: { name: string; inUse: boolean; pick(): void }[];
 }
 
 /** Somewhere else for the music to come from, as it reads after “Pick a track, ”. */
@@ -70,6 +77,7 @@ export class Ui {
   private state: UiState | null = null;
   private scrubbing = false;
   private main = '';
+  private instead: HTMLElement | null = null;
 
   constructor(private readonly root: HTMLElement, tracks: Track[], scenes: readonly Listing[], actions: UiActions, ways: Way[] = [], hint = '') {
     const groups = [...new Set(scenes.map((s) => s.group))];
@@ -88,7 +96,7 @@ export class Ui {
         ${groups.map((group, i) => `
         <div role="group" aria-labelledby="group${i}">
           <h2 id="group${i}">${group}</h2>
-          ${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s.name)}</button>`).join('')}
+          <div class="choices">${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s.name)}</button>`).join('')}</div>
         </div>`).join('')}
       </section>
       <p class="notice" role="status"></p>
@@ -100,6 +108,7 @@ export class Ui {
         <div class="now">
           <p class="title"></p>
           <p class="credit"></p>
+          <label class="choice" hidden><span></span> <select></select></label>
         </div>
         <div class="transport">
           <button type="button" data-do="previous" aria-label="Previous track">${icons.previous}</button>
@@ -172,10 +181,19 @@ export class Ui {
     const volume = this.$('.volume input') as HTMLInputElement;
     volume.addEventListener('input', () => actions.volume(Number(volume.value)));
 
+    const choice = this.$('.choice select') as HTMLSelectElement;
+    choice.addEventListener('change', () => {
+      const options = this.state?.showing?.choice?.options ?? [];
+      const wanted = options[choice.selectedIndex];
+      choice.selectedIndex = options.findIndex((o) => o.inUse); // until the other one really is
+      choice.blur();
+      wanted?.pick();
+    });
+
     // A control clicked with a mouse or finger should not keep the keyboard, or the shortcuts would act on it.
     root.addEventListener('pointerup', () => setTimeout(() => {
       const focused = document.activeElement;
-      if (focused instanceof HTMLElement && root.contains(focused) && !focused.closest('dialog')) focused.blur();
+      if (focused instanceof HTMLElement && root.contains(focused) && !focused.closest('dialog, select')) focused.blur();
     }));
     for (const name of ['pointermove', 'pointerdown', 'keydown', 'focusin'] as const) {
       window.addEventListener(name, () => this.wake());
@@ -209,6 +227,16 @@ export class Ui {
     this.wake();
   }
 
+  /** Puts something in place of the list of tracks, such as the listener's own songs, or the tracks back. */
+  showInstead(other: HTMLElement | null): void {
+    const library = this.$('.library');
+    this.instead?.remove();
+    this.instead = other;
+    for (const part of library.children) (part as HTMLElement).hidden = other !== null;
+    if (other) library.append(other);
+    library.scrollTop = 0;
+  }
+
   /** The list of scenes stays open while choosing, so several can be tried in a row. */
   showScenes(open: boolean): void {
     if (open && !this.state?.showing) return; // the button for it is not showing yet
@@ -223,6 +251,7 @@ export class Ui {
     const before = this.state;
     this.state = next;
     if (!before || JSON.stringify(before.showing) !== JSON.stringify(next.showing)) this.show(next.showing);
+    if (JSON.stringify(before?.showing?.choice) !== JSON.stringify(next.showing?.choice)) this.offer(next.showing?.choice);
     const main = next.showing?.live ? 'stop' : next.playing ? 'pause' : 'play';
     if (this.main !== main) {
       this.main = main;
@@ -269,13 +298,20 @@ export class Ui {
   private show(showing: Showing | null): void {
     this.$('.deck').hidden = !showing;
     this.$('.deck').classList.toggle('live', !!showing?.live);
-    this.root.querySelectorAll('.library ol button').forEach((b, i) => {
+    this.root.querySelectorAll('.library > ol button').forEach((b, i) => {
       if (i === showing?.listed) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     });
     if (!showing) return;
     this.$('.now .title').textContent = showing.title;
     this.$('.credit').replaceChildren(...showing.credit.map((part) => (typeof part === 'string' ? part : link(part.href, part.text))));
+  }
+
+  private offer(choice?: Choice): void {
+    this.$('.choice').hidden = !choice;
+    if (!choice) return;
+    this.$('.choice span').textContent = choice.label;
+    this.$('.choice select').replaceChildren(...choice.options.map(({ name, inUse }) => new Option(name, '', inUse, inUse)));
   }
 
   private fillCredits(): void {
@@ -294,7 +330,7 @@ export class Ui {
     document.body.classList.remove('hushed');
     clearTimeout(this.hideTimer);
     this.hideTimer = window.setTimeout(() => {
-      const inUse = this.root.querySelector(':focus-visible') !== null;
+      const inUse = this.root.querySelector(':focus-visible, select:focus') !== null;
       if (this.state?.playing && !this.libraryOpen && !this.creditsOpen && !inUse) document.body.classList.add('hushed');
     }, document.body.classList.contains('scenes-open') ? HIDE_LIST_AFTER : HIDE_AFTER);
   }

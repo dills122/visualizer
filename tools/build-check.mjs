@@ -24,8 +24,8 @@ const body = wav(fourOnFloor(124, 20));
 await page.route('**/tracks/test.wav', (r) => r.fulfill({ contentType: 'audio/wav', body }));
 await page.goto(`${server.resolvedUrls.local[0]}?backend=webgl`);
 await page.locator('.library ol button').click();
-await page.waitForTimeout(4000);
-const at = await page.locator('.seek').evaluate((e) => Number(e.value));
+let at = 0; // slow machines take a while to build the scenes, and the page is held up meanwhile
+for (const end = Date.now() + 100_000; at <= 1.5 && Date.now() < end; await page.waitForTimeout(500)) at = await page.locator('.seek').evaluate((e) => Number(e.value), null, { timeout: 100_000 });
 check('the built page plays a track', at > 1.5, `${at.toFixed(1)} s in`);
 check('the built page has no errors', errors.length === 0, errors.join('; ').slice(0, 500));
 await browser.close();
