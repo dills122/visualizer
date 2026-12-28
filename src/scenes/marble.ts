@@ -5,6 +5,7 @@ import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { gold } from '../render/voice';
 import { Bath, DROP, OPS, comb, drop, place, swirl, wave, type Op } from './marbling';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -120,6 +121,10 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let bath: Bath | null = null;
   let strokes: Stroke[] = [];
   const notes = new Notes();
+  const snares = new Snares();
+  /** A fine comb stamped into the paint by the snare, which springs back. */
+  const stamp: Op = comb(0, 0, 0.07, 0);
+  let stamps = 0;
   /** The drop being sung, and how long it has been. */
   let song: Op | null = null;
   let sung = 0;
@@ -235,6 +240,15 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
         return k < 1;
       });
       bath.forget();
+      if (snares.strikes(m)) {
+        // Across the way the last one went.
+        stamps++;
+        const angle = (stamps % 2) * (Math.PI / 2) + 0.35;
+        stamp[0] = Math.cos(angle);
+        stamp[1] = Math.sin(angle);
+      }
+      stamp[2] = 0.085 * snares.jolt * calm;
+      const ops = Math.abs(stamp[2]) > 0.001 ? [stamp, ...bath.ops].slice(0, OPS) : bath.ops;
       ripple.value.z += m.dt * 0.75;
       ripple.value.w *= Math.exp(-m.dt * 1.5);
 
@@ -242,8 +256,8 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const turn = Math.sin(wander * 0.7) * 0.05;
       const zoom = 0.97 + 0.02 * Math.sin(wander);
       view.value.set(Math.cos(turn) * zoom, Math.sin(turn) * zoom, Math.sin(wander * 1.3) * 0.012, Math.cos(wander) * 0.012);
-      count.value = bath.ops.length;
-      bath.ops.forEach((op, i) => {
+      count.value = ops.length;
+      ops.forEach((op, i) => {
         first4[i].set(op[0], op[1], op[2], op[3]);
         last4[i].set(op[4], op[5], op[6], op[7]);
       });

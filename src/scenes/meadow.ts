@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { LAP, hillsAhead } from './hills';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -40,6 +41,8 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** Which country the walk has come to, from one kind to the next and over again. */
   const country = uniform(0);
   const melt = uniform(0);
+  /** The snare: every plant snaps to one side, and those of the next hill to the other. */
+  const snap = uniform(0);
 
   const chance = (n: Node, k: number): Node => fract(sin(n.mul(12.9898).add(k * 7.31)).mul(4375.85));
 
@@ -111,7 +114,7 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
         If(bare.mul(there).greaterThan(0.01).and(e.y.lessThan(tall.add(0.34))), () => {
           // Every country grows mostly one kind of plant: mushrooms, then flowers, then spirals.
           const kind = fract(chance(own, 3).mul(0.62).add(mod(floor(id.div(10)), 3).mul(0.31))).toVar();
-          const bow = sin(time.mul(0.8).add(own)).mul(0.06).add(a.sub(0.5).mul(0.12)).toVar();
+          const bow = sin(time.mul(0.8).add(own)).mul(0.06).add(a.sub(0.5).mul(0.12)).add(snap.mul(mod(id, 2).mul(2).sub(1)).mul(0.42)).toVar();
           e.x.subAssign(bow.mul(square(e.y.div(tall).clamp(0, 1.4))).mul(tall));
           const h = vec2(e.x, e.y.sub(tall)).toVar();
           const wide = b.mul(0.05).add(0.15).add(voice.mul(0.05)).toVar();
@@ -221,6 +224,7 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const quad = new QuadMesh(draw);
   const notes = new Notes();
+  const snares = new Snares();
   let walked = -1;
   let begun = false;
   let frame = 0;
@@ -239,6 +243,8 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
       rays.value = (rays.value + m.dt * (0.1 + 0.35 * m.level + 0.8 * m.drop) * calm) % 5;
       country.value = walked / 10;
       sings.value += (Math.min(1, m.lead * 1.6) - sings.value) * (1 - Math.exp(-m.dt * (m.lead * 1.6 > sings.value ? 10 : 3)));
+      snares.strikes(m);
+      snap.value = snares.jolt * calm;
       since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
       // The road winds, so the sun is now to one side and now to the other.
       const side = 0.34 * Math.sin((walked / LAP) * TAU * 5);

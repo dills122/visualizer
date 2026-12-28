@@ -7,6 +7,7 @@ import { Feedback, afterglow } from '../render/feedback';
 import { grain } from '../render/noise';
 import { Trace } from '../render/trace';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -36,6 +37,8 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
 
   /** The same, thrown off the singing string by each new note. */
   const sparks = Array.from({ length: SPARKS }, () => uniform(new Vector4(0, 0, 0.01, 0)));
+  /** The snare is a crack across the picture: its height, its slant, how strong it is, and which one. */
+  const crack = uniform(new Vector4(0, 0, 0, 0));
   /** How high the string stands, -1..1, and how far it has got up. */
   const crown = uniform(0);
   const risen = uniform(0);
@@ -85,6 +88,9 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
     past.subAssign(off.div(max(apart, 0.04)).mul(swell));
     // While the voice lasts, what the string throws off streams up and away from it.
     past.addAssign(vec2(p.x.mul(-0.02), 0.035).mul(u.lead).mul(exp(abs(p.x).mul(-1.2))).mul(ticks).mul(smoothstep(0, 0.3, crown.mul(-0.8).sub(p.y).add(0.1))));
+    // Either side of a crack is knocked a little along it, one half to the left and the other to the right.
+    const above = p.y.negate().sub(crack.x.mul(2)).sub(p.x.mul(crack.y)).toVar();
+    past.x.addAssign(smoothstep(-0.06, 0.06, above).mul(2).sub(1).mul(crack.z).mul(ticks).mul(0.05));
     const from = past.div(vec2(u.aspect, 1)).mul(0.5).add(0.5);
     const old = canvas.picture.sample(from).toVar();
     const dust = grain(screenCoordinate.xy, u.clock.hand(60, 61).floor()).sub(0.5).mul(0.012);
@@ -136,6 +142,16 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
     light: (t) => vec3(0, 1, 0).mul(sin(t.mul(Math.PI)).mul(0.6).add(0.4)).mul(smoothstep(0.1, 0.8, risen)).mul(0.6).mul(ticks.min(2)),
   });
 
+  const bolt = new Trace({
+    uniforms: u, points: 160,
+    place: (t) => {
+      const jag = (n: number, tall: number): Node => abs(fract(t.mul(n).add(crack.w.mul(0.37 * n))).mul(2).sub(1)).sub(0.5).mul(tall);
+      return vec2(t.sub(0.5).mul(u.aspect).mul(1.04), crack.x.add(t.sub(0.5).mul(u.aspect).mul(crack.y)).add(jag(7, 0.07)).add(jag(19, 0.035)));
+    },
+    width: () => float(0.0028),
+    light: () => vec3(1, 0, 0).mul(abs(crack.z)).mul(ticks.min(2)).mul(0.6),
+  });
+
   /** Brightness to colour. Each table is one of the ways Geiss's palettes ran. */
   const table = (which: Node, v: Node, r: Node): Node => {
     const glow = u.palette(smoothstep(0, 0.85, v)).mul(v.mul(1.5).add(0.12));
@@ -161,6 +177,8 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
   const showQuad = new QuadMesh(show);
 
   const notes = new Notes();
+  const snares = new Snares();
+  let cracks = 0;
   let part = -1;
   let changing = false;
   let nextDot = 0;
@@ -207,6 +225,11 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
       crown.value += (heightOf(m.pitch) - crown.value) * quick;
       risen.value += (Math.min(1, m.lead * 2.2) - risen.value) * (m.lead * 2.2 > risen.value ? quick : 1 - Math.exp(-m.dt * 3));
       for (const spark of sparks) spark.value.w = 0;
+      if (snares.strikes(m)) {
+        cracks = (cracks + 1) % 89;
+        crack.value.set(((cracks * 0.618) % 1) * 0.5 - 0.25, (((cracks * 0.382) % 1) - 0.5) * 0.35, 0, cracks);
+      }
+      crack.value.z = snares.jolt * u.motion.value;
       since.value = Math.min(9, since.value + m.dt);
       if (notes.begins(m)) {
         since.value = 0;
@@ -222,6 +245,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
         moveQuad.render(renderer);
         sound.draw(renderer);
         string.draw(renderer);
+        bolt.draw(renderer);
       });
       fresh.value = afterglow(m.dt, 0.15 - 0.05 * Math.exp(-since.value * 8)); // a new note is seen at once
       lit.advance(renderer, () => showQuad.render(renderer));
@@ -235,6 +259,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
       lit.dispose();
       sound.dispose();
       string.dispose();
+      bolt.dispose();
       move.dispose();
       show.dispose();
     },

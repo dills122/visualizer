@@ -1,4 +1,4 @@
-import { Fn, abs, cos, dot, float, fract, sin, vec3 } from './tsl';
+import { Fn, abs, cos, dot, exp, float, fract, sin, vec2, vec3 } from './tsl';
 import type { Node } from './tsl';
 import type { MusicUniforms } from './uniforms';
 
@@ -13,3 +13,7 @@ export const turnHue = Fn(([colour, angle]: Node[]) => {
 
 /** The bright part of the palette as an endless loop: `x` and `x + 1` are the same colour. */
 export const cycle = (u: MusicUniforms, x: Node): Node => u.palette(abs(fract(float(x)).mul(2).sub(1)).mul(0.68).add(0.28));
+
+/** The kick as a push from the middle: whatever is drawn at `p`, with the middle of the picture at 0, bulges for a moment. */
+export const kicked = (u: MusicUniforms, p: Node, strength: number): Node =>
+  vec2(p).mul(float(1).sub(u.kick.mul(u.motion).mul(strength).mul(exp(dot(p, p).mul(-7)))));
