@@ -132,6 +132,9 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   and a glowing line of sound.
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,
   and builds the next one in the background (`rehearse.ts`) while the current one plays.
+- `src/render/guard.ts` watches every frame just before it is shown. Where a large part of the picture is about to flash a
+  fourth time within a second, which can set off seizures (WCAG 2.3.1), it keeps that part dark until the flashing is over.
+  So the limit holds for any scene, palette and sound, not only for those that were measured.
 - `src/show.ts` draws every frame, lowers the resolution if the machine cannot keep up, and starts again if the
   graphics driver restarts.
 - `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat. The order is
@@ -144,8 +147,9 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   Nothing in a file is believed: every read is checked against its real size, and there is a limit to how much is read.
 
 **To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`. Give the singer something of their own to
-move, apart from what the kick moves. Then look at it on both backends with `npm run shoot`, and measure its flashing and,
-with `node tools/answers.mjs --scene NAME`, how much it answers to singing. Read time from `u.clock` and `u.flow` with
+move, apart from what the kick moves. Then look at it on both backends with `npm run shoot`, and measure its flashing
+with `npm run shoot -- --scene NAME --flash --bare`, which leaves out the guard: what stays below a quarter there is never
+darkened. `node tools/answers.mjs --scene NAME` gives a hint how much it answers to singing. Read time from `u.clock` and `u.flow` with
 `angle(rate)`, `turns(rate)` or `hand(rate, round)`, which come round again where nobody sees it: a plain count of seconds
 gets too coarse for graphics cards within hours, and motion begins to jerk. `test/scenes.test.ts` plays every scene for
 twelve hours and says which numbers grow.
@@ -164,13 +168,14 @@ of one and finds the beat afresh.
 | `npm run check:share` | Follows the music in one real browser tab from another: tempo, timing, starting and stopping |
 | `npm run check:mic` | Listens through a pretended microphone to music across a room: tempo, timing, the choice of input, letting go |
 | `npm run check:build` | The production build plays a track |
+| `npm run check:guard` | Strobes are held back, and slower beats, small lights and swells are left as they are |
 | `npm run check:long` | Changes scenes for a long time, and watches that nothing piles up in memory |
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
 | `node tools/listen.mjs song.mp3` | Prints the tempo, energy and drops heard in any audio file (needs ffmpeg) |
 | `npm run shoot -- --scene ink --track 7 --at 30,95` | Draws one scene at chosen seconds of a bundled track, in `shots/` |
 | `node tools/clip.mjs --scene ink --track 7 --from 37` | Films a scene following a bundled track, with sound, in `shots/` (needs ffmpeg) |
-| `npm run shoot -- --scene ink --flash` | Measures flashing, and flashing in pure red, against the limits in WCAG 2.3.1, under a very fast beat, or a bundled track with `--track 0 --from 37` |
+| `npm run shoot -- --scene ink --flash` | Measures flashing, and flashing in pure red, against the limits in WCAG 2.3.1, under a very fast beat, or a bundled track with `--track 0 --from 37`. `--bare` leaves out the guard |
 | `node tools/answers.mjs --scene ink` | Measures how much a scene moves with someone who sings, or with `--voice drums` |
 
 The browser checks use Playwright, which `npm install` adds. It needs its own browser once:
@@ -182,8 +187,9 @@ npx playwright install chromium
 `npm run check:ui -- phone desktop` runs only the named groups of page checks.
 
 Every push to a branch runs the browser checks on GitHub, each on a machine of its own (`checks.yml`). The scenes it changes
-are measured there too: how much they flash (`flashing.yml`) and how much they answer to singing (`answers.yml`). On the
-branch `next`, all of them are. `main` goes straight to the site, so it only takes what has passed on `next`.
+are measured there too, for how much they flash (`flashing.yml`), and on the branch `next` all of them are. `answers.yml`,
+which measures how much they answer to singing, runs only by hand. `main` goes straight to the site, so it only takes
+what has passed on `next`.
 
 ## Not tested yet
 

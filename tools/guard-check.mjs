@@ -1,0 +1,97 @@
+// What must hold for flashes, whatever a scene draws and whatever plays: large areas are kept from flashing more than
+// three times a second, and everything that may flash looks as if nobody watched over it.
+import { ACROSS, DOWN, flashingArea, redFlashingArea } from './flashing.ts';
+import { checks, launch, serve } from './harness.mjs';
+
+const { check, done } = checks();
+const server = await serve();
+const browser = await launch();
+const errors = [];
+const open = async () => {
+  const page = await browser.newPage({ viewport: { width: 192, height: 108 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall')) errors.push(m.text()); });
+  await page.route('**/__blank', (r) => r.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }));
+  await page.goto(`${server.url}__blank`);
+  return page;
+};
+
+/** Three seconds of a made-up scene, after one and a half for the guard to notice, as the light of every cell. */
+const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guarded, backend, across, down }) => {
+  const [{ Stage }, { MusicTracker }, { SCENES }, { DataTexture, FloatType, HalfFloatType, DataUtils, LinearFilter }] = await Promise.all([
+    import('/src/render/stage.ts'), import('/src/music/tracker.ts'), import('/src/scenes/index.ts'), import('/@id/three/webgpu'),
+  ]);
+  const onOff = (t, hz) => ((t * hz) % 1 < 0.5 ? 1 : 0);
+  const pictures = {
+    strobe: (x, y, t) => Array(3).fill(0.03 + 2 * onOff(t, 5)),
+    'red strobe': (x, y, t) => [1.5 * onOff(t, 5), 0, 0],
+    'strobe in a corner': (x, y, t) => Array(3).fill(x < 0.5 && y < 0.5 ? 0.03 + 2 * onOff(t, 5) : 0.6),
+    beat: (x, y, t) => Array(3).fill(0.1 + 1.6 * Math.exp(-5 * ((t * 128 / 60) % 1))),
+    sparks: (x, y, t) => Array(3).fill((Math.floor(x * 24) * 5 + Math.floor(y * 13) * 3) % 17 === 0 ? 0.1 + onOff(t + x, 9) : 0.2),
+    'slow swell': (x, y, t) => Array(3).fill(0.4 + 0.38 * Math.sin(6.283 * (0.3 * t + x))),
+  };
+  const [w, h] = [96, 54];
+  const data = new Uint16Array(w * h * 4).fill(DataUtils.toHalfFloat(1));
+  const output = new DataTexture(data, w, h, undefined, HalfFloatType);
+  output.magFilter = output.minFilter = LinearFilter;
+  let now = 0;
+  const scene = { name, output, resize() {}, dispose() {}, update() {
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) pictures[name]((i + 0.5) / w, (j + 0.5) / h, now).forEach((v, c) => { data[(j * w + i) * 4 + c] = DataUtils.toHalfFloat(v); });
+    output.needsUpdate = true;
+  } };
+  const listing = { name, group: 'Matter', make: () => scene };
+  SCENES.push(listing);
+  const canvas = document.querySelector('canvas').cloneNode();
+  document.body.replaceChildren(canvas);
+  const stage = await Stage.create(canvas, { forceWebGL: backend === 'webgl', quality: 'low', guarded });
+  stage.resize(192, 108);
+  stage.setScene(name, 0);
+  const m = { ...new MusicTracker({ reducedMotion: false }).update(0, 0), dt: 1 / 30 };
+  const small = new OffscreenCanvas(across, down).getContext('2d', { willReadFrequently: true });
+  const light = [];
+  for (let k = 0; k < 4.5 * 30; k++) {
+    now = k / 30;
+    stage.render({ ...m, time: now });
+    if (now >= 1.5) {
+      small.drawImage(canvas, 0, 0, across, down);
+      const d = small.getImageData(0, 0, across, down).data;
+      const cells = [];
+      for (let i = 0; i < d.length; i += 4) cells.push([d[i], d[i + 1], d[i + 2]].map((v) => (v / 255) ** 2.2));
+      light.push([now, cells]);
+    }
+    if (k % 10 === 0) await new Promise((f) => setTimeout(f, 0));
+  }
+  SCENES.splice(SCENES.indexOf(listing), 1);
+  return light;
+}, { name, guarded, backend, across: ACROSS, down: DOWN });
+
+const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const flashes = (f) => flashingArea(f.map(([t, cells]) => [t, cells.map(luminance)]));
+const percent = (x) => `${Math.round(x * 100)}%`;
+/** The largest difference between two films in any cell that `counts`. */
+const apart = (a, b, counts = () => true) => Math.max(...a.map(([, cells], k) => Math.max(...cells.map((c, i) => (counts(i % ACROSS, Math.floor(i / ACROSS)) ? Math.abs(luminance(c) - luminance(b[k][1][i])) : 0)))));
+
+const [, , only = ''] = process.argv; // webgpu or webgl alone, if wanted
+await Promise.all(['webgpu', 'webgl'].filter((b) => b.includes(only)).map(async (backend) => {
+  const page = await open();
+  const both = async (name) => [await film(page, name, false, backend), await film(page, name, true, backend)];
+  for (const [name, measure] of [['strobe', flashes], ['red strobe', redFlashingArea], ['strobe in a corner', flashes]]) {
+    const [free, guarded] = await both(name);
+    const [before, after] = [measure(free), measure(guarded)];
+    check(`${backend}: a ${name} is held back`, before > 0.6 && after < (name.endsWith('corner') ? 0.2 : 0.02), `${percent(before)} of the view flashes unguarded, ${percent(after)} guarded`);
+    if (name.endsWith('corner')) {
+      const far = apart(free, guarded, (x, y) => x > ACROSS * 0.7 || y > DOWN * 0.75);
+      // The strobe's glow reaches a little way into it.
+      check(`${backend}: the rest of the picture stays as it is`, far < 0.05, `up to ${far.toFixed(3)} apart`);
+    }
+  }
+  for (const name of ['beat', 'sparks', 'slow swell']) {
+    const [free, guarded] = await both(name);
+    const [difference, before] = [apart(free, guarded), flashes(free)];
+    check(`${backend}: ${name} left alone`, difference < 0.02 && before < 0.15, `up to ${difference.toFixed(3)} apart, ${percent(before)} of the view flashes`);
+  }
+}));
+check('no page errors', errors.length === 0, [...new Set(errors)].join('; ').slice(0, 600));
+await browser.close();
+await server.close();
+done();

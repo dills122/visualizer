@@ -5,6 +5,7 @@
 //   node tools/shoot.mjs --scene ink --flash [--strobe 240 | --track 0 --from 36] [--calm]
 // The last form measures flashing instead, under a very fast beat or five seconds of a bundled track.
 // --rehearse makes the scene ready in the background first, as the show does.
+// --bare leaves out the guard that holds back flashes, to see what the scene does by itself.
 // --calm is what people who ask their system for reduced motion get.
 // --hours 12 starts as if the scene had already been on for so long, to see whether anything has worn out by then.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ const { values: o } = parseArgs({ options: {
   scene: { type: 'string', default: 'ink' }, at: { type: 'string', default: 'break,drop' },
   backend: { type: 'string', default: 'webgpu' }, size: { type: 'string', default: '640x360' },
   warm: { type: 'string', default: '3' }, palette: { type: 'string', default: '0' }, fps: { type: 'string', default: '30' },
-  quality: { type: 'string' }, flash: { type: 'boolean', default: false }, strobe: { type: 'string', default: '240' }, track: { type: 'string' }, from: { type: 'string', default: '30' }, calm: { type: 'boolean', default: false }, rehearse: { type: 'boolean', default: false }, hours: { type: 'string', default: '0' }, out: { type: 'string', default: 'shots' },
+  quality: { type: 'string' }, flash: { type: 'boolean', default: false }, strobe: { type: 'string', default: '240' }, track: { type: 'string' }, from: { type: 'string', default: '30' }, calm: { type: 'boolean', default: false }, bare: { type: 'boolean', default: false }, rehearse: { type: 'boolean', default: false }, hours: { type: 'string', default: '0' }, out: { type: 'string', default: 'shots' },
 } });
 const [width, height] = o.size.split('x').map(Number);
 const server = await serve();
@@ -46,7 +47,7 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
   const frames = new Analyzer(signals.RATE).push(samples);
   const from = o.track ? Number(o.from) : 9;
   const canvas = document.querySelector('canvas');
-  const stage = await Stage.create(canvas, { forceWebGL: o.backend === 'webgl', quality: o.quality, reducedMotion: o.calm });
+  const stage = await Stage.create(canvas, { forceWebGL: o.backend === 'webgl', quality: o.quality, reducedMotion: o.calm, guarded: !o.bare });
   stage.resize(width, height);
   stage.setPalette(PALETTES[Number(o.palette)].stops);
   const tracker = new MusicTracker({ reducedMotion: o.calm });
@@ -115,7 +116,7 @@ if (o.flash) {
   const what = o.track ? `track ${o.track} from ${o.from} s` : `${o.strobe} BPM`;
   for (const [kind, worst] of [['flashes', light], ['flashes in pure red', red]]) {
     const ok = worst < 0.25;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${o.scene}${o.calm ? ', calm' : ''}, ${what}: ${(worst * 100).toFixed(0)}% of the worst part of the view ${kind} more than three times a second (limit 25%)`);
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${o.scene}${o.calm ? ', calm' : ''}${o.bare ? ', bare' : ''}, ${what}: ${(worst * 100).toFixed(0)}% of the worst part of the view ${kind} more than three times a second (limit 25%)`);
     if (!ok) process.exitCode = 1;
   }
 }

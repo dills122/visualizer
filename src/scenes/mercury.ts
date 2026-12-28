@@ -46,7 +46,12 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
   const golds = [0, 1].map(() => uniform(new Vector4(0, -0.5, 0.5, 0)));
 
   const box = vec3(size.x, size.y, size.z);
-  const look = (p: Node): Node => (texture3D(solid, vec3(p).div(box).mul(0.5).add(0.5)) as Node).level(0).r;
+  /** How much metal is at a place. A snare sends short waves through it, sideways. */
+  const look = (p: Node): Node => {
+    const at = vec3(p);
+    const shaken = at.add(vec3(sin(at.y.mul(17).add(at.z.mul(5))).mul(u.snare).mul(u.motion).mul(0.06), 0, 0));
+    return (texture3D(solid, shaken.div(box).mul(0.5).add(0.5)) as Node).level(0).r;
+  };
   /** Which way is out of the metal. */
   const outward = (p: Node): Node => {
     const e = 0.055;

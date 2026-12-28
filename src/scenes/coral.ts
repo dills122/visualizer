@@ -71,7 +71,9 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const show = new NodeMaterial();
   show.fragmentNode = Fn(() => {
-    const at = uv();
+    // A snare shakes the dish like jelly, in quick narrow waves.
+    const still = uv().sub(0.5).mul(vec2(u.aspect, 1)).toVar();
+    const at = uv().add(vec2(sin(still.y.mul(44)), sin(still.x.mul(44))).mul(u.snare).mul(u.motion).mul(0.011)).toVar();
     const p = at.sub(0.5).mul(vec2(u.aspect, 1)).toVar();
     const px = vec2(1.2).div(size).div(vec2(u.aspect, 1)).toVar();
     const read = (x: number, y: number): Node => dish.picture.sample(at.add(px.mul(vec2(x, y)))).rg;

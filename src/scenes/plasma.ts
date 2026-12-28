@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, dot, exp, float, floor, hash, length, max, mix, mod, normalize, pow, select, sin, smoothstep, sqrt, square, step, uniform, uniformArray, uv, vec2, vec3, vec4, Loop } from '../render/tsl';
+import { Fn, cos, dot, exp, float, floor, hash, length, max, mix, mod, normalize, pow, select, sin, smoothstep, sqrt, square, step, uniform, uniformArray, uv, vec2, vec3, vec4, Loop } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -62,10 +62,12 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const seed = vec3(i.mul(3.1), i.mul(1.7), crawl);
     const bend = swirl3(way.mul(r).mul(1.8).add(seed), crawl.mul(0.8)).mul(0.2);
     const crackle = swirl3(way.mul(r).mul(7.5).add(seed.yzx), crawl.mul(2.1)).mul(u.high.mul(0.05).add(0.034));
+    // A snare kinks every filament into a zigzag, there and gone.
+    const kink = vec3(sin(s.mul(41).add(i)), sin(s.mul(37).add(i.mul(2))), cos(s.mul(43))).mul(u.snare).mul(u.motion).mul(0.085);
     // Branches spread from where they fork, and each ends on the glass by itself.
     const past = s.sub(fork(copy)).max(0);
     const aside = vec3(hash(copy.add(31)), hash(copy.add(57)), hash(copy.add(91))).sub(0.5).mul(twig(copy).min(1)).mul(past).mul(2.3);
-    const p = way.mul(r).add(bend.add(crackle).mul(free)).add(aside).toVar();
+    const p = way.mul(r).add(bend.add(crackle).add(kink).mul(free)).add(aside).toVar();
     // Whatever bends it, a filament stays between the ball and the glass, until a drop lets it out.
     return p.mul(r.div(max(length(p), 0.05)));
   };

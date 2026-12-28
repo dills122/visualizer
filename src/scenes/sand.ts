@@ -1,5 +1,5 @@
 import { AdditiveBlending, Mesh, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, Scene as Graph, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cos, dot, exp, float, hash, instanceIndex, instancedArray, int, length, log, max, mix, mod, positionGeometry, sin, smoothstep, sqrt, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, abs, cos, dot, exp, float, floor, hash, instanceIndex, instancedArray, int, length, log, max, mix, mod, positionGeometry, sin, smoothstep, sqrt, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -80,7 +80,10 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const hop = vec2(cos(angle), sin(angle)).mul(sqrt(chance(2))).mul(loose.mul(shake).add(0.012).add(kick.mul(0.11)));
     const slope = here.yz;
     const down = slope.mul(here.x).negate().div(max(length(slope), 2)).mul(0.42).mul(shake.mul(0.7).add(0.3));
-    const move = hop.mul(sqrt(u.dt)).mul(0.62).add(down.mul(u.dt)).toVar();
+    // A snare rakes the sand: strips of it are jerked to the left and right by turns.
+    const strip = mod(floor(p.y.mul(7)), 2).mul(2).sub(1);
+    const raked = vec2(strip, 0).mul(u.snare.mul(u.snare)).mul(u.motion).mul(chance(9).mul(0.7).add(0.3)).mul(4);
+    const move = hop.mul(sqrt(u.dt)).mul(0.62).add(down.add(raked).mul(u.dt)).toVar();
     p.addAssign(move);
     // Whatever leaves one side comes back at the other.
     p.assign(mod(p.add(half()), half().mul(2)).sub(half()));

@@ -4,6 +4,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { MusicState } from '../music/tracker';
 import type { Scene } from '../scenes/scene';
 import { SCENES } from '../scenes';
+import { Guard } from './guard';
 import { grain } from './noise';
 import { rehearse } from './rehearse';
 import { Shelf } from './shelf';
@@ -11,7 +12,7 @@ import type { Rgb } from './palette';
 import type { Node } from './tsl';
 import { MusicUniforms } from './uniforms';
 
-export interface StageOptions { forceWebGL: boolean; reducedMotion?: boolean; quality?: 'high' | 'low'; onLost?: (reason: unknown) => void }
+export interface StageOptions { forceWebGL: boolean; reducedMotion?: boolean; quality?: 'high' | 'low'; /** Off only to see what the guard does. */ guarded?: boolean; onLost?: (reason: unknown) => void }
 
 /** Scenes kept ready. Each holds several full-size pictures in graphics memory. */
 const KEEP = 5;
@@ -37,7 +38,9 @@ export class Stage {
   /** What was on show when another scene was chosen halfway through a blend. Two, as one may be blended into the other. */
   private readonly held = [emptyTarget(), emptyTarget()];
   private readonly mixer: QuadMesh;
-  private readonly pipeline: RenderPipeline;
+  private readonly grade: RenderPipeline;
+  private readonly guard: Guard | null;
+  private readonly show: RenderPipeline | null = null;
   private readonly glow: ReturnType<typeof bloom>;
 
   static async create(canvas: HTMLCanvasElement, opts: StageOptions): Promise<Stage> {
@@ -48,6 +51,7 @@ export class Stage {
       opts.onLost?.(new Error(`${info.api} Device Lost: ${info.message}`));
     };
     await renderer.init();
+    renderer.frameAutoUpdate = false; // the glow is drawn once a frame, and `render` knows best when one begins
     return new Stage(renderer, opts);
   }
 
@@ -63,8 +67,14 @@ export class Stage {
 
     const image = texture(this.mixed.texture) as Node;
     this.glow = bloom(image, 0.5, 0.65, 0.55);
-    this.pipeline = new RenderPipeline(renderer);
-    this.pipeline.outputNode = this.gradeNode(image, this.glow as Node);
+    this.grade = new RenderPipeline(renderer);
+    this.grade.outputNode = this.gradeNode(image, this.glow as Node);
+    this.guard = opts.guarded === false ? null : new Guard();
+    if (this.guard) {
+      this.grade.outputColorTransform = false; // goes into a picture first, and only then on the screen
+      this.show = new RenderPipeline(renderer);
+      this.show.outputNode = this.guard.output;
+    }
   }
 
   get sceneName(): string | null {
@@ -142,6 +152,7 @@ export class Stage {
     const h = Math.max(2, Math.round(height * scale));
     this.renderer.setSize(w, h, false);
     this.mixed.setSize(w, h);
+    this.guard?.resize(w, h);
     this.uniforms.resolution.value.set(w, h);
     this.uniforms.aspect.value = w / h;
     for (const scene of this.scenes.values()) scene.resize(w, h);
@@ -149,6 +160,7 @@ export class Stage {
 
   render(m: MusicState): void {
     if (!this.current) return;
+    this.renderer.updateFrame(m.dt);
     this.uniforms.update(m);
     this.bringOn(m);
     this.current.update(m, this.renderer);
@@ -162,7 +174,14 @@ export class Stage {
     this.mixer.render(this.renderer);
     this.renderer.setRenderTarget(null);
     this.glow.strength.value = 0.42 + 0.25 * m.drop;
-    this.pipeline.render();
+    if (this.guard) {
+      this.renderer.setRenderTarget(this.guard.picture);
+      this.grade.render();
+      this.guard.watch(this.renderer, m.dt);
+      this.show!.render();
+    } else {
+      this.grade.render();
+    }
     if (this.incoming && this.blend.value >= 1) this.finishBlend();
   }
 

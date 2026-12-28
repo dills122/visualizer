@@ -131,6 +131,17 @@ async function keyboardAndErrors() {
   await page.close();
 }
 
+/** The controls hide after three seconds, which a slow machine can take to click. Moving the mouse brings them back. */
+async function press(page, what) {
+  for (let tries = 0; ; tries++) {
+    await page.mouse.move(200 + tries, 300);
+    try {
+      return await what.click({ timeout: 2500 });
+    } catch (error) {
+      if (tries >= 8) throw error;
+    }
+  }
+}
 async function phone() {
   const page = await open(390, 844);
   await page.waitForTimeout(1500);
@@ -141,8 +152,7 @@ async function phone() {
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'shots/ui-phone-playing.png' });
   check('nothing runs off the side at 390, playing', (await overflow(page)).length === 0, (await overflow(page)).join());
-  await page.mouse.move(200, 300); // the controls may have hidden by now
-  await page.locator('[data-do=scenes]').click();
+  await press(page, page.locator('[data-do=scenes]'));
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'shots/ui-phone-scenes.png' });
   check('nothing runs off the side at 390, choosing a scene', (await overflow(page)).length === 0, (await overflow(page)).join());
@@ -477,8 +487,10 @@ async function changesOnDrop() {
   await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause', 20000);
   // The test song drops at 30 seconds.
   await page.locator('.seek').evaluate((e) => { e.value = 12; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
-  const changed = await until(async () => (await showing(page)) !== 'Swarm', 30000);
-  check('the scene changes by itself on the drop', changed, `at ${await text(page, '.time')}`);
+  // As long as the song takes to get there, which is long on a slow machine
+  const past = async () => { const [minutes, seconds] = (await text(page, '.time')).split(':'); return minutes * 60 + parseInt(seconds, 10) >= 35; };
+  await until(async () => (await showing(page)) !== 'Swarm' || (await past()), 80000);
+  check('the scene changes by itself on the drop', (await showing(page)) !== 'Swarm', `at ${await text(page, '.time')}`);
   await page.close();
 }
 
