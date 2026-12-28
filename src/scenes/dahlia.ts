@@ -45,7 +45,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   // Every petal that moves shows a bright tip against a dark base, so quick movement flickers.
   const kick = u.heardSoftly(float(0.05), out.mul(0.95));
   const voice = u.heardSoftly(chance.mul(0.7).add(0.2), out.mul(0.6));
-  const swing = kick.mul(0.3);
+  const swing = kick.mul(0.22);
 
   const radial = vec3(cos(angle), 0, sin(angle));
   const sideways = vec3(sin(angle).negate(), 0, cos(angle));
@@ -54,7 +54,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const alongDirection = radial.mul(cos(lift)).add(vec3(0, 1, 0).mul(sin(lift)));
   const faceDirection = vec3(0, 1, 0).mul(cos(lift)).sub(radial.mul(sin(lift)));
   const base = radial.mul(out.mul(RADIUS)).add(vec3(0, 1, 0).mul(float(1).sub(out.mul(out)).mul(DOME)));
-  const size = mix(0.4, 1.35, smoothstep(0, 0.7, out)).mul(kick.mul(0.16).add(voice.mul(0.14)).add(0.92)).mul(smoothstep(0, 0.02, age));
+  const size = mix(0.4, 1.35, smoothstep(0, 0.7, out)).mul(kick.mul(0.08).add(voice.mul(0.06)).add(0.92)).mul(smoothstep(0, 0.02, age));
 
   const petal = (s: Node, t: Node): Node => {
     // Broad toward the end, then rounding quickly to a small point.
@@ -135,11 +135,11 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     name: 'dahlia',
     output: target.texture,
     update(m: MusicState, renderer: WebGPURenderer) {
-      grown += Math.min(Math.max(0, m.flow - (lastFlow ?? m.flow)) * 24, m.dt * 16); // any faster and passing petals flicker
+      grown += Math.min(Math.max(0, m.flow - (lastFlow ?? m.flow)) * 24, m.dt * 8); // any faster and passing petals flicker
       lastFlow = m.flow;
       newest.value = (Math.floor(grown) * GOLDEN) % TAU;
       growing.value = grown % 1;
-      const wanted = Math.min(1, 0.05 + 0.85 * m.intensity + 0.3 * m.drop);
+      const wanted = Math.min(0.8, 0.05 + 0.85 * m.intensity + 0.3 * m.drop); // fully flat, every petal would glare
       open.value += (wanted - open.value) * (started ? 1 - Math.exp(-m.dt / 0.8) : 1);
       started = true;
 

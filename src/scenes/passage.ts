@@ -59,7 +59,7 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     Loop(steps, () => {
       found.assign(map(eye.add(ray.mul(travelled))));
       // Light in the air near the walls, brightest where a beat is passing.
-      const beat = u.heard(0.05, travelled.div(PULSE_SPEED));
+      const beat = u.heardSoftly(0.05, travelled.div(PULSE_SPEED));
       glow.addAssign(pow(beat, 3).mul(0.0011).div(found.x.add(0.006)).mul(exp(travelled.mul(-0.28))));
       If(found.x.lessThan(travelled.mul(0.0012).add(0.0004)).or(travelled.greaterThan(14)), () => { Break(); });
       travelled.addAssign(found.x.mul(0.9));
@@ -77,11 +77,11 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     const mist = exp(travelled.mul(-0.24)).toVar();
     const seam = found.y;
     const tone = smoothstep(0.05, 1.1, found.z).mul(0.5).add(sin(at.z.mul(0.5)).mul(0.1)).add(0.17);
-    const beatHere = u.heard(0.05, travelled.div(PULSE_SPEED)).toVar();
+    const beatHere = u.heardSoftly(0.05, travelled.div(PULSE_SPEED)).toVar();
     // Lines engraved at even depths of the folding. Each answers to its own pitch.
     const depth = log(found.z.add(0.02)).mul(2.6).toVar();
     const line = smoothstep(0.1, 0.02, abs(fract(depth).sub(0.5))).mul(exp(travelled.mul(-0.75)));
-    const voiceHere = u.heard(fract(floor(depth).mul(0.37)).mul(0.7).add(0.2), travelled.div(PULSE_SPEED)).toVar();
+    const voiceHere = u.heardSoftly(fract(floor(depth).mul(0.37)).mul(0.7).add(0.2), travelled.div(PULSE_SPEED)).toVar();
 
     const colour = u.palette(tone).mul(pow(lamp, 1.5).mul(1.5).add(side.mul(0.75)).add(0.03)).mul(pow(crevice, 2.2)).toVar();
     colour.addAssign(u.palette(0.95).mul(pow(lamp, 24)).mul(0.3).mul(crevice));
@@ -92,7 +92,7 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
 
     const far = u.palette(float(0.03).add(u.level.mul(0.05)).add(pow(max(dot(ray, forward), 0), 24).mul(0.12)));
     colour.addAssign(far.mul(float(1).sub(mist)));
-    colour.addAssign(u.palette(0.62).mul(glow.min(1.6)).mul(u.intensity.mul(0.7).add(0.3)));
+    colour.addAssign(u.palette(0.62).mul(glow.min(1).mul(0.8)).mul(u.intensity.mul(0.7).add(0.3)));
     return vec4(colour.clamp(0, 12), 1);
   })();
 
@@ -107,7 +107,7 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     output: target.texture,
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
-      z += Math.max(0, m.flow - (lastFlow ?? m.flow)) * 0.85 * (0.4 + 0.6 * calm);
+      z += Math.min(Math.max(0, m.flow - (lastFlow ?? m.flow)) * 0.85, m.dt) * (0.4 + 0.6 * calm);
       lastFlow = m.flow;
       eye.value.set(pathX(z), pathY(z), z);
       ahead.value.set(pathX(z + 0.9), pathY(z + 0.9), z + 0.9);

@@ -165,6 +165,17 @@ async function mouseThenKeyboard() {
   await page.locator('.seek').focus();
   await page.keyboard.press('ArrowLeft');
   check('arrows on the seek bar itself move 5 s too', await until(async () => Math.abs((await at(page)) - before) < 0.3), await at(page));
+  const covered = [];
+  for (const width of [1440, 1361, 1360, 1200, 1024, 800, 641, 640, 390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    covered.push(...await page.evaluate((w) => [...document.querySelectorAll('.deck button, .deck input')].filter((e) => {
+      const r = e.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return r.width > 0 && !e.contains(top) && !top?.contains(e.closest('label'));
+    }).map((e) => `${w}: ${e.getAttribute('aria-label') ?? e.textContent}`), width));
+  }
+  check('no control covers another at any width', covered.length === 0, covered.join(', '));
+  await page.setViewportSize({ width: 1200, height: 700 });
   await page.locator('[data-do=next]').click();
   await playing(page);
   await page.keyboard.press('Space');

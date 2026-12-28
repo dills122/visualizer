@@ -6,6 +6,7 @@
 // --calm is what people who ask their system for reduced motion get.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { ACROSS, DOWN, flashingArea } from './flashing.ts';
 import { launch, serve } from './harness.mjs';
 
 const { values: o } = parseArgs({ options: {
@@ -24,7 +25,7 @@ page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.te
 await page.route('**/__blank', (r) => r.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }));
 await page.goto(`${server.url}__blank`);
 
-const result = await page.evaluate(async ({ o, width, height }) => {
+const result = await page.evaluate(async ({ o, width, height, across, down }) => {
   const [{ Stage }, { Analyzer }, { MusicTracker }, { PALETTES }, signals] = await Promise.all([
     import('/src/render/stage.ts'), import('/src/audio/analyzer.ts'), import('/src/music/tracker.ts'),
     import('/src/render/palette.ts'), import('/test/signals.ts'),
@@ -52,7 +53,7 @@ const result = await page.evaluate(async ({ o, width, height }) => {
   const moments = o.flash ? [from + 5] : labels.map((a) => names[a] ?? Number(a)).sort((a, b) => a - b);
   const shots = [];
   const light = [];
-  const small = new OffscreenCanvas(48, 27).getContext('2d', { willReadFrequently: true });
+  const small = new OffscreenCanvas(across, down).getContext('2d', { willReadFrequently: true });
   let rendered = 0;
   const started = performance.now();
   tracker.add(frames);
@@ -63,8 +64,8 @@ const result = await page.evaluate(async ({ o, width, height }) => {
     stage.render(m);
     rendered++;
     if (o.flash && t >= from) { // the first second is for the scene to settle
-      small.drawImage(canvas, 0, 0, 48, 27);
-      const d = small.getImageData(0, 0, 48, 27).data;
+      small.drawImage(canvas, 0, 0, across, down);
+      const d = small.getImageData(0, 0, across, down).data;
       const cell = [];
       for (let i = 0; i < d.length; i += 4) {
         const l = [d[i], d[i + 1], d[i + 2]].map((v) => (v / 255) ** 2.2);
@@ -78,7 +79,7 @@ const result = await page.evaluate(async ({ o, width, height }) => {
     await new Promise((f) => setTimeout(f, 0));
   }
   return { backend: stage.backend, shots, light, msPerFrame: (performance.now() - started) / rendered, labels: labels.sort((a, b) => (names[a] ?? Number(a)) - (names[b] ?? Number(b))) };
-}, { o, width, height });
+}, { o, width, height, across: ACROSS, down: DOWN });
 
 mkdirSync(o.out, { recursive: true });
 result.shots.forEach((url, i) => {
@@ -88,32 +89,10 @@ result.shots.forEach((url, i) => {
 });
 console.log(`${o.scene} on ${result.backend}: ${result.msPerFrame.toFixed(0)} ms a frame in software`);
 if (o.flash) {
-  // A flash is a rise and a fall of 10% or more in relative luminance. The guideline (WCAG 2.3.1) allows three
-  // a second, or more in less than a quarter of any 10 degrees of view: about a third of the screen each way.
-  const [across, down, wide, high] = [48, 27, 16, 9];
-  const turns = Array.from({ length: across * down }, (_, c) => {
-    let low = Infinity, high = -Infinity, direction = 0;
-    const at = [];
-    for (const [t, values] of result.light) {
-      const v = values[c];
-      if (direction >= 0) { high = Math.max(high, v); if (high - v >= 0.1 && v < 0.8) { at.push(t); direction = -1; low = v; } }
-      if (direction <= 0) { low = Math.min(low, v); if (v - low >= 0.1 && low < 0.8) { if (direction < 0) at.push(t); direction = 1; high = v; } }
-    }
-    return at;
-  });
-  let [worst, whole] = [0, 0];
-  for (const [t] of result.light) {
-    const flashing = turns.map((at) => (at.filter((x) => x >= t && x < t + 1).length > 6 ? 1 : 0));
-    whole = Math.max(whole, flashing.reduce((a, b) => a + b, 0) / flashing.length);
-    for (let y = 0; y + high <= down; y += 3) for (let x = 0; x + wide <= across; x += 4) {
-      let sum = 0;
-      for (let j = 0; j < high; j++) for (let i = 0; i < wide; i++) sum += flashing[(y + j) * across + x + i];
-      worst = Math.max(worst, sum / (wide * high));
-    }
-  }
+  const worst = flashingArea(result.light);
   const ok = worst < 0.25;
   const what = o.track ? `track ${o.track} from ${o.from} s` : `${o.strobe} BPM`;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${o.scene}${o.calm ? ', calm' : ''}, ${what}: flashing more than three times a second in ${(worst * 100).toFixed(0)}% of the worst part (limit 25%), ${(whole * 100).toFixed(0)}% of the screen`);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${o.scene}${o.calm ? ', calm' : ''}, ${what}: ${(worst * 100).toFixed(0)}% of the worst part of the view flashes more than three times a second (limit 25%)`);
   if (!ok) process.exitCode = 1;
 }
 if (problems.length) { console.log('PROBLEMS\n' + [...new Set(problems)].join('\n').slice(0, 3000)); process.exitCode = 1; }

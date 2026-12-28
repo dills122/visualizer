@@ -103,10 +103,10 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const size = max(float(0.0085).add(chance(8).mul(0.006)).mul(quality === 'high' ? 1 : 1.6), pixel).add(blur.mul(chance(9).mul(0.6).add(0.4)));
   material.positionNode = at;
   material.scaleNode = vec2(size);
-  const glint = pow(chance(10), 30).mul(u.hat).mul(pow(hash(instanceIndex.add(floor(u.clock.mul(18)).mul(31))), 3)).mul(60);
+  const glint = pow(chance(10), 30).mul(u.hat).mul(pow(hash(instanceIndex.add(floor(u.clock.mul(18)).mul(31))), 3)).mul(30);
   const tone = min(speed.mul(0.13), 0.35).add(sin(length(at).mul(1.7).sub(u.flow.mul(0.6))).mul(0.17)).add(chance(11).mul(0.14)).add(0.42);
   const sharp = float(0.011).div(size);
-  const energy = sharp.mul(sharp).mul(quality === 'high' ? 0.42 : 1).mul(u.level.mul(0.5).add(0.55)).mul(smoothstep(0.4, 1.4, depth));
+  const energy = sharp.mul(sharp).mul(quality === 'high' ? 0.42 : 0.7).mul(u.level.mul(0.3).add(0.5)).mul(smoothstep(0.4, 1.4, depth));
   const disc = smoothstep(1, 0.55, length(uv().sub(0.5)).mul(2));
   material.colorNode = vec4(u.palette(tone).mul(energy.mul(glint.add(1))).mul(disc), 1);
   material.opacityNode = float(1);

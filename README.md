@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-It uses WebGPU where the browser has it and WebGL 2 elsewhere. Add `?backend=webgl` to the address to force WebGL.
+It needs Node 22.18 or newer. It uses WebGPU where the browser has it and WebGL 2 elsewhere. Add `?backend=webgl` to the address to force WebGL.
 
 ## Shortcuts
 
@@ -37,10 +37,13 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 
 - `src/audio/` turns samples into features: band levels, onsets, a beat grid, intensity and drops. It runs on
   the audio thread and does not know where the sound comes from.
-- `src/music/tracker.ts` lines those features up with what is reaching the listener's ears, so visuals stay on
-  the beat even through wireless headphones. It also limits full-screen flashes to three a second.
+- `src/music/tracker.ts` lines those features up with what is reaching the listener's ears, so visuals can
+  allow for slow wireless headphones, as far as the browser reports their delay. It also limits full-screen
+  flashes to three a second and counts 32-beat phrases from the first sound or the latest drop.
 - `src/scenes/` has one file per scene. A scene sees only `MusicState` and draws into its own texture.
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain.
+- `src/show.ts` draws every frame, lowers the resolution if the machine cannot keep up, and starts again if the
+  graphics driver restarts.
 - `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat.
 
 **To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`.
@@ -58,11 +61,27 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
 | `node tools/listen.mjs song.mp3` | Prints the tempo, energy and drops heard in any audio file (needs ffmpeg) |
-| `npm run shoot -- --scene ink --flash` | Measures how much of the screen flashes under a very fast beat |
+| `npm run shoot -- --scene ink --flash` | Measures flashing against the limit in WCAG 2.3.1, under a very fast beat, or a bundled track with `--track 0 --from 37` |
 
-The browser checks need Playwright with Chromium.
+The browser checks use Playwright, which `npm install` adds. It needs its own browser once:
+
+```bash
+npx playwright install chromium
+```
+
+`npm run check:ui -- phone desktop` runs only the named groups of page checks.
+
+## Not tested yet
+
+Everything so far ran in Chromium on Linux, drawing without a graphics card. These are still open:
+
+- speed and smoothness on real graphics cards, laptops and phones, and how long the page takes to start on them
+- Safari and Firefox
+- timing through real wireless headphones: browsers differ in how well they report the delay
+- flashing is measured from small pictures of a few moments, which is a guide and not a medical guarantee
 
 ## Credits
 
-Tracks and their licenses are listed in [CREDITS.md](CREDITS.md). The typeface is
+Tracks and their licenses are listed in [CREDITS.md](CREDITS.md), which the page also shows under “Credits and
+licenses”. The typeface is
 [Archivo](https://github.com/Omnibus-Type/Archivo), under the SIL Open Font License.
