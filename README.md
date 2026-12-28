@@ -49,6 +49,7 @@ sharing the entire screen with its sound lets it follow a music app as well.
 | Magma | A lake of magma whose crust cracks to the bass and shatters at a drop |
 | Frost | A snow crystal that remembers the music it froze to, and shatters at a drop |
 | Mercury | Weightless liquid metal that takes one form after another and mirrors itself |
+| Slime | Three colonies of slime mould, spinning nets of veins that a drop blows apart |
 | Aurora | Northern lights over water, for the quiet parts |
 
 ## Run it

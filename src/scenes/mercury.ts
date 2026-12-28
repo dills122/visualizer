@@ -124,8 +124,8 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
         q.assign(eye.add(ray.mul(t)));
         const n = outward(q).toVar();
         // The sound itself shivers across the skin, low notes in long waves and high ones in fine ones.
-        const shiver = swirl3(q.mul(5.5), u.flow.mul(1.6)).mul(u.heard(0.16, length(q).mul(0.3)).mul(0.13).add(0.02))
-          .add(swirl3(q.mul(15), u.flow.mul(2.6)).mul(u.heard(0.6, length(q).mul(0.3)).mul(0.05)));
+        const shiver = swirl3(q.mul(5.5), u.flow.mul(1.6)).mul(u.heardSoftly(0.16, length(q).mul(0.3)).mul(0.12).add(0.02))
+          .add(swirl3(q.mul(15), u.flow.mul(2.6)).mul(u.heardSoftly(0.6, length(q).mul(0.3)).mul(0.05)));
         n.assign(normalize(n.add(shiver.mul(u.motion))));
         const bounced = reflect(ray, n).toVar();
         const facing = max(dot(n, ray.negate()), 0).toVar();
@@ -185,7 +185,7 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
       eye.value.set(Math.sin(Math.sin(orbit) * 0.5) * far, 0.35 * Math.sin(orbit * 0.7) + 0.12, Math.cos(Math.sin(orbit) * 0.5) * far);
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.5) / columns, (((frame * 3) % 8) / 8 - 0.5) / rows);
-      fresh.value = first ? 1 : afterglow(m.dt, 0.035);
+      fresh.value = first ? 1 : afterglow(m.dt, 0.055);
       first = false;
       canvas.advance(renderer, () => quad.render(renderer));
     },
