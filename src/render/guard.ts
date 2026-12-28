@@ -197,7 +197,8 @@ export class Guard {
     // by its purity, one that wavers a little in hue would seem to come and go.
     const pureNow = both.z.greaterThan(0.5).toVar();
     const pure = pureNow.or(last.w.greaterThan(1.5)).toVar();
-    const counts = min(far, v).lessThan(0.8).and(kind.lessThan(0.5).or(pure)).toVar();
+    // White may flicker where it is never darker than this, but red may not.
+    const counts = select(kind.lessThan(0.5), min(far, v).lessThan(0.8), pure).toVar();
     const turned = back.greaterThanEqual(mix(float(STEP[0]), STEP[1], kind)).and(counts).toVar();
     const begins = turned.not().and(back.greaterThan(mix(float(BEGUN[0]), BEGUN[1], kind))).and(counts);
     const flags = select(begins, 1, 0).add(select(select(turned, pureNow, pure), 2, 0));

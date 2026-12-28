@@ -29,6 +29,8 @@ const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guar
     'red strobe': (x, y, t) => [1.5 * onOff(t, 5), 0, 0],
     // Pure red that grows orange before it is cut off, so that it is not pure where it is reddest. Too dim to flash by its light.
     'red that grows hot': (x, y, t) => [[0.1, 0, 0], [0.2, 0.065, 0], [0, 0, 0], [0, 0, 0]][Math.floor((t * 5 % 1) * 4)],
+    // White this bright may flicker, but not red.
+    'glaring red': (x, y, t) => [onOff(t, 5) ? 30 : 2.2, 0, 0],
     'strobe in a corner': (x, y, t) => Array(3).fill(x < 0.5 && y < 0.5 ? 0.03 + 2 * onOff(t, 5) : 0.6),
     stutter: (x, y, t) => Array(3).fill((t * 3.7 + 0.5 + 0.4 * Math.sin(4 * t)) % 1 < 0.3 + 0.2 * Math.sin(7 * t) ? 0.7 : 0.1),
     'scattered strobe': (x, y, t) => Array(3).fill((Math.floor(x * 24) * 5 + Math.floor(y * 13) * 3) % 17 < 7 ? 0.1 + onOff(t, 4) : 0.2),
@@ -87,7 +89,7 @@ await Promise.all(['webgpu', 'webgl'].filter((b) => b.includes(only)).map(async 
     await page.close();
     return films;
   };
-  for (const [name, measure] of [['strobe', flashes], ['fast strobe', flashes], ['checkered strobe', flashes], ['red strobe', redFlashingArea], ['red that grows hot', redFlashingArea], ['stutter', flashes], ['scattered strobe', flashes], ['strobe in a corner', flashes]].filter(([name]) => name.includes(one))) {
+  for (const [name, measure] of [['strobe', flashes], ['fast strobe', flashes], ['checkered strobe', flashes], ['red strobe', redFlashingArea], ['red that grows hot', redFlashingArea], ['glaring red', redFlashingArea], ['stutter', flashes], ['scattered strobe', flashes], ['strobe in a corner', flashes]].filter(([name]) => name.includes(one))) {
     const [free, guarded] = await both(name);
     const [before, after] = [measure(free), measure(guarded)];
     check(`${backend}: a ${name} is held back`, before > 0.3 && after < 0.2, `${percent(before)} of the view flashes unguarded, ${percent(after)} guarded`);
