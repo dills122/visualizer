@@ -8,7 +8,7 @@
 // --calm is what people who ask their system for reduced motion get.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { ACROSS, DOWN, flashingArea } from './flashing.ts';
+import { ACROSS, DOWN, flashingArea, redFlashingArea } from './flashing.ts';
 import { launch, serve } from './harness.mjs';
 
 const { values: o } = parseArgs({ options: {
@@ -79,8 +79,7 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
       const d = small.getImageData(0, 0, across, down).data;
       const cell = [];
       for (let i = 0; i < d.length; i += 4) {
-        const l = [d[i], d[i + 1], d[i + 2]].map((v) => (v / 255) ** 2.2);
-        cell.push(0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]);
+        cell.push([d[i], d[i + 1], d[i + 2]].map((v) => (v / 255) ** 2.2));
       }
       light.push([t, cell]);
     }
@@ -100,11 +99,14 @@ result.shots.forEach((url, i) => {
 });
 console.log(`${o.scene} on ${result.backend}: ${result.msPerFrame.toFixed(0)} ms a frame in software`);
 if (o.flash) {
-  const worst = flashingArea(result.light);
-  const ok = worst < 0.25;
+  const light = flashingArea(result.light.map(([t, cells]) => [t, cells.map(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b)]));
+  const red = redFlashingArea(result.light);
   const what = o.track ? `track ${o.track} from ${o.from} s` : `${o.strobe} BPM`;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${o.scene}${o.calm ? ', calm' : ''}, ${what}: ${(worst * 100).toFixed(0)}% of the worst part of the view flashes more than three times a second (limit 25%)`);
-  if (!ok) process.exitCode = 1;
+  for (const [kind, worst] of [['flashes', light], ['flashes in pure red', red]]) {
+    const ok = worst < 0.25;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${o.scene}${o.calm ? ', calm' : ''}, ${what}: ${(worst * 100).toFixed(0)}% of the worst part of the view ${kind} more than three times a second (limit 25%)`);
+    if (!ok) process.exitCode = 1;
+  }
 }
 if (problems.length) { console.log('PROBLEMS\n' + [...new Set(problems)].join('\n').slice(0, 3000)); process.exitCode = 1; }
 await browser.close();
