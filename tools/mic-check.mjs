@@ -86,7 +86,8 @@ async function timing() {
   });
   const last = r.seen.at(-1);
   check('the inputs have names, and one is in use', r.list.filter((i) => i.inUse).length === 1, JSON.stringify(r.list.map((i) => [i.name, i.inUse])));
-  check('the tempo is found across the room', last.locked && Math.abs(last.bpm - BPM) < 2.5, `${last.bpm.toFixed(1)} BPM, locked ${Math.round((100 * r.seen.filter((x) => x.locked).length) / r.seen.length)}% of the time`);
+  const locked = r.seen.filter((x) => x.locked).length / r.seen.length;
+  check('the tempo is found across the room', locked > 0.8 && Math.abs(last.bpm - BPM) < 2.5, `${last.bpm.toFixed(1)} BPM, ${Math.round(locked * 100)}% of the time`);
   // Where in the file that stretch is.
   let [best, place] = [-Infinity, 0];
   for (let at = 0; at + 1024 < sound.length; at++) {
