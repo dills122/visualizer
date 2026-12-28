@@ -14,6 +14,26 @@ export type LightFrame = [time: number, cells: number[]];
 /** A time, and how much red, green and blue light every cell gives, from 0 to 1. */
 export type RedFrame = [time: number, cells: [r: number, g: number, b: number][]];
 
+const LIGHT = Float32Array.from({ length: 256 }, (_, code) => (code / 255) ** 2.2);
+
+/**
+ * How much red, green and blue light every cell of a picture gives, from its pixels. Shrinking the picture instead would
+ * average their codes and not their light, and take fine detail that blurs for a change in brightness.
+ */
+export function cellLight(pixels: Uint8ClampedArray, width: number, height: number): [r: number, g: number, b: number][] {
+  const cells = Array.from({ length: ACROSS * DOWN }, (): [number, number, number] => [0, 0, 0]);
+  const count = new Uint32Array(ACROSS * DOWN);
+  for (let y = 0, i = 0; y < height; y++) {
+    const row = Math.floor((y * DOWN) / height) * ACROSS;
+    for (let x = 0; x < width; x++, i += 4) {
+      const at = row + Math.floor((x * ACROSS) / width);
+      count[at]++;
+      for (let c = 0; c < 3; c++) cells[at][c] += LIGHT[pixels[i + c]];
+    }
+  }
+  return cells.map(([r, g, b], at) => [r / count[at], g / count[at], b / count[at]]);
+}
+
 interface Turn { t: number; way: 1 | -1 }
 
 /** The largest share of any part of the view that flashes together more than three times in a second. */

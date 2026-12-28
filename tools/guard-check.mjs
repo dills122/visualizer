@@ -17,9 +17,9 @@ const open = async () => {
 };
 
 /** The first four seconds of a made-up scene, as the light of every cell. */
-const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guarded, backend, across, down }) => {
-  const [{ Stage }, { MusicTracker }, { SCENES }, { DataTexture, FloatType, HalfFloatType, DataUtils, LinearFilter }] = await Promise.all([
-    import('/src/render/stage.ts'), import('/src/music/tracker.ts'), import('/src/scenes/index.ts'), import('/@id/three/webgpu'),
+const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guarded, backend }) => {
+  const [{ cellLight }, { Stage }, { MusicTracker }, { SCENES }, { DataTexture, FloatType, HalfFloatType, DataUtils, LinearFilter }] = await Promise.all([
+    import('/tools/flashing.ts'), import('/src/render/stage.ts'), import('/src/music/tracker.ts'), import('/src/scenes/index.ts'), import('/@id/three/webgpu'),
   ]);
   const onOff = (t, hz) => ((t * hz) % 1 < 0.5 ? 0 : 1);
   const pictures = {
@@ -49,21 +49,18 @@ const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guar
   stage.resize(192, 108);
   stage.setScene(name, 0);
   const m = { ...new MusicTracker({ reducedMotion: false }).update(0, 0), dt: 1 / 30 };
-  const small = new OffscreenCanvas(across, down).getContext('2d', { willReadFrequently: true });
+  const whole = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true });
   const light = [];
   for (let k = 0; k < 4 * 30; k++) {
     now = k / 30;
     stage.render({ ...m, time: now });
-    small.drawImage(canvas, 0, 0, across, down);
-    const d = small.getImageData(0, 0, across, down).data;
-    const cells = [];
-    for (let i = 0; i < d.length; i += 4) cells.push([d[i], d[i + 1], d[i + 2]].map((v) => (v / 255) ** 2.2));
-    light.push([now, cells]);
+    whole.drawImage(canvas, 0, 0);
+    light.push([now, cellLight(whole.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)]);
     if (k % 10 === 0) await new Promise((f) => setTimeout(f, 0));
   }
   SCENES.splice(SCENES.indexOf(listing), 1);
   return light;
-}, { name, guarded, backend, across: ACROSS, down: DOWN });
+}, { name, guarded, backend });
 
 const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const flashes = (f) => flashingArea(f.map(([t, cells]) => [t, cells.map(luminance)]));

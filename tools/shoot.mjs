@@ -10,7 +10,7 @@
 // --hours 12 starts as if the scene had already been on for so long, to see whether anything has worn out by then.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { ACROSS, DOWN, flashingArea, redFlashingArea } from './flashing.ts';
+import { flashingArea, redFlashingArea } from './flashing.ts';
 import { launch, serve } from './harness.mjs';
 
 const { values: o } = parseArgs({ options: {
@@ -29,8 +29,9 @@ page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.te
 await page.route('**/__blank', (r) => r.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }));
 await page.goto(`${server.url}__blank`);
 
-const result = await page.evaluate(async ({ o, width, height, across, down }) => {
-  const [{ Stage }, { Analyzer }, { MusicTracker }, { PALETTES }, signals] = await Promise.all([
+const result = await page.evaluate(async ({ o, width, height }) => {
+  const [{ cellLight }, { Stage }, { Analyzer }, { MusicTracker }, { PALETTES }, signals] = await Promise.all([
+    import('/tools/flashing.ts'),
     import('/src/render/stage.ts'), import('/src/audio/analyzer.ts'), import('/src/music/tracker.ts'),
     import('/src/render/palette.ts'), import('/test/signals.ts'),
   ]);
@@ -76,7 +77,7 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
   const moments = o.flash ? [from + 5] : labels.map((a) => names[a] ?? Number(a)).sort((a, b) => a - b);
   const shots = [];
   const light = [];
-  const small = new OffscreenCanvas(across, down).getContext('2d', { willReadFrequently: true });
+  const whole = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
   let rendered = 0;
   const started = performance.now();
   tracker.add(frames);
@@ -87,13 +88,8 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
     stage.render(m);
     rendered++;
     if (o.flash && t >= from) { // the first second is for the scene to settle
-      small.drawImage(canvas, 0, 0, across, down);
-      const d = small.getImageData(0, 0, across, down).data;
-      const cell = [];
-      for (let i = 0; i < d.length; i += 4) {
-        cell.push([d[i], d[i + 1], d[i + 2]].map((v) => (v / 255) ** 2.2));
-      }
-      light.push([t, cell]);
+      whole.drawImage(canvas, 0, 0);
+      light.push([t, cellLight(whole.getImageData(0, 0, width, height).data, width, height)]);
     }
     const due = moments.findIndex((x) => Math.abs(x - t) <= 0.5 / fps);
     if (labels.length && due >= 0 && !shots[due]) shots[due] = canvas.toDataURL('image/png');
@@ -101,7 +97,7 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
     await new Promise((f) => setTimeout(f, 0));
   }
   return { backend: stage.backend, shots, light, msPerFrame: (performance.now() - started) / rendered, labels: labels.sort((a, b) => (names[a] ?? Number(a)) - (names[b] ?? Number(b))) };
-}, { o, width, height, across: ACROSS, down: DOWN });
+}, { o, width, height });
 
 mkdirSync(o.out, { recursive: true });
 result.shots.forEach((url, i) => {

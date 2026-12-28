@@ -239,7 +239,7 @@ async function lostGraphics() {
   const page = await open(640, 360);
   const lose = () => page.evaluate(() => { const c = document.querySelector('#stage'); c.dataset.lost = '1'; c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); });
   const picture = async () => (await page.locator('#stage').screenshot()).toString('base64');
-  const replacement = () => until(() => page.evaluate(() => !document.querySelector('#stage').dataset.lost), 10000);
+  const replacement = () => until(() => page.evaluate(() => !document.querySelector('#stage').dataset.lost), 20000);
   await page.waitForTimeout(11000);
   await lose();
   const replaced = await replacement();
@@ -248,6 +248,14 @@ async function lostGraphics() {
   await page.waitForTimeout(1500);
   check('the picture comes back after the graphics are lost', replaced && (await picture()) !== first);
   await page.waitForTimeout(9000); // a loss soon after a restart counts as one that will keep happening
+  // However long the restart itself takes
+  await page.evaluate(() => {
+    const usual = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (...of) {
+      if (this.id === 'stage' && !this.dataset.slow) for (const until = performance.now() + 10_000, _ = (this.dataset.slow = '1'); performance.now() < until;);
+      return usual.apply(this, of);
+    };
+  });
   await lose();
   await replacement();
   await page.waitForTimeout(1500);

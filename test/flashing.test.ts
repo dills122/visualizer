@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ACROSS, DOWN, flashingArea, redFlashingArea, type LightFrame, type RedFrame } from '../tools/flashing';
+import { ACROSS, DOWN, cellLight, flashingArea, redFlashingArea, type LightFrame, type RedFrame } from '../tools/flashing';
 
 /** Five seconds at 30 fps; `light` gives the luminance of a cell at a time. */
 const film = (light: (t: number, x: number, y: number) => number): LightFrame[] =>
@@ -76,5 +76,29 @@ describe('measuring red flashes, which are riskier than others', () => {
 
   test('a small patch is allowed', () => {
     expect(redFlashingArea(redFilm((t, x) => (x < 2 ? swing(t, 5, RED, [0, 0, 0]) : [0, 0, 0])))).toBeLessThan(LIMIT);
+  });
+});
+
+describe('the light of a cell', () => {
+  const [w, h] = [ACROSS * 4, DOWN * 4];
+  const picture = (at: (x: number, y: number) => [number, number, number]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set([...at(x, y), 255], (y * w + x) * 4);
+    return cellLight(data, w, h);
+  };
+
+  test('is all that its pixels give, so stripes are as bright as the grey they blur into', () => {
+    const stripes = picture((x) => (x % 2 ? [255, 255, 255] : [0, 0, 0]));
+    const grey = picture(() => [186, 186, 186]); // gives half the light of white
+    expect(stripes).toHaveLength(ACROSS * DOWN);
+    expect(stripes[700][1]).toBeCloseTo(0.5, 2);
+    expect(grey[700][1]).toBeCloseTo(0.5, 2);
+  });
+
+  test('is told for each cell and colour', () => {
+    const cells = picture((x, y) => [x < 4 && y < 4 ? 255 : 0, 0, y >= h - 4 ? 255 : 0]);
+    expect(cells[0]).toEqual([1, 0, 0]);
+    expect(cells[1]).toEqual([0, 0, 0]);
+    expect(cells[ACROSS * DOWN - 1]).toEqual([0, 0, 1]);
   });
 });
