@@ -23,6 +23,7 @@ import { createMagma } from './magma';
 import { createMagnet } from './magnet';
 import { createMandala } from './mandala';
 import { createMarble } from './marble';
+import { createMarionette } from './marionette';
 import { createMeadow } from './meadow';
 import { createMercury } from './mercury';
 import { createNest } from './nest';
@@ -34,6 +35,7 @@ import { createPlatter } from './platter';
 import { createRails } from './rails';
 import { createRange } from './range';
 import { createSand } from './sand';
+import { createReadout } from './readout';
 import type { SceneFactory } from './scene';
 import { createScope } from './scope';
 import { createSilk } from './silk';
@@ -72,6 +74,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'phosphor', group: 'Classics', make: createPhosphor },
   { name: 'scope', group: 'Classics', make: createScope },
   { name: 'range', group: 'Classics', make: createRange },
+  { name: 'readout', group: 'Classics', make: createReadout },
   { name: 'magnet', group: 'Classics', make: createMagnet },
   { name: 'ensemble', group: 'Classics', make: createEnsemble },
   { name: 'undertow', group: 'Classics', make: createUndertow },
@@ -79,6 +82,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'lumen', group: 'Classics', make: createLumen },
   { name: 'rails', group: 'Classics', make: createRails },
   { name: 'platter', group: 'Classics', make: createPlatter },
+  { name: 'marionette', group: 'Classics', make: createMarionette },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
   { name: 'dive', group: 'Fractals', make: createDive },

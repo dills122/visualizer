@@ -43,6 +43,7 @@ more than about four seconds sounds like a fan to it.
 | Phosphor | Geiss: pure brightness, smeared along one flow after another, then coloured |
 | Scope | AVS superscopes: the sound wound around globes, tunnels and knots |
 | Range | Windows Media Player's bars, as a landscape that remembers |
+| Readout | The little spectrum displays of the old players, grown to fill the window: bars with falling caps, mist, flames, stripes, a voiceprint and lamps, each turning into the next |
 | Magnet | Magnetosphere, once the iTunes visualizer: charged motes round magnets, drawn in seven ways, from field lines to cut paper |
 | Ensemble | Synaesthesia: every tone is a star, as high as it sounds, where its instrument stands between the speakers. The singer is a bird, with a feather for each overtone |
 | Undertow | The first iTunes visualizer and its kin: smoke drawn along by one current after another, and a voice that pulls it in from the edges |
@@ -50,6 +51,7 @@ more than about four seconds sounds like a fan to it.
 | Lumen | Jeff Minter's light synthesizers: layers of pure light that bend and tint each other, and a voice with wings that bends them all |
 | Rails | The coasters people drew with AVS: a ride on rails that are laid at the horizon, out of the tune being sung |
 | Platter | The hidden picture show of the first PlayStation: ten patterns of hard, bright shapes that leave long trails |
+| Marionette | The dancers of the old players: a string puppet with a lantern for a head, who dances, sings along and falls asleep |
 
 | Fractals | |
 |---|---|
@@ -135,7 +137,8 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 - `src/render/uniforms.ts` gives every scene the last four seconds of sound: `heard(pitch, age)`, `heardSoftly(pitch, age)`
   and the live curve `wave(at)`. `sung(age)` is the melody itself, how strong and how high, and `sungSmoothly(age)` the
   same as a flowing line to draw. Use `heardSoftly` for light that covers much of the screen, so that it does not flicker,
-  and `tameRed` in `colour.ts` where much red moves.
+  and `tameRed` in `colour.ts` where much red moves. `singer` is a bright colour that nothing else in the palette has, for
+  whoever sings.
 - `src/render/feedback.ts` and `trace.ts` are what the classics were made of: a picture drawn from its own last frame,
   and a glowing line of sound.
 - `src/render/lights.ts` draws many small round lights at once.

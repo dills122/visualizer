@@ -26,6 +26,8 @@ The scenes were written for this project, on ideas other people worked out and s
   [Butterchurn](https://github.com/jberg/butterchurn). The sums for its warp are MilkDrop's.
 - Phosphor: [Geiss](https://github.com/geissomatik/geiss) by Ryan Geiss.
 - Scope: superscopes from [Advanced Visualization Studio](https://github.com/grandchild/vis_avs) by Nullsoft.
+- Readout: the spectrum display of Winamp by Nullsoft, and Bars and Waves and Musical Colors, which came with Microsoft's
+  Windows Media Player. Their looks were a starting point. None of their code or pictures are used.
 - Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group, for the motes and for the many ways of drawing them.
 - Ensemble: Synaesthesia by Paul Francis Harrison, for showing where each sound stands. Only the idea, none of its code.
 - Undertow: after G-Force by Andy O'Meara, which was also the first iTunes visualizer, Ambience and Battery in Windows Media
@@ -36,6 +38,7 @@ The scenes were written for this project, on ideas other people worked out and s
   by Dylan Fitterer, where a song becomes a road.
 - Platter: SoundScope, the picture show hidden in the CD player of Sony's first PlayStation, and Atari's Video Music of 1976
   by Robert Brown.
+- Marionette: the dancing figures people made for Winamp, MilkDrop and RealPlayer. The puppet itself is ours.
 - Flame: fractal flames by Scott Draves, after [flam3](https://github.com/scottdraves/flam3) and Electric Sheep.
 - Dive: perturbation by K. I. Martin, with rebasing by Zhuoran; sizes of the small copies after Robert Munafo and
   Claude Heiland-Allen.

@@ -311,7 +311,7 @@ async function manyScenes() {
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; Object.defineProperty(navigator, 'gpu', { value: undefined }); });
   await page.route('**/src/scenes/index.ts*', async (route) => {
     const response = await route.fetch();
-    const extra = `SCENES.push(...[...Array(40 - SCENES.length)].map((_, i) => ({ name: 'scene' + (10 + i), group: i % 2 ? 'Matter' : 'Trips', make: SCENES[0].make })));`;
+    const extra = `SCENES.push(...[...Array(50 - SCENES.length)].map((_, i) => ({ name: 'scene' + (10 + i), group: ["Matter", "Classics", "Trips"][i % 3], make: SCENES[0].make })));`;
     await route.fulfill({ response, body: `${await response.text()}\n${extra}` });
   });
   await page.goto(server.url);
@@ -332,7 +332,7 @@ async function manyScenes() {
       return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== b;
     }).map((b) => b.textContent));
     const scrolls = await page.evaluate(() => { const e = document.querySelector('.picker'); return e.scrollHeight > e.clientHeight + 1; });
-    check(`40 scenes can be picked at ${width} by ${height}`, missed.length === 0 && (!scrolls || height > width), `${missed.join() || 'all'}${scrolls ? ', scrolling' : ''}`);
+    check(`50 scenes can be picked at ${width} by ${height}`, missed.length === 0 && (!scrolls || height > width), `${missed.join() || 'all'}${scrolls ? ', scrolling' : ''}`);
   }
   await page.close();
 }

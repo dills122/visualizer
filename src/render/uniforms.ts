@@ -5,7 +5,7 @@ import type { Node } from './tsl';
 import { WAVE_POINTS } from '../audio/types';
 import type { MusicState } from '../music/tracker';
 import type { Rgb } from './palette';
-import { DYES, PALETTES, dyes } from './palette';
+import { DYES, PALETTES, dyes, singerOf } from './palette';
 
 const BINS = 64;
 const ROWS = 256;
@@ -44,6 +44,9 @@ export class MusicUniforms {
 
   private readonly stops = PALETTES[0].stops.map((c) => uniform(new Color(...c)));
   private readonly dyes = dyes(PALETTES[0].stops).map((c) => uniform(new Color(...c)));
+  /** A bright colour that nothing else in the palette has, for whoever sings. */
+  readonly singer = uniform(new Color(...singerOf(PALETTES[0].stops)));
+  private readonly wantedSinger = this.singer.value.clone();
   /** For each moment and pitch: how loud it was, and the average over the quarter second before. */
   private readonly rows = new Uint16Array(BINS * ROWS * 2);
   private readonly recent = Array.from({ length: SOFT_ROWS }, () => new Float32Array(BINS));
@@ -89,6 +92,7 @@ export class MusicUniforms {
   update(m: MusicState): void {
     this.dt.value = m.dt;
     this.motion.value += (this.wantedMotion - this.motion.value) * (1 - Math.exp(-m.dt / 0.5));
+    this.singer.value.lerp(this.wantedSinger, 1 - Math.exp(-m.dt / 0.5));
     this.clock.now += m.dt;
     this.flow.now = m.flow;
     for (const key of ['level', 'bass', 'mid', 'high', 'kick', 'hat', 'snare', 'lead', 'note', 'pitch', 'intensity', 'drop', 'flash'] as const) {
@@ -140,6 +144,7 @@ export class MusicUniforms {
   setPalette(stops: Rgb[]): void {
     stops.forEach((c, i) => this.stops[i].value.setRGB(...c));
     dyes(stops).forEach((c, i) => this.dyes[i].value.setRGB(...c));
+    this.wantedSinger.setRGB(...singerOf(stops)); // may leap across the wheel while palettes blend, so it eases over
   }
 
   /** How loud `pitch` (0 low, 1 high) was `age` seconds ago, 0..1. Works in vertex and fragment shaders. */
