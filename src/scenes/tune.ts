@@ -59,6 +59,11 @@ export class Tune {
     this.past.needsUpdate = true;
   }
 
+  /** Where the line itself is, -1..1. Unlike `height`, it stays there while nobody sings. */
+  get place(): number {
+    return this.line;
+  }
+
   hear(m: MusicState): void {
     const follow = (now: number, to: number, seconds: number, dt = m.dt) => now + (to - now) * (1 - Math.exp(-dt / seconds));
     // Whatever was sung while another scene played is not known here.

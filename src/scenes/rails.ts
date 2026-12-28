@@ -342,6 +342,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       used++;
     }
     stood.instanceCount = used * 2;
+    things.visible = used > 0;
     spots.send();
 
     let v = 0;

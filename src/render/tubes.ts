@@ -3,10 +3,10 @@ import { BufferGeometry, DynamicDrawUsage, InterleavedBuffer, InterleavedBufferA
 type Three = readonly [number, number, number];
 
 /** Numbers for every corner of a shape that are written anew in each frame, all in one buffer, since it is sent as a whole. */
-export function packed<Name extends string>(geometry: BufferGeometry, corners: number, sizes: Record<Name, number>, Buffer: typeof InterleavedBuffer = InterleavedBuffer): { numbers: Float32Array; stride: number; send: () => void } {
+export function packed<Name extends string>(geometry: BufferGeometry, corners: number, sizes: Record<Name, number>, Buffer: typeof InterleavedBuffer = InterleavedBuffer, own?: Float32Array): { numbers: Float32Array; stride: number; send: () => void } {
   const names = Object.keys(sizes) as Name[];
   const stride = names.reduce((sum, name) => sum + sizes[name], 0);
-  const numbers = new Float32Array(corners * stride);
+  const numbers = own ?? new Float32Array(corners * stride);
   const buffer = new Buffer(numbers, stride);
   buffer.setUsage(DynamicDrawUsage);
   let from = 0;

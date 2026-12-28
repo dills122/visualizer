@@ -49,6 +49,7 @@ more than about four seconds sounds like a fan to it.
 | Alembic | Windows Media Player's Alchemy: a melting picture folded into kaleidoscopes, where every sung syllable opens as a flower |
 | Lumen | Jeff Minter's light synthesizers: layers of pure light that bend and tint each other, and a voice with wings that bends them all |
 | Rails | The coasters people drew with AVS: a ride on rails that are laid at the horizon, out of the tune being sung |
+| Platter | The hidden picture show of the first PlayStation: ten patterns of hard, bright shapes that leave long trails |
 
 | Fractals | |
 |---|---|
