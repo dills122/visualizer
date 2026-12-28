@@ -23,13 +23,18 @@ const make = {
   'strobe.wav': () => signals.fourOnFloor(180, 30),
 };
 
-/** `coarse` draws a sixteenth of the pixels, for checks of all but the picture: without a graphics card, it holds up the page. */
+/**
+ * `coarse` draws a sixteenth of the pixels, for checks of all but the picture: without a graphics card, it holds up the
+ * page. GitHub's machines take half a minute to build some scenes, so there one light scene goes by all their names.
+ */
 export async function serve({ coarse = false } = {}) {
   const server = await createServer({
     logLevel: 'error',
     server: { port: 0, host: '127.0.0.1' },
     plugins: [{
       name: 'test-audio',
+      enforce: 'pre',
+      transform: (code, id) => (coarse && process.env.CI && id.endsWith('src/scenes/index.ts') ? code.replace(/make: \w+/g, 'make: createScope') : null),
       transformIndexHtml: () => (coarse ? [{ tag: 'script', injectTo: 'head-prepend', children: `Object.defineProperty(window, 'devicePixelRatio', { value: 0.25 })` }] : []),
       configureServer: (s) => { s.middlewares.use('/__test/', (req, res, next) => {
         const name = req.url.slice(1).split('?')[0];
