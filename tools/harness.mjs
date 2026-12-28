@@ -6,13 +6,19 @@ import * as signals from '../test/signals.ts';
 // Unlike import, require also finds a copy installed for the whole machine.
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-export function wav(samples, rate = signals.RATE) {
-  const b = Buffer.alloc(44 + samples.length * 2);
-  b.write('RIFF', 0); b.writeUInt32LE(36 + samples.length * 2, 4); b.write('WAVEfmt ', 8);
-  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
-  b.write('data', 36); b.writeUInt32LE(samples.length * 2, 40);
-  for (let i = 0; i < samples.length; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), 44 + i * 2);
+/** With `right`, `samples` are the left side. */
+export function wav(samples, rate = signals.RATE, right = null) {
+  const sides = right ? [samples, right] : [samples];
+  const step = sides.length * 2;
+  const size = samples.length * step;
+  const b = Buffer.alloc(44 + size);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + size, 4); b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(sides.length, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * step, 28); b.writeUInt16LE(step, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(size, 40);
+  sides.forEach((side, s) => {
+    for (let i = 0; i < side.length; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, side[i])) * 32767), 44 + i * step + s * 2);
+  });
   return b;
 }
 
@@ -21,6 +27,8 @@ const make = {
   'house.wav': () => signals.fourOnFloor(124, 40),
   'song.wav': () => signals.songWithDrop(128).samples,
   'strobe.wav': () => signals.fourOnFloor(180, 30),
+  /** A high note on the left, a low one on the right. */
+  'sides.wav': () => [signals.sine(2000, 8, 0.4), signals.sine(300, 8, 0.4)],
 };
 
 /**
@@ -39,7 +47,10 @@ export async function serve({ coarse = false } = {}) {
       configureServer: (s) => { s.middlewares.use('/__test/', (req, res, next) => {
         const name = req.url.slice(1).split('?')[0];
         if (!make[name]) return next();
-        if (!cache.has(name)) cache.set(name, wav(make[name]()));
+        if (!cache.has(name)) {
+          const [left, right] = [make[name]()].flatMap((sound) => (Array.isArray(sound) ? sound : [sound]));
+          cache.set(name, wav(left, signals.RATE, right));
+        }
         const body = cache.get(name);
         const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
         const from = range ? Number(range[1]) : 0;

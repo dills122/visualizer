@@ -64,8 +64,8 @@ export class LiveAnalyzer {
     this.hold();
   }
 
-  /** `time` is the clock time of the first sample. */
-  process(mono: Float32Array, time: number): FeatureFrame[] {
+  /** `time` is the clock time of the first sample. The two sides tell where each sound stands. */
+  process(mono: Float32Array, time: number, left = mono, right = mono): FeatureFrame[] {
     if (this.room) return this.overhear(this.room, mono, time);
     const loud = this.following ? mono.some((v) => Math.abs(v) > HISS) : mono.some((v) => v !== 0);
     if (this.following && time - this.soundUntil > SONG_ENDS) {
@@ -88,7 +88,7 @@ export class LiveAnalyzer {
       this.analyzer?.resume(time, time - this.soundUntil);
     }
     if (loud) this.soundUntil = time + mono.length / this.sampleRate;
-    return this.analyse(mono, time);
+    return this.analyse(mono, time, left, right);
   }
 
   /** Analysis begins with the first stir, and a song is announced once it is sure to be one. */
@@ -104,12 +104,12 @@ export class LiveAnalyzer {
     return this.analyse(sound, time);
   }
 
-  private analyse(mono: Float32Array, time: number): FeatureFrame[] {
+  private analyse(mono: Float32Array, time: number, left = mono, right = mono): FeatureFrame[] {
     // The browser may skip calls while nothing is playing. Counting samples would then run
     // behind the clock and every hit would show late, so start again whenever they disagree.
     if (!this.analyzer || Math.abs(this.analyzer.now - time) > 0.005) {
       this.analyzer = new Analyzer(this.sampleRate, time, this.room !== null);
     }
-    return this.analyzer.push(mono);
+    return this.analyzer.push(mono, left, right);
   }
 }

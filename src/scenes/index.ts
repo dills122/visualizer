@@ -7,6 +7,7 @@ import { createCoral } from './coral';
 import { createCortex } from './cortex';
 import { createDahlia } from './dahlia';
 import { createDive } from './dive';
+import { createEnsemble } from './ensemble';
 import { createFacet } from './facet';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
@@ -28,6 +29,7 @@ import { createOils } from './oils';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
 import { createPlasma } from './plasma';
+import { createRails } from './rails';
 import { createRange } from './range';
 import { createSand } from './sand';
 import type { SceneFactory } from './scene';
@@ -66,9 +68,11 @@ export const SCENES: readonly Entry[] = [
   { name: 'scope', group: 'Classics', make: createScope },
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'magnet', group: 'Classics', make: createMagnet },
+  { name: 'ensemble', group: 'Classics', make: createEnsemble },
   { name: 'undertow', group: 'Classics', make: createUndertow },
   { name: 'alembic', group: 'Classics', make: createAlembic },
   { name: 'lumen', group: 'Classics', make: createLumen },
+  { name: 'rails', group: 'Classics', make: createRails },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
   { name: 'dive', group: 'Fractals', make: createDive },
