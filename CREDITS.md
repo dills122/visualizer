@@ -27,6 +27,8 @@ The scenes were written for this project, on ideas other people worked out and s
 - Phosphor: [Geiss](https://github.com/geissomatik/geiss) by Ryan Geiss.
 - Scope: superscopes from [Advanced Visualization Studio](https://github.com/grandchild/vis_avs) by Nullsoft.
 - Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group.
+- Rails: after the presets “Neon Coaster” and “Tokyo Bullet” for Advanced Visualization Studio, and the game Audiosurf
+  by Dylan Fitterer, where a song becomes a road.
 - Flame: fractal flames by Scott Draves, after [flam3](https://github.com/scottdraves/flam3) and Electric Sheep.
 - Dive: perturbation by K. I. Martin, with rebasing by Zhuoran; sizes of the small copies after Robert Munafo and
   Claude Heiland-Allen.
