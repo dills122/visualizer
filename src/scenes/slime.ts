@@ -24,7 +24,7 @@ const HABITS: [far: number, wide: number, turn: number, shun: number][] = [
  */
 export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const high = quality === 'high';
-  const count = high ? 20_000 : 60_000;
+  const count = high ? 150_000 : 60_000;
   const rows = high ? 640 : 400;
   /** Where, which way it faces, and how fast it is being thrown. Its number says which kind it is. */
   const cells = instancedArray(count, 'vec4');
@@ -213,7 +213,7 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const away = 0.98 - 0.12 * m.intensity;
       eye.value.set(Math.sin(sway * 0.8) * 0.3, Math.sin(lift) * away, Math.cos(lift) * away);
 
-      if (!(globalThis as any).skip) renderer.compute(crawl);
+      renderer.compute(crawl);
       trail.advance(renderer, () => {
         dryQuad.render(renderer);
         const clear = renderer.autoClear;
