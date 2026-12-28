@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ACROSS, DOWN, cellLight, flashingArea, redFlashingArea, type LightFrame, type RedFrame } from '../tools/flashing';
+import { holding, ACROSS, DOWN, cellLight, flashingArea, redFlashingArea, type LightFrame, type RedFrame } from '../tools/flashing';
 
 /** Five seconds at 30 fps; `light` gives the luminance of a cell at a time. */
 const film = (light: (t: number, x: number, y: number) => number): LightFrame[] =>
@@ -60,6 +60,20 @@ describe('measuring red flashes, which are riskier than others', () => {
     expect(redFlashingArea(redFilm((t) => swing(t, 4, RED, blue)))).toBe(1);
   });
 
+  test('pure red counts too where it grows orange before it is cut off', () => {
+    const pulse: Rgb[] = [[0.1, 0, 0], [0.2, 0.065, 0], [0, 0, 0], [0, 0, 0]];
+    expect(redFlashingArea(redFilm((t) => pulse[Math.floor(((t * 5) % 1) * 4)]))).toBe(1);
+  });
+
+  test('pure red counts however bright it is, unlike white', () => {
+    expect(redFlashingArea(redFilm((t) => swing(t, 5, [1, 0, 0], [0.85, 0, 0])))).toBe(1);
+    expect(flashingArea(redFilm((t) => swing(t, 5, [1, 1, 1], [0.85, 0.85, 0.85])).map(([t, cells]) => [t, cells.map(([r]) => r)]))).toBe(0);
+  });
+
+  test('a red whose hue wavers round the limit is allowed', () => {
+    expect(redFlashingArea(redFilm((t) => swing(t, 5, [0.6, 0.065, 0.065], [0.6, 0.085, 0.085])))).toBe(0);
+  });
+
   test('twice a second is allowed', () => {
     expect(redFlashingArea(redFilm((t) => swing(t, 2, RED, [0, 0, 0])))).toBe(0);
   });
@@ -118,5 +132,21 @@ describe('things that move', () => {
   test('do flash if every place changes too often', () => {
     const swapping = film((t, x, y) => ((x + y) % 2 === Math.floor(t * 10) % 2 ? 0.6 : 0.2));
     expect(flashingArea(swapping)).toBeGreaterThan(0.4);
+  });
+});
+
+describe('how much the guard holds', () => {
+  const shares = (seconds: number, share: (t: number) => number): [number, number][] =>
+    Array.from({ length: seconds * 30 }, (_, i) => [i / 30, share(i / 30)]);
+
+  test('is nothing where it never steps in', () => {
+    expect(holding(shares(5, () => 0))).toEqual({ frames: 0, worst: 0, longest: 0 });
+  });
+
+  test('counts the frames, the worst of them, and the longest stretch in which it shows', () => {
+    const h = holding(shares(5, (t) => (t >= 1 && t < 1.5 ? 0.3 : t >= 3 && t < 4 ? 0.1 : t >= 4.5 ? 0.02 : 0)));
+    expect(h.frames).toBeCloseTo(0.4, 1);
+    expect(h.worst).toBe(0.3);
+    expect(h.longest).toBeCloseTo(1, 1); // the last half second is too small to be seen
   });
 });

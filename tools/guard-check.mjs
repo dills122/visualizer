@@ -27,6 +27,10 @@ const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guar
     'fast strobe': (x, y, t) => Array(3).fill(0.03 + 2 * onOff(t, 10)),
     'checkered strobe': (x, y, t) => Array(3).fill(((Math.floor(x * 12) + Math.floor(y * 7)) % 2 === onOff(t, 5) ? 0.8 : 0.1)),
     'red strobe': (x, y, t) => [1.5 * onOff(t, 5), 0, 0],
+    // Pure red that grows orange before it is cut off, so that it is not pure where it is reddest. Too dim to flash by its light.
+    'red that grows hot': (x, y, t) => [[0.1, 0, 0], [0.2, 0.065, 0], [0, 0, 0], [0, 0, 0]][Math.floor((t * 5 % 1) * 4)],
+    // White this bright may flicker, but not red.
+    'glaring red': (x, y, t) => [onOff(t, 5) ? 30 : 2.2, 0, 0],
     'strobe in a corner': (x, y, t) => Array(3).fill(x < 0.5 && y < 0.5 ? 0.03 + 2 * onOff(t, 5) : 0.6),
     stutter: (x, y, t) => Array(3).fill((t * 3.7 + 0.5 + 0.4 * Math.sin(4 * t)) % 1 < 0.3 + 0.2 * Math.sin(7 * t) ? 0.7 : 0.1),
     'scattered strobe': (x, y, t) => Array(3).fill((Math.floor(x * 24) * 5 + Math.floor(y * 13) * 3) % 17 < 7 ? 0.1 + onOff(t, 4) : 0.2),
@@ -35,6 +39,8 @@ const film = (page, name, guarded, backend) => page.evaluate(async ({ name, guar
     // Three flashes all over in a second, which are allowed, and after them only small things move.
     'three flashes and a spark': (x, y, t) => Array(3).fill(x > 0.48 && x < 0.52 && y > 0.46 && y < 0.54 ? 0.1 + 0.7 * onOff(t, 6) : 0.2 + 0.6 * (t % 2 < 0.9 ? onOff(t % 2, 3.5) : 0)),
     sparks: (x, y, t) => Array(3).fill((Math.floor(x * 24) * 5 + Math.floor(y * 13) * 3) % 17 === 0 ? 0.1 + onOff(t + x, 9) : 0.2),
+    // A steady red whose hue wavers round the point where red counts as pure. Its light and its redness hardly change.
+    'wavering red': (x, y, t) => [0.6, 0.6 * (0.17 + 0.05 * (onOff(t, 5) * 2 - 1)), 0.6 * 0.17],
     'slow swell': (x, y, t) => Array(3).fill(0.4 + 0.38 * Math.sin(6.283 * (0.3 * t + x))),
   };
   const [w, h] = [96, 54];
@@ -83,7 +89,7 @@ await Promise.all(['webgpu', 'webgl'].filter((b) => b.includes(only)).map(async 
     await page.close();
     return films;
   };
-  for (const [name, measure] of [['strobe', flashes], ['fast strobe', flashes], ['checkered strobe', flashes], ['red strobe', redFlashingArea], ['stutter', flashes], ['scattered strobe', flashes], ['strobe in a corner', flashes]].filter(([name]) => name.includes(one))) {
+  for (const [name, measure] of [['strobe', flashes], ['fast strobe', flashes], ['checkered strobe', flashes], ['red strobe', redFlashingArea], ['red that grows hot', redFlashingArea], ['glaring red', redFlashingArea], ['stutter', flashes], ['scattered strobe', flashes], ['strobe in a corner', flashes]].filter(([name]) => name.includes(one))) {
     const [free, guarded] = await both(name);
     const [before, after] = [measure(free), measure(guarded)];
     check(`${backend}: a ${name} is held back`, before > 0.3 && after < 0.2, `${percent(before)} of the view flashes unguarded, ${percent(after)} guarded`);
@@ -95,7 +101,7 @@ await Promise.all(['webgpu', 'webgl'].filter((b) => b.includes(only)).map(async 
       check(`${backend}: the rest of the picture stays as it is`, far < 0.1, `up to ${far.toFixed(3)} apart`);
     }
   }
-  for (const name of ['beat', 'drum and bass', 'three flashes and a spark', 'sparks', 'slow swell'].filter((name) => name.includes(one))) {
+  for (const name of ['beat', 'drum and bass', 'three flashes and a spark', 'sparks', 'wavering red', 'slow swell'].filter((name) => name.includes(one))) {
     const [free, guarded] = await both(name);
     const [difference, before] = [apart(free, guarded), flashes(free)];
     check(`${backend}: ${name} left alone`, difference < 0.02 && before < 0.15, `up to ${difference.toFixed(3)} apart, ${percent(before)} of the view flashes`);

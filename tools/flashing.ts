@@ -39,21 +39,16 @@ interface Turn { t: number; way: 1 | -1 }
 /** The largest share of any part of the view that flashes together more than three times in a second. */
 export function flashingArea(film: LightFrame[]): number {
   return worstArea(film, Array.from({ length: ACROSS * DOWN }, (_, c) =>
-    turns(film.map(([t, cells]) => [t, cells[c]]), 0.1, (from, to) => Math.min(from, to) < 0.8)));
+    turns(film.map(([t, cells]) => [t, cells[c], true]), 0.1, 0.8)));
 }
 
 /** The same for saturated red alone. */
 export function redFlashingArea(film: RedFrame[]): number {
-  return worstArea(film, Array.from({ length: ACROSS * DOWN }, (_, c) => {
-    const pure = new Map<number, boolean>(); // whether a cell was saturated while it was this red
-    const reds = film.map(([t, cells]): [number, number] => {
+  return worstArea(film, Array.from({ length: ACROSS * DOWN }, (_, c) =>
+    turns(film.map(([t, cells]) => {
       const [r, g, b] = cells[c];
-      const red = Math.max(0, r - g - b);
-      pure.set(red, r >= 0.8 * (r + g + b) && r > 0);
-      return [t, red];
-    });
-    return turns(reds, 20 / 320, (from, to) => pure.get(from)! || pure.get(to)!);
-  }));
+      return [t, Math.max(0, r - g - b), r >= 0.8 * (r + g + b) && r > 0];
+    }), 20 / 320)));
 }
 
 function worstArea(film: [time: number, ...unknown[]][], cells: Turn[][]): number {
@@ -68,23 +63,30 @@ function worstArea(film: [time: number, ...unknown[]][], cells: Turn[][]): numbe
   return worst;
 }
 
-/** When one cell finished a rise (+1) or a fall (-1) of at least `step`, where such a change `counts`. */
-function turns(values: [time: number, value: number][], step: number, counts: (from: number, to: number) => boolean): Turn[] {
+/**
+ * When one cell finished a rise (+1) or a fall (-1) of at least `step`, whose lower end is `below` that much. It counts if
+ * the cell `matters` at any time since the last one: a red may be at its reddest where it is no longer pure.
+ */
+function turns(values: [time: number, value: number, matters: boolean][], step: number, below = Infinity): Turn[] {
   const at: Turn[] = [];
   let low = Infinity;
   let high = -Infinity;
   let way = 0;
-  for (const [t, v] of values) {
+  let mattered = false;
+  for (const [t, v, matters] of values) {
     low = Math.min(low, v);
     high = Math.max(high, v);
-    if (way !== -1 && high - v >= step && counts(high, v)) {
+    mattered ||= matters;
+    if (way !== -1 && high - v >= step && v < below && mattered) {
       at.push({ t, way: -1 });
       way = -1;
       low = v;
-    } else if (way !== 1 && v - low >= step && counts(low, v)) {
+      mattered = matters;
+    } else if (way !== 1 && v - low >= step && low < below && mattered) {
       at.push({ t, way: 1 });
       way = 1;
       high = v;
+      mattered = matters;
     }
     if (way === 1) low = v;
     if (way === -1) high = v;
@@ -129,4 +131,22 @@ function areaOver(film: [time: number, ...unknown[]][], view: Turn[][], atLeast:
     }
   }
   return atLeast;
+}
+
+/** A smaller share of the picture than this may linger without anyone noticing. */
+const SEEN = 0.05;
+
+/**
+ * What the guard did to a film, from the share of the picture that it held at every moment: in how many of the frames
+ * it held anything, how much at worst, and for how many seconds on end it held enough to be seen.
+ */
+export function holding(film: [time: number, share: number][]): { frames: number; worst: number; longest: number } {
+  let [held, worst, longest, from] = [0, 0, 0, null as number | null];
+  for (const [i, [t, share]] of film.entries()) {
+    if (share > 0) held++;
+    worst = Math.max(worst, share);
+    from = share >= SEEN ? from ?? t : null;
+    if (from !== null) longest = Math.max(longest, (film[i + 1]?.[0] ?? t) - from);
+  }
+  return { frames: held / film.length, worst, longest };
 }

@@ -1,4 +1,4 @@
-import { HalfFloatType, LinearFilter, NearestFilter, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
+import { DataUtils, HalfFloatType, LinearFilter, NearestFilter, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import { Fn, Loop, abs, dot, exp, float, floor, fract, max, min, mix, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
 import type { Node } from './tsl';
 
@@ -17,6 +17,8 @@ const SPAN = 1.02;
 /** What is a change, of all light and of pure red, and how much of one shows that it has begun: a bit under the limits. */
 const STEP = [0.09, 0.055] as const;
 const BEGUN = [0.04, 0.025] as const;
+/** The share of red in all the light from which it counts as pure: a bit under the limit of 80%. */
+const PURE = 0.78;
 /** For how many seconds the picture lingers while it is held, and how long it takes to be itself again. */
 const LINGER = 4;
 /** The soonest that a picture which lingers can have changed so much, of all light and of pure red. */
@@ -46,6 +48,11 @@ class Tiles {
     this.before = make();
     this.source = texture(this.now.texture);
     this.quad = new QuadMesh(new NodeMaterial());
+  }
+
+  /** As it is now. */
+  get target(): RenderTarget {
+    return this.now;
   }
 
   /** `draw` is given the number of a picture and a place in it. */
@@ -86,9 +93,9 @@ export class Guard {
   readonly picture = new RenderTarget(2, 2, { type: HalfFloatType, depthBuffer: false });
   private readonly dt = uniform(1 / 60);
   private readonly fresh = uniform(1);
-  /** How much light of each kind every cell gives. */
+  /** How much light of each kind every cell gives, and whether its red is pure. */
   private readonly light = new Tiles(1);
-  /** For each cell and kind: the most or least light since it last turned; whether that was up; how long ago it turned; whether it begins to turn back. */
+  /** For each cell and kind: the most or least light since it last turned; whether that was up; how long ago it turned; 1 if it begins to turn back, and 2 more if red was pure at any time since. */
   private readonly cells = new Tiles(2);
   /** For ten degrees around each cell: how long ago the last six changes were, newest first; whether the last was up; and whether it is held. Two pictures for each kind. */
   private readonly views = new Tiles(4);
@@ -151,6 +158,15 @@ export class Guard {
     this.fresh.value = 0;
   }
 
+  /** How much of the picture lingers so much that it can be seen, 0..1. Slow: only for tools. */
+  async heldShare(renderer: WebGPURenderer): Promise<number> {
+    const pixels = (await renderer.readRenderTargetPixelsAsync(this.held.target, 0, 0, ACROSS, DOWN)) as Uint16Array;
+    const row = pixels.length >= ACROSS * DOWN * 4 + (DOWN - 1) * 64 ? (ACROSS + 16) * 4 : ACROSS * 4; // WebGPU fills rows up to 256 bytes
+    let held = 0;
+    for (let y = 0; y < DOWN; y++) for (let x = 0; x < ACROSS; x++) if (DataUtils.fromHalfFloat(pixels[y * row + x * 4]) > 0.2) held++;
+    return held / (ACROSS * DOWN);
+  }
+
   /** What is shown. */
   get output(): Node {
     return vec4((this.shown as Node).sample(uv()).rgb, 1);
@@ -166,9 +182,8 @@ export class Guard {
       sum.addAssign(picture.sample(vec2(at).add(spot.mul(cell(1, 1)))).level(0).rgb);
     });
     const c = sum.div(across * down).toVar();
-    // Red counts as pure from 80% of all the light.
-    const purity = c.r.div(c.r.add(c.g).add(c.b).add(1e-4)).sub(0.7).div(0.08).clamp(0, 1);
-    return vec4(dot(c, vec3(0.2126, 0.7152, 0.0722)), max(c.r.sub(c.g).sub(c.b), 0).mul(purity), 0, 1);
+    const pure = select(c.r.greaterThan(c.r.add(c.g).add(c.b).add(1e-4).mul(PURE)), 1, 0);
+    return vec4(dot(c, vec3(0.2126, 0.7152, 0.0722)), max(c.r.sub(c.g).sub(c.b), 0), pure, 1);
   }
 
   private follow(kind: Node, at: Node): Node {
@@ -178,11 +193,17 @@ export class Guard {
     const wasUp = last.y.greaterThan(0.5).toVar();
     const far = select(wasUp, max(last.x, v), min(last.x, v)).toVar();
     const back = select(wasUp, far.sub(v), v.sub(far)).toVar();
-    const turned = back.greaterThanEqual(mix(float(STEP[0]), STEP[1], kind)).and(min(far, v).lessThan(0.8)).toVar();
-
-    const begins = turned.not().and(back.greaterThan(mix(float(BEGUN[0]), BEGUN[1], kind))).and(min(far, v).lessThan(0.8));
-    const state = vec4(select(turned, v, far), select(turned, float(1).sub(last.y), last.y), select(turned, 0, min(last.z.add(this.dt), 9)), select(begins, 1, 0));
-    return select(this.fresh.greaterThan(0.5), vec4(v, 0, 9, 0), state);
+    // Purity only says whether a change of red counts, which it does if the red is pure at any time in it. Were red weighed
+    // by its purity, one that wavers a little in hue would seem to come and go.
+    const pureNow = both.z.greaterThan(0.5).toVar();
+    const pure = pureNow.or(last.w.greaterThan(1.5)).toVar();
+    // White may flicker where it is never darker than this, but red may not.
+    const counts = select(kind.lessThan(0.5), min(far, v).lessThan(0.8), pure).toVar();
+    const turned = back.greaterThanEqual(mix(float(STEP[0]), STEP[1], kind)).and(counts).toVar();
+    const begins = turned.not().and(back.greaterThan(mix(float(BEGUN[0]), BEGUN[1], kind))).and(counts);
+    const flags = select(begins, 1, 0).add(select(select(turned, pureNow, pure), 2, 0));
+    const state = vec4(select(turned, v, far), select(turned, float(1).sub(last.y), last.y), select(turned, 0, min(last.z.add(this.dt), 9)), flags);
+    return select(this.fresh.greaterThan(0.5), vec4(v, 0, 9, select(pureNow, 2, 0)), state);
   }
 
   /**
@@ -198,7 +219,7 @@ export class Guard {
       const c = this.cells.read(kind, corner.add(vec2(k.mod(w), floor(k.div(w)))).add(0.5).div(vec2(ACROSS, DOWN))).toVar();
       const same = abs(c.y.sub(way)).lessThan(0.5);
       const turned = select(same.and(c.z.lessThan(within)), 1, 0);
-      sum.addAssign(vec2(turned, max(turned, select(same, 0, c.w))));
+      sum.addAssign(vec2(turned, max(turned, select(same, 0, c.w.mod(2)))));
     });
     return sum.div(w * h);
   }
