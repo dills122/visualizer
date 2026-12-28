@@ -32,7 +32,7 @@ export class Analyzer {
     this.ring.fill(0);
     this.count = 0;
     this.startTime = startTime;
-    this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP);
+    this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
     this.waveform = new WaveformCutter(this.sampleRate / HOP);
     if (this.echoes) this.echo = new Echo(WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
     this.tempo.reset();
