@@ -289,7 +289,7 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const quick = 1 - Math.exp(-m.dt / 0.16);
       h.set(h.x + (0.13 + 0.33 * m.pitch - h.x) * quick, h.y + (Math.min(1, m.lead * 1.4) - h.y) * quick, notes.ago, notes.strength * calm);
       // A snare cracks the crystal: its pieces start apart by a hair, and close again.
-      whole.value = 0.026 * m.snare * calm;
+      whole.value = 0.038 * m.snare * calm;
       raw.advance(renderer, () => {
         backQuad.render(renderer);
         const clear = renderer.autoClear;
