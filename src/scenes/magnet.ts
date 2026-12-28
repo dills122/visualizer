@@ -294,7 +294,8 @@ export const createMagnet: SceneFactory = (context): Scene => {
   })() as Node;
   const behindQuad = new QuadMesh(behind);
 
-  // Bright motes that jump at every word would flicker, so each frame melts a little into the last.
+  // Bright motes that jump at every word would flicker, so each frame melts a little into the last. Only where they wear
+  // their tails: paper, wire and glass keep their edges.
   const shown = new Feedback();
   const share = uniform(1);
   const melt = new NodeMaterial();
@@ -326,7 +327,7 @@ export const createMagnet: SceneFactory = (context): Scene => {
       motes.step(m, m.dt * moods.pace * (0.55 + 0.45 * calm));
       if (first) past.fill(motes.state);
       else past.add(motes.state, m.dt);
-      share.value = first ? 1 : afterglow(m.dt, 0.07);
+      share.value = first ? 1 : afterglow(m.dt, Math.max(1e-4, 0.07 * wardrobe.weight.tail));
       first = false;
       poles.value = motes.poles;
       motes.magnets.forEach((magnet, i) => {
