@@ -1,5 +1,5 @@
 import { AdditiveBlending, DataTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, QuadMesh, RGBAFormat, Scene as Graph, Sprite, SpriteNodeMaterial, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cameraViewMatrix, floor, texture, cross, dot, exp, float, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sign, sin, smoothstep, sqrt, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, abs, cameraViewMatrix, floor, fract, texture, cross, dot, exp, float, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sign, sin, smoothstep, sqrt, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback } from '../render/feedback';
@@ -8,6 +8,7 @@ import { Trace } from '../render/trace';
 import { heightAt, held } from '../render/voice';
 import type { Node } from '../render/tsl';
 import { fieldLines, type Pole } from './field';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -32,6 +33,8 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const poles = Array.from({ length: POLES }, () => uniform(new Vector4()));
   /** The singer: a star that rises and sinks with the tune, and draws the dust along by as much as it sings. */
   const star = uniform(new Vector4());
+  /** The snare plucks the lines of force: they shake from end to end, and the dust is jerked across. */
+  const plucked = uniform(0);
   /** Seconds since its last note, for the shell of dust that a note throws off. */
   const burst = uniform(9);
   const starAt = uniform(new Vector3());
@@ -74,6 +77,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const home = p.mul(max(length(p).sub(2.4), 0).mul(-0.9));
     v.addAssign(force.add(winding).add(drift).add(home).div(mass).mul(u.dt).mul(u.motion.mul(0.6).add(0.4)));
     v.subAssign(toStar.div(starFar.add(0.05)).mul(exp(starFar.mul(-1.6))).mul(exp(burst.mul(-14))).mul(u.dt).mul(u.motion).mul(420));
+    v.addAssign(vec3(plucked, 0, plucked.mul(-0.6)).mul(p.y.mul(3).sign()).mul(u.dt).mul(16));
     v.mulAssign(exp(u.dt.mul(-0.85)));
     v.mulAssign(min(float(7).div(max(length(v), 0.001)), 1));
     p.addAssign(v.mul(u.dt));
@@ -147,7 +151,10 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   };
   const filaments = new Trace({
     uniforms: u, points: POINTS - 1, copies: lines,
-    place: (t, line) => onScreen(t, line).xy,
+    place: (t, line) => {
+      const shake = abs(fract(t.mul(11)).mul(2).sub(1)).sub(0.5).mul(plucked).mul(t.min(0.2)).mul(0.24);
+      return onScreen(t, line).xy.add(vec2(shake, shake.mul(0.6)));
+    },
     width: (t, line) => float(0.0062).div(max(onScreen(t, line).z, 0.3)),
     light: (t, line) => {
       const source = floor(line.div(lines / SOURCES));
@@ -172,6 +179,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const trailQuad = new QuadMesh(trail);
 
   const notes = new Notes();
+  const snares = new Snares();
   const side = new Vector3();
   const up = new Vector3();
   let sings = 0;
@@ -205,6 +213,8 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
       view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      snares.strikes(m);
+      plucked.value = snares.jolt * u.motion.value;
       // The star keeps to the plane through the middle that faces the camera, so that high notes are high on the screen.
       sings += (Math.min(1, m.lead * 1.5) - sings) * (1 - Math.exp(-m.dt * (m.lead * 1.5 > sings ? 10 : 3)));
       starX.value = 0.2 + 0.1 * Math.sin(orbit * 2.3);

@@ -5,6 +5,7 @@ import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { gold } from '../render/voice';
 import { AXES, EVEN, blocksIn } from './penrose';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -55,7 +56,9 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   // The singer raises the blocks it touches, further to the right for higher notes, and turns them to gold. They sink
   // again slowly, so its tune stays standing for a while.
   const raised = fract(place.w).div(0.99);
-  const tall = smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.4).add(beat.mul(0.05)).add(0.3)).add(place.z);
+  // The kick heaves up a ring of blocks in front of the viewer.
+  const heave = u.kick.mul(u.motion).mul(exp(square(away.sub(5).div(2.6)).negate()));
+  const tall = heave.mul(1.1).add(smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.4).add(beat.mul(0.05)).add(0.3)).add(place.z));
 
   material.positionNode = Fn(() => {
     const at = vec2(positionGeometry.x, positionGeometry.y).sub(0.5).mul(0.955).add(0.5).toVar();
@@ -128,6 +131,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const glides = new Map<string, Glide>();
   const notes = new Notes();
+  const snares = new Snares();
   let reach = 1.5;
   let ahead = 0;
   let shifted = 0;
@@ -160,8 +164,10 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const [rise, sink] = [1 - Math.exp(-m.dt * 7), 1 - Math.exp(-m.dt * 0.55)];
       if (m.beatCount !== beatSeen) {
         beatSeen = m.beatCount;
-        due += (0.035 + 0.05 * m.bass) * calm;
+        due += (0.012 + 0.015 * m.bass) * calm;
       }
+      // The snare shuffles the floor: a whole crowd of blocks hop into each other's places.
+      if (snares.strikes(m)) due += 0.16 * calm;
       due += m.dt * (0.02 + 0.35 * m.drop) * calm;
       const step = due * (1 - Math.exp(-m.dt * 9));
       due -= step;

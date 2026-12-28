@@ -7,12 +7,19 @@ import { Trace } from '../render/trace';
 import type { Node } from '../render/tsl';
 import { COPIES, LINE, LINE_HALF, LINE_HEIGHT, PLANS, RING, ROOT, TAU, TRUNK, TRUNK_HEIGHT, moved, type Copy } from './plants';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
+
+const SHOOTS = 6;
+/** Steps in which the way along a shoot is added up. */
+const BENDS = 14;
 
 /**
  * Each frame is made of several smaller copies of the frame before, with the live sound drawn over it. That rule
  * alone grows ferns, trees, snowflakes and dragons, and any change in the sound runs down through all the copies.
+ * What is sung is the young shoots on it: they lie curled up, and unroll to each note, the further the higher it is.
  */
 export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const rows = quality === 'high' ? 1000 : 540;
   const canvas = new Feedback();
   const lit = new Feedback();
@@ -72,6 +79,35 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
     light: (t) => cycle(u, abs(t.mul(2).sub(1)).mul(0.35).add(u.flow.turns(0.035))).mul(u.level.mul(0.45).add(u.beat.mul(0.35)).add(0.4)),
   });
 
+  /** Where shoot `i` grows from, in x and y, which way it leans, and to which side it is curled. */
+  const root = (which: Node, i: Node): Node => {
+    const side = i.mod(2).mul(2).sub(1);
+    const trunk = vec4(0, float(ROOT + TRUNK_HEIGHT).sub(i.mul(0.042)), side.mul(select(i.lessThan(0.5), 0.15, 0.85)), side);
+    const a = i.add(0.5).div(SHOOTS).mul(TAU).add(u.flow.angle(0.08));
+    const ring = vec4(sin(a).mul(0.115), cos(a).mul(0.115), a, 1);
+    const line = vec4(i.add(0.5).div(SHOOTS).sub(0.5).mul(2 * LINE_HALF), LINE_HEIGHT, side.mul(0.2), side);
+    const is = (n: number): Node => step(abs(which.sub(n)), 0.5);
+    return trunk.mul(is(TRUNK)).add(ring.mul(is(RING))).add(line.mul(is(LINE)));
+  };
+  const shoots = new Trace({
+    uniforms: u, points: 70, copies: SHOOTS,
+    place: (t, i) => {
+      const from = mix(root(seedFrom, i), root(seedTo, i), smoothstep(0, 1, morph));
+      // The tune runs up the shoot, so that it unrolls from below.
+      const sung = tune.at(float(t).mul(0.3));
+      const curl = mix(8, 0.6, sung.y.mul(0.5).add(0.5).mul(sung.x.mul(1.5).min(1)).add(tune.justNow.mul(0.15)).min(1));
+      const long = sung.x.mul(sung.y.mul(0.07).add(0.17)).add(tune.justNow.mul(0.06)).add(0.02);
+      const ways = Array.from({ length: BENDS }, (_, k) => {
+        const s = float(t).mul((k + 0.5) / BENDS);
+        const a = from.z.add(from.w.mul(curl).mul(s).mul(s));
+        return vec2(sin(a), cos(a));
+      });
+      return from.xy.add(ways.reduce((sum, way) => sum.add(way)).mul(t).mul(long).div(BENDS));
+    },
+    width: (t) => float(0.0062).sub(float(t).mul(0.0035)).mul(tune.justNow.mul(0.5).add(1)),
+    light: (t) => mix(singerColour(u), u.palette(1), float(t).mul(0.5)).mul(u.sung(float(t).mul(0.3)).x).mul(1.3),
+  });
+
   const show = new NodeMaterial();
   show.fragmentNode = Fn(() => {
     // A little closer, so that the pattern reaches the edges.
@@ -112,14 +148,15 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       morph.value = Math.min(1, morph.value + m.dt / 3);
       const k = morph.value ** 2 * (3 - 2 * morph.value);
-      sway += m.dt * (0.25 + 0.75 * m.intensity) * u.motion.value;
+      tune.hear(m);
+      sway += m.dt * (0.25 + 0.75 * m.intensity + 0.8 * tune.strength) * u.motion.value;
       const nothing: Copy = { size: 0.3, turn: 0, x: 0, y: 0, sway: 0, holdX: 0, holdY: 0 };
       for (let i = 0; i < COPIES; i++) {
         const a = old.copies[i] ?? { ...(now.copies[i] ?? nothing), size: 0.12 };
         const b = now.copies[i] ?? { ...(old.copies[i] ?? nothing), size: 0.12 };
         const blend = (key: keyof Copy) => a[key] + (b[key] - a[key]) * k;
-        const swing = blend('sway') * (Math.sin(sway * (0.6 + i * 0.13) + i) + 0.5 * (m.bass - 0.4) * u.motion.value);
-        const scale = 1 + 0.025 * m.beatPulse * u.motion.value + 0.05 * m.drop * Math.sin(sway * 2);
+        const swing = blend('sway') * (Math.sin(sway * (0.6 + i * 0.13) + i) + (0.5 * (m.bass - 0.4) + 0.75 * tune.height) * u.motion.value);
+        const scale = 1 + 0.025 * m.beatPulse * u.motion.value + 0.05 * m.drop * Math.sin(sway * 2) + 0.03 * tune.struck * u.motion.value;
         const between: Copy = {
           size: blend('size'), turn: blend('turn'), x: blend('x'), y: blend('y'), sway: 0, holdX: blend('holdX'), holdY: blend('holdY'),
         };
@@ -132,6 +169,7 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
       canvas.advance(renderer, () => {
         growQuad.render(renderer);
         seed.draw(renderer);
+        shoots.draw(renderer);
       });
       fresh.value = plan < 0 ? 1 : afterglow(m.dt, 0.09);
       lit.advance(renderer, () => showQuad.render(renderer));
@@ -141,9 +179,11 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
       canvas.fit(width, height, rows);
     },
     dispose() {
+      tune.dispose();
       canvas.dispose();
       lit.dispose();
       seed.dispose();
+      shoots.dispose();
       grow.dispose();
       show.dispose();
     },

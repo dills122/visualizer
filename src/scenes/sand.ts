@@ -1,5 +1,5 @@
 import { AdditiveBlending, Mesh, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, Scene as Graph, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cos, exp, float, hash, instanceIndex, instancedArray, int, length, log, max, mix, mod, positionGeometry, sin, smoothstep, sqrt, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, abs, cos, dot, exp, float, hash, instanceIndex, instancedArray, int, length, log, max, mix, mod, positionGeometry, sin, smoothstep, sqrt, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -45,6 +45,11 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const keep = uniform(0.8);
   const usual = uniform(1);
   const lean = uniform(0);
+  /**
+   * The singer: how fine its rings are, how strong, and how long ago the last note was. The rings stand
+   * still: drifting ones would be stripes, which can do harm.
+   */
+  const voice = uniform(new Vector4(12, 0, 0, 9));
 
   /** How far the plate swings here, and its slope. */
   const plate = Fn(([place]: Node[]) => {
@@ -54,6 +59,12 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const at = p.x.mul(w.x).add(p.y.mul(w.y)).add(w.w).toVar();
       sum.addAssign(vec3(cos(at), sin(at).mul(w.x).negate(), sin(at).mul(w.y).negate()).mul(w.z));
     }
+    // The voice stands in the middle and draws its own rings into the figure, finer the higher it sings.
+    const r = length(p).toVar();
+    const at = r.mul(voice.x).toVar();
+    const here = exp(r.mul(r).mul(-2.1)).mul(voice.y).toVar();
+    sum.mulAssign(here.mul(0.75).min(0.9).oneMinus());
+    sum.addAssign(vec3(cos(at), p.mul(sin(at).mul(voice.x).negate().div(max(r, 0.05)))).mul(here).mul(1.5));
     return sum;
   });
   const half = (): Node => vec2(u.aspect.mul(1.3), 1.62);
@@ -74,7 +85,9 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Whatever leaves one side comes back at the other.
     p.assign(mod(p.add(half()), half().mul(2)).sub(half()));
     const speed = mix(grain.z, length(move).div(max(u.dt, 0.001)), 0.12);
-    const jump = max(grain.w.sub(u.dt.mul(3.2)), kick.mul(loose.mul(0.8).add(0.2)).mul(chance(3)));
+    const jump = max(grain.w.sub(u.dt.mul(3.2)), kick.mul(loose.mul(0.8).add(0.2)).mul(chance(3)))
+      // Each note lifts a ring of sand, which runs outward.
+      .max(exp(square(length(p).sub(voice.w.mul(2.1)).div(0.09)).negate()).mul(exp(voice.w.mul(-2.4))).mul(voice.y.min(1)).mul(chance(8)).mul(0.9)).toVar();
     grain.assign(vec4(p, speed, jump));
   })().compute(count);
 
@@ -136,8 +149,9 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const swing = plate(q).x.toVar();
     const under = u.palette(smoothstep(-1, 1, swing).mul(0.3).add(0.08))
       .mul(square(swing).min(1).mul(u.heardSoftly(0.08, length(q).mul(0.15)).mul(0.42).add(0.08)));
+    const sung = turnHue(u.palette(0.86), -0.4).mul(exp(dot(q, q).mul(-2.6))).mul(square(cos(length(q).mul(voice.x)))).mul(voice.y).mul(0.24);
     const back = u.palette(exp(length(p).mul(-1.6)).mul(0.14)).mul(0.4);
-    const c = under.add(back).add(sand.mul(1.15));
+    const c = under.add(back).add(sung).add(sand.mul(1.15));
     return vec4(mix(lit.picture.sample(at).rgb, c, glow), 1);
   })() as Node;
   const showQuad = new QuadMesh(show);
@@ -149,6 +163,7 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let turn = 0;
   let frame = 0;
   let pixels = 1;
+  let lastNote = 0;
 
   return {
     name: 'sand',
@@ -175,6 +190,13 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
       lean.value = Math.sin(turn) * 0.32;
       shake.value = (0.35 + 0.9 * m.level + 0.6 * m.drop) * (0.4 + 0.6 * calm);
       kick.value = m.kick * calm;
+      const v = voice.value as Vector4;
+      const follow = 1 - Math.exp(-m.dt / 0.07);
+      v.x += (8 + 13 * m.pitch - v.x) * follow;
+      v.y += (Math.min(1.2, m.lead * 1.5) * (0.4 + 0.6 * calm) - v.y) * follow;
+      v.w = Math.min(9, v.w + m.dt);
+      if (m.note > lastNote + 0.2 && v.w > 0.15) v.w = 0;
+      lastNote = m.note;
       seed.value = frame = (frame + 1) % 100_003;
       keep.value = Math.exp(-m.dt / 0.07);
       usual.value = (count * 1.96) / pixels / (1 - keep.value + 1e-3);

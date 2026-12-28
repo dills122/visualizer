@@ -1,5 +1,6 @@
 import type { Listing } from '../director';
 import { createAurora } from './aurora';
+import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
 import { createCoral } from './coral';
 import { createCortex } from './cortex';
@@ -9,21 +10,28 @@ import { createFacet } from './facet';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
 import { createFlame } from './flame';
+import { createFrost } from './frost';
 import { createGaze } from './gaze';
 import { createInk } from './ink';
 import { createJulia } from './julia';
+import { createLava } from './lava';
+import { createMagma } from './magma';
 import { createMagnet } from './magnet';
 import { createMandala } from './mandala';
 import { createMarble } from './marble';
 import { createMeadow } from './meadow';
+import { createMercury } from './mercury';
 import { createNest } from './nest';
 import { createOils } from './oils';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
+import { createPlasma } from './plasma';
 import { createRange } from './range';
 import { createSand } from './sand';
 import type { SceneFactory } from './scene';
 import { createScope } from './scope';
+import { createSlime } from './slime';
+import { createSoap } from './soap';
 import { createSwarm } from './swarm';
 import { createTemple } from './temple';
 import { createWarp } from './warp';
@@ -41,6 +49,14 @@ export const SCENES: readonly Entry[] = [
   { name: 'ferro', group: 'Matter', make: createFerro },
   { name: 'sand', group: 'Matter', make: createSand },
   { name: 'coral', group: 'Matter', make: createCoral },
+  { name: 'lava', group: 'Matter', make: createLava },
+  { name: 'soap', group: 'Matter', make: createSoap },
+  { name: 'blaze', group: 'Matter', make: createBlaze },
+  { name: 'plasma', group: 'Matter', make: createPlasma },
+  { name: 'magma', group: 'Matter', make: createMagma },
+  { name: 'frost', group: 'Matter', make: createFrost },
+  { name: 'mercury', group: 'Matter', make: createMercury },
+  { name: 'slime', group: 'Matter', make: createSlime },
   { name: 'aurora', group: 'Matter', calm: true, make: createAurora },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },

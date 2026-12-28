@@ -1,10 +1,12 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, atan, cos, dot, exp, float, floor, fract, length, log, max, min, mix, normalize, pow, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { kicked } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { gold } from '../render/voice';
 import { FORMS, waves } from './forms';
+import { Click, Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -42,7 +44,7 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {
-    const p = uv().add(jitter).sub(0.5).mul(vec2(u.aspect, -1)).toVar();
+    const p = kicked(u, uv().add(jitter).sub(0.5).mul(vec2(u.aspect, -1)), 0.38).toVar();
     // Two vanishing points: everything runs from one to the other, and with the second far away there is only one.
     const top = p.sub(focus).toVar();
     const low = product(p, twin).add(vec2(1, 0)).toVar();
@@ -122,6 +124,8 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const quad = new QuadMesh(draw);
   const notes = new Notes();
+  const snares = new Snares();
+  const clicked = new Click();
   let wander = 0;
   let frame = 0;
   let begun = false;
@@ -138,6 +142,9 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const step = m.phrase * 4 + Math.floor(m.phraseBeat / 8);
       const ease = begun ? 1 - Math.exp(-m.dt * (0.9 + 2 * m.drop)) : 1;
       const speed = (0.1 + 0.18 * m.level + 0.16 * m.intensity + 0.5 * m.drop) * calm;
+      // The snare turns the screens by a third of a cell, each against the next, like the rings of a lock.
+      if (snares.strikes(m)) clicked.owe(calm / 3);
+      const cell = clicked.take(m.dt);
       screens.forEach((screen, j) => {
         // The front screen changes first, and the others follow it.
         const form = FORMS[(((step + 2 * j) % FORMS.length) + FORMS.length) % FORMS.length].mix;
@@ -145,7 +152,7 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
         screen.mix.value.fromArray(now.map((v, i) => v + (form[i] - v) * ease));
         // What is nearer goes by faster. Each wave keeps its own phase, within one turn.
         const out = -m.dt * speed * (1 - 0.27 * j);
-        const round = m.dt * (0.05 + 0.12 * m.mid) * (j % 2 ? -1 : 1) * calm;
+        const round = m.dt * (0.05 + 0.12 * m.mid) * (j % 2 ? -1 : 1) * calm + (cell * TAU * (j % 2 ? -1 : 1)) / screen.n;
         const phase = screen.phase.value.toArray() as number[];
         screen.phase.value.fromArray(phase.map((v, i) => (v + out * screen.waves[i][0] + round * screen.waves[i][1]) % TAU));
       });
