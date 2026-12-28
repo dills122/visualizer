@@ -7,6 +7,8 @@ import { WaveformCutter } from './waveform';
 
 const WINDOW = 2048;
 const HOP = 512;
+/** Sound stays within 1, or a little over. Anything beyond this is damage. */
+const LOUDEST = 100;
 
 /** Turns a mono stream into feature frames. Knows nothing about where the sound comes from. */
 export class Analyzer {
@@ -50,7 +52,8 @@ export class Analyzer {
   push(mono: Float32Array): FeatureFrame[] {
     const frames: FeatureFrame[] = [];
     for (let i = 0; i < mono.length; i++) {
-      this.ring[this.count % WINDOW] = mono[i];
+      // One sample that is not a number would spoil every average made from here on. It fails this test as well.
+      this.ring[this.count % WINDOW] = Math.abs(mono[i]) < LOUDEST ? mono[i] : 0;
       this.count++;
       if (this.count % HOP === 0) frames.push(this.frame());
     }
