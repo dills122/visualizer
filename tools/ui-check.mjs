@@ -265,10 +265,16 @@ async function shortWindows() {
   }
 }
 
-/** Not every browser counts a drop as a click, and none starts sound before one. A drop made by a script counts for nothing. */
+/** Not every browser counts a drop as a click, and none starts sound before one. */
 async function dropBeforeClick() {
-  const strict = await launch({ strict: true });
-  const page = await open(1024, 640, undefined, strict);
+  const page = await open(1024, 640, () => {
+    // Held back by hand, since whatever this check runs in the page counts as a click.
+    const { play } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.play = function () {
+      HTMLMediaElement.prototype.play = play;
+      return Promise.reject(new DOMException('No click yet', 'NotAllowedError'));
+    };
+  });
   await page.evaluate(async () => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(new File([await (await fetch('/__test/house.wav')).blob()], 'Dropped First.wav', { type: 'audio/wav' }));
@@ -278,7 +284,7 @@ async function dropBeforeClick() {
   check('sound the browser holds back after a drop asks for a press of play', said, await notice(page));
   await page.locator('.main').click();
   check('and that press plays the dropped song', await plays(page, 'Dropped First'), await title(page));
-  await strict.close();
+  await page.close();
 }
 
 /** Room for more scenes than there are, so that adding some does not break the list. Nothing is drawn. */
