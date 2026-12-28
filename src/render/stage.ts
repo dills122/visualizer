@@ -18,7 +18,7 @@ const KEEP = 5;
 
 /** Owns the renderer. Runs the current scene, blends into the next one, and grades the result. */
 export class Stage {
-  readonly uniforms = new MusicUniforms();
+  readonly uniforms: MusicUniforms;
   readonly backend: 'webgpu' | 'webgl';
   private readonly quality: 'high' | 'low';
   private readonly scenes = new Shelf<Scene>(KEEP, (name) => this.build(name), (scene) => scene.dispose());
@@ -52,7 +52,7 @@ export class Stage {
   private constructor(readonly renderer: WebGPURenderer, opts: StageOptions) {
     this.backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl';
     this.quality = opts.quality ?? (this.backend === 'webgpu' ? 'high' : 'low');
-    this.uniforms.motion.value = opts.reducedMotion ? 0.45 : 1;
+    this.uniforms = new MusicUniforms(opts.reducedMotion);
     renderer.toneMapping = NoToneMapping;
 
     const material = new NodeMaterial();
@@ -123,6 +123,10 @@ export class Stage {
     if (!this.isReady(name)) return this.prepare(name, m);
     this.awaited = null;
     this.setScene(name, seconds);
+  }
+
+  set reducedMotion(wanted: boolean) {
+    this.uniforms.reducedMotion = wanted;
   }
 
   setPalette(stops: Rgb[]): void {

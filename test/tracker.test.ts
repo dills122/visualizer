@@ -317,6 +317,19 @@ describe('flash limiter', () => {
     }
   });
 
+  test('follows a wish for less motion when it changes', () => {
+    let reducedMotion = false;
+    const tracker = new MusicTracker({ get reducedMotion() { return reducedMotion; } });
+    const flash = (at: number) => {
+      tracker.add([frame(at, { drop: true })]);
+      return tracker.update(at, 1).flash;
+    };
+    expect(flash(1)).toBe(1);
+    reducedMotion = true;
+    for (let i = 0; i < 60; i++) tracker.update(1.5, 1 / 60);
+    expect(flash(3)).toBeCloseTo(0.25);
+  });
+
   test('reduced motion keeps flash low', () => {
     const song = songWithDrop(128);
     const calm = play(song.samples, true);

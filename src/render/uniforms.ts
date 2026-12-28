@@ -31,6 +31,7 @@ export class MusicUniforms {
   readonly flash = uniform(0);
   /** 1 normally, lower when the listener prefers reduced motion. */
   readonly motion = uniform(1);
+  private wantedMotion = 1;
   readonly resolution = uniform(new Vector2(1, 1));
   readonly aspect = uniform(1);
 
@@ -45,7 +46,10 @@ export class MusicUniforms {
   private written = 0;
   private pending = 0;
 
-  constructor() {
+  constructor(reducedMotion = false) {
+    this.reducedMotion = reducedMotion;
+    this.motion.value = this.wantedMotion;
+
     const t = new DataTexture(this.rows, BINS, ROWS, RGFormat, HalfFloatType);
     t.magFilter = t.minFilter = LinearFilter;
     t.wrapS = ClampToEdgeWrapping;
@@ -59,8 +63,14 @@ export class MusicUniforms {
     this.waveTexture = w;
   }
 
+  /** May change at any time. Scenes ease over to it. */
+  set reducedMotion(wanted: boolean) {
+    this.wantedMotion = wanted ? 0.45 : 1;
+  }
+
   update(m: MusicState): void {
     this.dt.value = m.dt;
+    this.motion.value += (this.wantedMotion - this.motion.value) * (1 - Math.exp(-m.dt / 0.5));
     this.clock.now += m.dt;
     this.flow.now = m.flow;
     for (const key of ['level', 'bass', 'mid', 'high', 'kick', 'hat', 'intensity', 'drop', 'flash'] as const) {

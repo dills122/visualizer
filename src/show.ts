@@ -15,7 +15,8 @@ export interface ShowOptions {
   tracker: MusicTracker;
   director: Director;
   forceWebGL: boolean;
-  reducedMotion: boolean;
+  /** Read again for every frame, so it may follow the system's setting. */
+  readonly reducedMotion: boolean;
   onScene: (accent: string) => void;
 }
 
@@ -66,6 +67,7 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
     }
     const stops = fade.advance(music.dt);
     if (stops) stage.setPalette(stops);
+    stage.reducedMotion = o.reducedMotion;
     stage.render(music);
 
     frames++;

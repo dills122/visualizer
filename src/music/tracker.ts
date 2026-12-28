@@ -72,7 +72,8 @@ export class MusicTracker {
   private phraseStart = 0;
   private phrasesBefore = 0;
 
-  constructor(private readonly opts: { reducedMotion: boolean }) {}
+  /** `reducedMotion` is read again at every flash, so it may follow the system's setting. */
+  constructor(private readonly opts: { readonly reducedMotion: boolean }) {}
 
   add(frames: FeatureFrame[]): void {
     this.queue.push(...frames);
