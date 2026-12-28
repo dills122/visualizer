@@ -22,12 +22,9 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-      # All of them on the branch where everything comes together, and elsewhere only those that were just changed
       - id: list
-        env:
-          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$GITHUB_REF_NAME" = next ] || [ -z "$BEFORE" ]; then names=$(node tools/scene-names.mjs); else names=$(node tools/scene-names.mjs --changed "$BEFORE"); fi
+          names=$(node tools/scene-names.mjs)
           echo "names=$names" >> "$GITHUB_OUTPUT"
 
   answers:
