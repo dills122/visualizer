@@ -14,6 +14,7 @@ import { createJulia } from './julia';
 import { createLava } from './lava';
 import { createMagnet } from './magnet';
 import { createMagma } from './magma';
+import { createMercury } from './mercury';
 import { createNest } from './nest';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
@@ -46,6 +47,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'plasma', group: 'Matter', make: createPlasma },
   { name: 'magma', group: 'Matter', make: createMagma },
   { name: 'frost', group: 'Matter', make: createFrost },
+  { name: 'mercury', group: 'Matter', make: createMercury },
   { name: 'aurora', group: 'Matter', calm: true, make: createAurora },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },

@@ -33,7 +33,7 @@ The scenes were written for this project, on ideas other people worked out and s
 - Bulb: the Mandelbulb by Daniel White and Paul Nylander.
 - Passage, Bulb and Temple: distance fields as taught by Inigo Quilez.
 - Sand: figures by Ernst Chladni. Coral: the reaction of Peter Gray and Stephen Scott.
-- Lava: pressures after Simon Clavet, Philippe Beaudoin and Pierre Poulin; a skin that rounds itself after Nadir Akinci,
+- Lava and Mercury: pressures after Simon Clavet, Philippe Beaudoin and Pierre Poulin; a skin that rounds itself after Nadir Akinci,
   Gizem Akinci and Matthias Teschner; warm particles as a lava lamp after Matthias Müller and colleagues.
 - Soap: colours of thin films as Isaac Newton and Thomas Young explained them, with the eye's curves by Chris Wyman,
   Peter-Pike Sloan and Peter Shirley.
