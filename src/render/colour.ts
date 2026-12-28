@@ -1,4 +1,4 @@
-import { Fn, abs, cos, dot, exp, float, fract, sin, vec2, vec3 } from './tsl';
+import { Fn, abs, cos, dot, exp, float, fract, sin, smoothstep, vec2, vec3 } from './tsl';
 import type { Node } from './tsl';
 import type { MusicUniforms } from './uniforms';
 
@@ -13,6 +13,19 @@ export const turnHue = Fn(([colour, angle]: Node[]) => {
 
 /** The bright part of the palette as an endless loop: `x` and `x + 1` are the same colour. */
 export const cycle = (u: MusicUniforms, x: Node): Node => u.palette(abs(fract(float(x)).mul(2).sub(1)).mul(0.68).add(0.28));
+
+/**
+ * Leans a nearly pure red toward pink or orange, whichever it is closer to, and leaves other colours alone. Pure red
+ * that comes and goes sets off seizures more easily than any other light. WCAG 2.3.1 calls red pure from 80% of all
+ * the light, so use this where much red moves or beats.
+ */
+export const tameRed = Fn(([colour]: Node[]) => {
+  const c = vec3(colour).toVar();
+  const others = c.y.add(c.z).toVar();
+  const lack = c.x.mul(0.31).sub(others).max(0);
+  const pink = smoothstep(0.1, 0.9, c.z.div(others.add(1e-5))).mul(0.7).add(0.15);
+  return c.add(vec3(0, pink.oneMinus(), pink).mul(lack));
+}) as Node;
 
 /** The kick as a push from the middle: whatever is drawn at `p`, with the middle of the picture at 0, bulges for a moment. */
 export const kicked = (u: MusicUniforms, p: Node, strength: number): Node =>

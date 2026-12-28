@@ -1,12 +1,15 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, length, max, mix, normalize, pow, reflect, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Break, Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, length, max, mix, normalize, pow, reflect, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 
 const MAGNETS = 3;
 const TOP = 1.35;
+/** The tallest that the spire of the singer can stand on top of that. */
+const SPIRE = 1.15;
 
 /**
  * Ferrofluid: black liquid iron over magnets nobody can see. The stronger the field, the taller the spikes, and
@@ -19,6 +22,12 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const eye = uniform(new Vector3(0, 2, 5));
   /** Where each magnet is on the plate, and how strong. */
   const magnets = Array.from({ length: MAGNETS }, () => uniform(new Vector3()));
+  /** A magnet of the singer's own: where it is, and how tall a spire it draws up. */
+  const singer = uniform(new Vector3());
+  /** How slender it is: a low note draws up a broad hill, a high one a needle. */
+  const sharp = uniform(8);
+  /** Seconds since the last note, and how strong it was. */
+  const noted = uniform(new Vector2(9, 0));
   const lattice = uniform(new Vector2(1, 0));
   const jitter = uniform(new Vector2());
   const fresh = uniform(1);
@@ -39,7 +48,12 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const ripple = sin(r.mul(9).sub(u.clock.angle(3))).mul(0.012).mul(u.heardSoftly(0.08, r.mul(0.25))).mul(smoothstep(0.6, 2, r));
     // However strong the field, the liquid runs out before the spikes reach the ceiling.
     const all = field.mul(0.26).add(spikes).add(ripple).toVar();
-    return all.div(all.max(0).div(TOP).add(1));
+    // The voice draws up one smooth spire, ringed like something turned on a lathe, and each note runs out from it.
+    const from = p.sub(singer.xy).toVar();
+    const off = length(from).toVar();
+    const cone = exp(off.mul(off).mul(sharp.negate())).mul(0.72).add(exp(off.mul(-3.4)).mul(0.28)).mul(singer.z).toVar();
+    const ring = exp(square(off.sub(noted.x.mul(1.9)).div(0.085)).negate()).mul(noted.y).mul(exp(noted.x.mul(-1.7))).mul(0.24);
+    return all.div(all.max(0).div(TOP).add(1)).add(cone).add(ring);
   });
 
   /** A dark studio: a wide lamp above, and tall coloured ones around, each lit by its own pitch. */
@@ -70,7 +84,7 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const back = u.palette(exp(abs(ray.y.add(0.02)).mul(-6)).mul(0.22).add(0.02)).mul(u.heardSoftly(0.06, 0.05).mul(0.5).add(0.35)).toVar();
     const colour = vec3(back).toVar();
     If(ray.y.lessThan(-0.001), () => {
-      const t = max(float(TOP).sub(eye.y).div(ray.y), 0).toVar();
+      const t = max(float(TOP + SPIRE).sub(eye.y).div(ray.y), 0).toVar();
       const floor = eye.y.negate().div(ray.y).toVar();
       const over = float(0).toVar();
       Loop(steps, () => {
@@ -92,6 +106,10 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
       metal.addAssign(u.palette(0.98).mul(pow(max(dot(bounced, normalize(vec3(0.35, 0.85, 0.4))), 0), 90)).mul(1.6));
       const edge = pow(facing.oneMinus(), 2.5).mul(smoothstep(0.05, 0.5, h));
       metal.addAssign(u.palette(h.mul(0.45).add(0.3)).mul(edge).mul(u.heardSoftly(0.12, 0).mul(0.5).add(0.28)));
+      // The spire glows with the singer, from its tip down.
+      const by = exp(length(at.xz.sub(singer.xy)).mul(-3.6)).toVar();
+      metal.addAssign(turnHue(u.palette(at.y.mul(0.3).add(0.5).min(0.95)), -0.5).mul(by).mul(edge.mul(2.2).add(0.16)).mul(singer.z).mul(1.5));
+      metal.addAssign(u.palette(0.85).mul(exp(square(length(at.xz.sub(singer.xy)).sub(noted.x.mul(1.9)).div(0.1)).negate())).mul(noted.y).mul(exp(noted.x.mul(-1.9))).mul(sheen).mul(0.8));
       const far = smoothstep(2.4, 6, length(at.xz)).toVar();
       colour.assign(mix(metal, back, far));
     });
@@ -105,6 +123,7 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let [columns, rows] = [2, 2];
   let first = true;
   const pull = [0, 0, 0];
+  let lastNote = 0;
 
   return {
     name: 'ferro',
@@ -122,6 +141,14 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const r = i === 0 ? 0.25 : 1.25 + 0.35 * Math.sin(wander * 0.8 + i);
         magnet.value.set(Math.cos(a) * r, Math.sin(a) * r, pull[i] * (i === 0 ? 1 : 0.8));
       });
+      // In front of the others, where it can be seen; quick enough to follow a tune.
+      const side = orbit + 0.55 + 0.3 * Math.sin(wander * 0.5);
+      const tall = Math.min(SPIRE, m.lead * (0.5 + 0.7 * m.pitch + 0.25 * m.note)) * (0.4 + 0.6 * calm);
+      sharp.value += (3.6 + 12 * m.pitch - sharp.value) * (1 - Math.exp(-m.dt / 0.1));
+      singer.value.set(Math.sin(side) * 1.35, Math.cos(side) * 1.35, singer.value.z + (tall - singer.value.z) * (1 - Math.exp(-m.dt / 0.045)));
+      noted.value.x = Math.min(9, noted.value.x + m.dt);
+      if (m.note > lastNote + 0.2 && noted.value.x > 0.15) noted.value.set(0, m.lead * calm);
+      lastNote = m.note;
       lattice.value.set(Math.cos(wander * 0.13), Math.sin(wander * 0.13));
       const far = 3.7 - 0.35 * m.intensity;
       const lift = 0.42 + 0.2 * Math.sin(orbit * 0.9);

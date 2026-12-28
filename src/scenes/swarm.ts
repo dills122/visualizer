@@ -1,6 +1,7 @@
 import { AdditiveBlending, HalfFloatType, PerspectiveCamera, RenderTarget, Scene as Graph, Sprite, SpriteNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, cos, cross, exp, float, floor, fract, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sin, smoothstep, sqrt, square, uniform, uv, vec2, vec3, vec4, cameraViewMatrix, screenUV } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { turnHue } from '../render/colour';
 import { SWIRL3_ROUND, swirl3 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
@@ -22,9 +23,22 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const shockPower = uniform(0);
   const focus = uniform(6);
   const fresh = uniform(1);
+  /** Which way the camera looks from, so that the singer stays in front of the crowd. */
+  const ahead = uniform(0);
 
   /** Three steady random numbers for each particle. */
   const chance = (salt: number): Node => hash(instanceIndex.add(salt * 7919));
+
+  /**
+   * One in twenty leaves the crowd when somebody sings, and joins a ribbon that flies round it: as high as the tune,
+   * as broad as it is loud, and as long as the last few seconds.
+   */
+  const soloist = chance(12).lessThan(quality === 'high' ? 0.05 : 0.075);
+  const since = pow(chance(13), 1.25).mul(3.4);
+  const tune = u.sung(since);
+  // Judged over a third of a second, or breaks between words would scatter and gather it all the time.
+  const strong = tune.x.add(u.sung(since.add(0.11)).x).add(u.sung(since.add(0.22)).x).add(u.sung(since.add(0.33)).x).div(4);
+  const joined = select(soloist, smoothstep(0.06, 0.4, strong), 0);
 
   /** Where particle (a, b, c) belongs in each form. */
   const home = (which: Node, a: Node, b: Node, c: Node): Node => {
@@ -75,17 +89,24 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Stragglers set off later, so one form pours into the next.
     const k = smoothstep(c.mul(0.55), c.mul(0.55).add(0.45), morph);
     const goal = mix(home(shapeFrom, a, b, c), home(shapeTo, a, b, c), k).toVar();
+    const solo = joined.toVar();
+    const turn = ahead.add(0.85).sub(since.mul(0.95));
+    const broad = vec3(chance(14), chance(15), chance(16)).sub(0.5).mul(tune.x.mul(0.34).add(0.12));
+    const ribbon = vec3(sin(turn).mul(2.15), tune.y.sub(0.45).mul(2.5).add(cos(turn).mul(0.5)), cos(turn).mul(2.15)).add(broad);
+    goal.assign(mix(goal, ribbon, solo));
     p.assign(mix(p, goal.mul(1.3), fresh));
     v.assign(mix(v, vec3(0), fresh));
 
     const loose = u.drop.mul(0.92).oneMinus().mul(u.intensity.mul(0.35).add(0.65));
-    const pull = goal.sub(p).mul(loose.mul(24).add(1.2));
+    const pull = goal.sub(p).mul(mix(loose.mul(24).add(1.2), 26, solo));
     const wind = swirl3(p.mul(0.55), u.flow.hand(0.4, SWIRL3_ROUND)).mul(u.mid.mul(1.5).add(u.drop.mul(7)).add(0.6));
     const r = length(p).max(0.05).toVar();
     const front = exp(square(r.sub(shock).div(0.4)).negate()).mul(shockPower);
     const push = p.div(r).mul(front.mul(chance(7).mul(chance(7)).mul(46).add(9))).mul(u.motion);
     const spin = cross(vec3(0, 1, 0), p).mul(u.drop.mul(1.6));
-    v.addAssign(pull.add(wind).add(push).add(spin).mul(u.dt));
+    // Every new note shakes the head of the ribbon out into sparks.
+    const shaken = vec3(chance(17), chance(18), chance(19)).sub(0.5).mul(u.note).mul(exp(since.mul(-2.5))).mul(solo).mul(60);
+    v.addAssign(pull.add(mix(wind.add(push).add(spin), shaken, solo)).mul(u.dt));
     v.mulAssign(exp(u.dt.mul(-4.2)));
     p.addAssign(v.mul(u.dt).mul(2.2));
     // Nothing may leave the stage, whatever the music does.
@@ -104,11 +125,17 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
   material.positionNode = at;
   material.scaleNode = vec2(size);
   const glint = pow(chance(10), 30).mul(u.hat).mul(pow(hash(instanceIndex.add(floor(u.clock.hand(18, 4096)).mul(31))), 3)).mul(30);
-  const tone = min(speed.mul(0.13), 0.35).add(sin(length(at).mul(1.7).sub(u.flow.angle(0.6))).mul(0.17)).add(chance(11).mul(0.14)).add(0.42);
+  const tone = min(speed.mul(0.1), 0.3).add(sin(length(at).mul(1.7).sub(u.flow.angle(0.6))).mul(0.17)).add(chance(11).mul(0.14)).add(0.42);
+  const singing = joined.mul(strong).mul(exp(since.mul(-0.4)));
   const sharp = float(0.011).div(size);
-  const energy = sharp.mul(sharp).mul(quality === 'high' ? 0.42 : 0.7).mul(u.level.mul(0.3).add(0.5)).mul(smoothstep(0.4, 1.4, depth));
+  const energy = sharp.mul(sharp).mul(quality === 'high' ? 0.42 : 0.7).mul(u.level.mul(0.16).add(0.58)).mul(smoothstep(0.4, 1.4, depth));
   const disc = smoothstep(1, 0.55, length(uv().sub(0.5)).mul(2));
-  material.colorNode = vec4(u.palette(tone).mul(energy.mul(glint.add(1))).mul(disc), 1);
+  // Pure red that comes and goes is the riskiest light there is, and kicks send the whole crowd through it. So the reds
+  // lean toward crimson by just enough, and what is gold or paler stays as it is. For the same reason a kick moves the
+  // crowd far more than it lights or colours it.
+  const pure = mix(u.palette(tone), turnHue(u.palette(0.72), 2.2), singing.mul(1.6).min(1));
+  const safe = vec3(pure.r, pure.g, max(pure.b, pure.r.mul(0.5).sub(pure.g)));
+  material.colorNode = vec4(safe.mul(energy.mul(glint.add(1)).mul(singing.mul(0.5).add(1))).mul(disc), 1);
   material.opacityNode = float(1);
 
   const sprite = new Sprite(material);
@@ -148,6 +175,7 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const distance = 5 - 0.9 * m.intensity + 0.9 * m.drop - 0.12 * m.beatPulse * u.motion.value;
       camera.position.set(Math.sin(orbit) * distance, 1.5 + Math.sin(orbit * 0.7) * 1.3, Math.cos(orbit) * distance);
       camera.lookAt(0, 0, 0);
+      ahead.value = orbit % TAU;
       focus.value = distance - 0.6;
 
       renderer.compute(move);

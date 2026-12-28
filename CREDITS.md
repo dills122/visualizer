@@ -42,6 +42,16 @@ The scenes were written for this project, on ideas other people worked out and s
 - Meadow: the San Francisco and London posters of 1967, for their lines and their nerve.
 - The colours of the Trips scenes: Josef Albers on neighbouring colours, by way of Victor Moscoso's posters.
 - Sand: figures by Ernst Chladni. Coral: the reaction of Peter Gray and Stephen Scott.
+- Lava and Mercury: pressures after Simon Clavet, Philippe Beaudoin and Pierre Poulin; a skin that rounds itself after Nadir Akinci,
+  Gizem Akinci and Matthias Teschner; warm particles as a lava lamp after Matthias Müller and colleagues.
+- Soap: colours of thin films as Isaac Newton and Thomas Young explained them, with the eye's curves by Chris Wyman,
+  Peter-Pike Sloan and Peter Shirley.
+- Soap and Blaze: Jos Stam's stable fluid, with whirls kept alive after Ronald Fedkiw, Jos Stam and Henrik Wann Jensen.
+  The row of burners is Heinrich Rubens's.
+- Magma: distances to the edges of cells as taught by Inigo Quilez, on the cells of Steven Worley.
+- Frost: the growing rule of Clifford Reiter, for the crystals Wilson Bentley photographed.
+- Slime: cells that sense, turn and leave a trail, after Jeff Jones's model of Physarum.
+- Plasma: the globe Nikola Tesla first lit, and Bill Parker later made.
 
 Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.
 
