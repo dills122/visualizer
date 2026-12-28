@@ -101,8 +101,8 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const ring = turnHue(u.palette(0.5), lead.sub(0.5)).mul(u.heardSoftly(lead.mul(0.7).add(0.1), sound).mul(0.9).add(0.12)).mul(pow(facing, 1.4).mul(1.1).add(0.1));
       const c = select(kind.lessThan(0.5), rail, select(kind.lessThan(1.5), dark, select(kind.lessThan(2.5), gate, select(kind.lessThan(3.5), ring, noteColour(height).mul(lead).mul(1.6)))));
       // What flies right past the eye would cover the whole view. Gates step back sooner while somebody sings: with
-      // the hoops of the notes, too much would come and go.
-      const reach = select(kind.lessThan(2.5), tune.at(float(0)).x.mul(16).add(7), 6);
+      // the hoops of the notes, too much would come and go. And those light up only as they race ahead and grow small.
+      const reach = select(kind.lessThan(2.5), tune.at(float(0)).x.mul(16).add(7), select(kind.greaterThan(3.5), 22, 6));
       const close = select(kind.greaterThan(1.5), smoothstep(1.5, reach, length(at.sub(eye))), 1);
       return tameRed(c).mul(close).mul(fog(ahead.abs())).mul(faint).mul(dimmed(below, at.y));
     })();
@@ -442,7 +442,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       renderer.setRenderTarget(target);
       renderer.render(graph, camera);
       renderer.setRenderTarget(null);
-      fresh.value = begun ? afterglow(m.dt, 0.07) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.03) : 1;
       rush.value = m.dt * speed * 0.007 * calm;
       begun = true;
       canvas.advance(renderer, () => blurQuad.render(renderer));

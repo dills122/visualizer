@@ -166,7 +166,7 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.44) / columns, (((frame * 3) % 8) / 8 - 0.44) / lines);
-      fresh.value = begun ? afterglow(m.dt, 0.1) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.075) : 1;
       begun = true;
       canvas.advance(renderer, () => quad.render(renderer));
     },
