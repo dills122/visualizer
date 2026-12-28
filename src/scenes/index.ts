@@ -26,6 +26,7 @@ import { createOils } from './oils';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
 import { createPlasma } from './plasma';
+import { createPlatter } from './platter';
 import { createRails } from './rails';
 import { createRange } from './range';
 import { createSand } from './sand';
@@ -65,6 +66,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'magnet', group: 'Classics', make: createMagnet },
   { name: 'rails', group: 'Classics', make: createRails },
+  { name: 'platter', group: 'Classics', make: createPlatter },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
   { name: 'dive', group: 'Fractals', make: createDive },

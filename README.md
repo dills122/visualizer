@@ -45,6 +45,7 @@ more than about four seconds sounds like a fan to it.
 | Range | Windows Media Player's bars, as a landscape that remembers |
 | Magnet | Magnetosphere, once the iTunes visualizer: charged dust and field lines |
 | Rails | The coasters people drew with AVS: a ride on rails that are laid at the horizon, out of the tune being sung |
+| Platter | The hidden picture show of the first PlayStation: ten patterns of hard, bright shapes that leave long trails |
 
 | Fractals | |
 |---|---|
