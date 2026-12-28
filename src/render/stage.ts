@@ -5,6 +5,7 @@ import type { MusicState } from '../music/tracker';
 import type { Scene } from '../scenes/scene';
 import { SCENES } from '../scenes';
 import { grain } from './noise';
+import { rehearse } from './rehearse';
 import { Shelf } from './shelf';
 import type { Rgb } from './palette';
 import type { Node } from './tsl';
@@ -23,6 +24,10 @@ export class Stage {
   private readonly scenes = new Shelf<Scene>(KEEP, (name) => this.build(name), (scene) => scene.dispose());
   private current: Scene | null = null;
   private incoming: Scene | null = null;
+  /** The scene whose shaders are being built, and whether they are done. */
+  private rehearsal: { scene: Scene; over: boolean } | null = null;
+  /** A scene that was asked for before it was ready. */
+  private awaited: { name: string; seconds: number } | null = null;
   private blendSeconds = 0;
   private readonly blend = uniform(0);
   private readonly wipeSeed = uniform(0);
@@ -61,13 +66,24 @@ export class Stage {
   }
 
   get sceneName(): string | null {
-    return (this.incoming ?? this.current)?.name ?? null;
+    return this.awaited?.name ?? (this.incoming ?? this.current)?.name ?? null;
   }
 
+  /** Blends to a scene, or shows it at once if `seconds` is 0. A blend waits until the scene is ready. */
   setScene(name: string, seconds: number): void {
     if (name === this.sceneName) return;
+    this.awaited = null;
+    if (name === this.sceneName) return;
+    if (this.current && seconds > 0 && !this.isReady(name)) {
+      this.awaited = { name, seconds };
+      return;
+    }
     if (this.incoming) this.finishBlend();
     const scene = this.scene(name);
+    if (this.rehearsal?.scene === scene) {
+      this.rehearsal = null;
+      scene.restart?.();
+    }
     if (!this.current || seconds <= 0) {
       this.current = scene;
       return;
@@ -79,12 +95,34 @@ export class Stage {
   }
 
   isReady(name: string): boolean {
-    return this.scenes.has(name);
+    return this.scenes.has(name) && this.rehearsal?.scene.name !== name;
   }
 
-  /** Builds a scene and draws it once out of sight, so showing it later does not stall. */
+  /** Gets a scene ready in the background, unless another is being made ready. */
   prepare(name: string, m: MusicState): void {
-    this.scene(name).update(m, this.renderer);
+    if (this.rehearsal || this.isReady(name)) return;
+    const scene = this.scene(name);
+    const rehearsal = { scene, over: false };
+    this.rehearsal = rehearsal;
+    rehearse(this.renderer, (standIn) => scene.update(m, standIn))
+      // If it cannot be built, showing it will say so.
+      .catch((error: unknown) => console.warn(`Could not prepare ${name}.`, error))
+      .finally(() => { rehearsal.over = true; });
+  }
+
+  /** Brings on what has become ready since the last frame. */
+  private bringOn(m: MusicState): void {
+    if (this.rehearsal?.over) {
+      const { scene } = this.rehearsal;
+      this.rehearsal = null;
+      scene.restart?.();
+      scene.update(m, this.renderer);
+    }
+    if (!this.awaited) return;
+    const { name, seconds } = this.awaited;
+    if (!this.isReady(name)) return this.prepare(name, m);
+    this.awaited = null;
+    this.setScene(name, seconds);
   }
 
   setPalette(stops: Rgb[]): void {
@@ -105,6 +143,7 @@ export class Stage {
   render(m: MusicState): void {
     if (!this.current) return;
     this.uniforms.update(m);
+    this.bringOn(m);
     this.current.update(m, this.renderer);
     if (this.incoming) {
       this.incoming.update(m, this.renderer);
@@ -127,7 +166,7 @@ export class Stage {
   }
 
   private scene(name: string): Scene {
-    return this.scenes.get(name, [this.current, this.incoming].filter((s) => s !== null));
+    return this.scenes.get(name, [this.current, this.incoming, this.rehearsal?.scene ?? null].filter((s) => s !== null));
   }
 
   private build(name: string): Scene {

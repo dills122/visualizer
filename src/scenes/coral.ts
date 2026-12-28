@@ -94,6 +94,8 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const showQuad = new QuadMesh(show);
 
   let owed = 0;
+  /** Steps still to take before the dish looks alive. A few a frame, so nothing stalls. */
+  let early = 0;
   let lastWidth = 0;
   let beat = -1;
   let phrase = -1;
@@ -127,11 +129,14 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
         start.value = 0;
         spread.value = 1;
         spin.value = 0;
-        for (let i = 0; i < 260; i++) dish.advance(renderer, () => growQuad.render(renderer));
+        early = 260;
       }
       owed = Math.min(owed + m.dt * PACE * (0.6 + 0.6 * m.intensity), most);
-      const steps = Math.floor(owed);
-      owed -= steps;
+      const due = Math.floor(owed);
+      owed -= due;
+      const extra = Math.min(early, 20);
+      early -= extra;
+      const steps = due + extra;
       const calm = u.motion.value;
       spread.value = 1 - (m.dt / Math.max(1, steps)) * (0.012 + 0.05 * m.intensity + 0.08 * m.drop) * calm;
       spin.value = (m.dt / Math.max(1, steps)) * 0.02 * Math.sin(u.clock.value * 0.1) * calm;
@@ -142,10 +147,13 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
       fresh.value = afterglow(m.dt, 0.05);
       lit.advance(renderer, () => showQuad.render(renderer));
     },
+    restart() {
+      start.value = 1;
+    },
     resize(width: number, height: number) {
       lit.fit(width, height, height);
       const { width: w, height: h } = dish.fit(width, height, rows);
-      if (size.value !== h || lastWidth !== w) start.value = 1;
+      if (size.value !== h || Math.abs(lastWidth - w) > 1) start.value = 1;
       size.value = h;
       lastWidth = w;
     },

@@ -6,7 +6,10 @@ import type { MusicUniforms } from '../render/uniforms';
 export interface Scene {
   readonly name: string;
   readonly output: Texture;
+  /** The first call may be a rehearsal, with a renderer that draws nothing. */
   update(m: MusicState, renderer: WebGPURenderer): void;
+  /** Forgets that anything was drawn. Needed by scenes that fill something on their first update. */
+  restart?(): void;
   resize(width: number, height: number): void;
   dispose(): void;
 }

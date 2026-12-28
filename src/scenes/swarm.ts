@@ -156,6 +156,9 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
       renderer.render(graph, camera);
       renderer.setRenderTarget(null);
     },
+    restart() {
+      fresh.value = 1;
+    },
     resize(width: number, height: number) {
       target.setSize(width, height);
       camera.aspect = width / height;

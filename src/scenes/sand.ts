@@ -190,6 +190,9 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
       glow.value = afterglow(m.dt, 0.05);
       lit.advance(renderer, () => showQuad.render(renderer));
     },
+    restart() {
+      fresh.value = 1;
+    },
     resize(width: number, height: number) {
       canvas.fit(width, height, height);
       lit.fit(width, height, height);

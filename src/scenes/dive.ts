@@ -157,6 +157,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let came: Dive | null = null;
   let deep = HANDOVER[1];
   let turned = 0;
+  let whole = 0;
   let onPath = -1;
   let drawing: { still: Still; slot: number; done: number } | null = null;
 
@@ -223,7 +224,12 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       if (present < 0) {
         present = ((m.phrase % PLACES.length) + PLACES.length) % PLACES.length;
-        for (let i = 0; i < 3; i++) draw(renderer, 1);
+        whole = 3;
+      }
+      // The first few stills are wanted at once, but one a frame is soon enough.
+      if (whole > 0) {
+        whole--;
+        draw(renderer, 1);
       }
       const speed = (0.44 + 0.38 * m.intensity + 0.4 * m.drop) * (0.35 + 0.65 * u.motion.value);
       // Never fall further than what has been drawn.
@@ -258,6 +264,12 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       renderer.setRenderTarget(output);
       showQuad.render(renderer);
       renderer.setRenderTarget(null);
+    },
+    restart() {
+      present = onPath = -1;
+      deep = HANDOVER[1];
+      drawing = null;
+      slots.fill(null);
     },
     resize(width: number, height: number) {
       output.setSize(width, height);

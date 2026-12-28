@@ -172,6 +172,9 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
         filaments.draw(renderer);
       });
     },
+    restart() {
+      fresh.value = 1;
+    },
     resize(width: number, height: number) {
       canvas.fit(width, height, height);
       camera.aspect = width / height;

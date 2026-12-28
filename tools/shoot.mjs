@@ -3,6 +3,7 @@
 //   node tools/shoot.mjs --scene ink --at break,drop --backend webgpu [--size 640x360] [--warm 3]
 //   node tools/shoot.mjs --scene ink --flash [--strobe 240 | --track 0 --from 36] [--calm]
 // The second form measures flashing instead, under a very fast beat or five seconds of a bundled track.
+// --rehearse makes the scene ready in the background first, as the show does.
 // --calm is what people who ask their system for reduced motion get.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -13,7 +14,7 @@ const { values: o } = parseArgs({ options: {
   scene: { type: 'string', default: 'ink' }, at: { type: 'string', default: 'break,drop' },
   backend: { type: 'string', default: 'webgpu' }, size: { type: 'string', default: '640x360' },
   warm: { type: 'string', default: '3' }, palette: { type: 'string', default: '0' }, fps: { type: 'string', default: '30' },
-  quality: { type: 'string' }, flash: { type: 'boolean', default: false }, strobe: { type: 'string', default: '240' }, track: { type: 'string' }, from: { type: 'string', default: '30' }, calm: { type: 'boolean', default: false }, out: { type: 'string', default: 'shots' },
+  quality: { type: 'string' }, flash: { type: 'boolean', default: false }, strobe: { type: 'string', default: '240' }, track: { type: 'string' }, from: { type: 'string', default: '30' }, calm: { type: 'boolean', default: false }, rehearse: { type: 'boolean', default: false }, out: { type: 'string', default: 'shots' },
 } });
 const [width, height] = o.size.split('x').map(Number);
 const server = await serve();
@@ -46,8 +47,17 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
   const stage = await Stage.create(canvas, { forceWebGL: o.backend === 'webgl', quality: o.quality, reducedMotion: o.calm });
   stage.resize(width, height);
   stage.setPalette(PALETTES[Number(o.palette)].stops);
-  stage.setScene(o.scene, 0);
   const tracker = new MusicTracker({ reducedMotion: o.calm });
+  if (o.rehearse) { // as in the show, where a scene is made ready while another plays
+    stage.setScene(o.scene === 'passage' ? 'ink' : 'passage', 0);
+    while (!stage.isReady(o.scene)) {
+      const m = tracker.update(0, 1 / 60);
+      stage.render(m);
+      stage.prepare(o.scene, m);
+      await new Promise(requestAnimationFrame);
+    }
+  }
+  stage.setScene(o.scene, 0);
   const fps = Number(o.fps);
   const labels = o.flash ? [] : o.at.split(',');
   const moments = o.flash ? [from + 5] : labels.map((a) => names[a] ?? Number(a)).sort((a, b) => a - b);

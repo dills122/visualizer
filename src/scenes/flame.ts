@@ -194,6 +194,9 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       showQuad.render(renderer);
       renderer.setRenderTarget(null);
     },
+    restart() {
+      fresh.value = 1;
+    },
     resize(width: number, height: number) {
       lit.setSize(width, height);
       canvas.fit(width, height, height);

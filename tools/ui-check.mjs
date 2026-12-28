@@ -143,10 +143,6 @@ async function phone() {
   await page.screenshot({ path: 'shots/ui-phone-scenes.png' });
   check('nothing runs off the side at 390, choosing a scene', (await overflow(page)).length === 0, (await overflow(page)).join());
   await page.keyboard.press('Escape');
-  // The test song drops at 30 seconds.
-  await page.locator('.seek').evaluate((e) => { e.value = 12; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
-  const changed = await until(async () => (await showing(page)) !== 'Swarm', 30000);
-  check('the scene changes by itself on the drop', changed, `at ${await text(page, '.time')}`);
   await page.close();
 }
 
@@ -246,7 +242,19 @@ async function lostGraphics() {
   await page.close();
 }
 
-const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics };
+/** Runs alone: with other pages drawing, a machine without a graphics card can fall seconds behind and miss the drop. */
+async function changesOnDrop() {
+  const page = await open(390, 844);
+  await page.locator('.library ol button').nth(1).click();
+  await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause', 20000);
+  // The test song drops at 30 seconds.
+  await page.locator('.seek').evaluate((e) => { e.value = 12; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
+  const changed = await until(async () => (await showing(page)) !== 'Swarm', 30000);
+  check('the scene changes by itself on the drop', changed, `at ${await text(page, '.time')}`);
+  await page.close();
+}
+
+const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, changesOnDrop };
 const chosen = process.argv.slice(2);
 const runs = Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run);
 // Three pages drawn without a graphics card are all that most machines can take at once.
