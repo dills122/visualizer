@@ -1,0 +1,131 @@
+import { BoxGeometry, HalfFloatType, InstancedMesh, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Scene as Graph, type WebGPURenderer } from 'three/webgpu';
+import { Fn, abs, exp, float, floor, fract, instanceIndex, length, mix, mod, normalLocal, positionGeometry, pow, select, sin, smoothstep, square, step, uniform, varying, vec2, vec3, screenUV, hash } from '../render/tsl';
+import type { MusicState } from '../music/tracker';
+import { turnHue } from '../render/colour';
+import { Trace } from '../render/trace';
+import type { Scene, SceneFactory } from './scene';
+
+const COLUMN = 0.36;
+const ROW = 0.42;
+/** Seconds of music between one row of bars and the next. */
+const ROW_SECONDS = 0.16;
+
+/**
+ * "Bars and waves", grown into a country. Each row of bars is a moment of the music, and holds still
+ * while it is carried off toward the horizon; the newest rises at your feet.
+ */
+export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const columns = quality === 'high' ? 72 : 48;
+  const rows = quality === 'high' ? 44 : 34;
+  const travelled = uniform(0);
+  const width = columns * COLUMN;
+  const far = rows * ROW;
+
+  // Every bar twice: once standing, once hanging below as its reflection.
+  const each = columns * rows;
+  const index = float(instanceIndex);
+  const below = step(each - 0.5, index);
+  const place = mod(index, each);
+  const column = mod(place, columns);
+  const row = floor(place.div(columns));
+  const slid = row.add(fract(travelled));
+  const across = column.add(0.5).div(columns).mul(2).sub(1);
+  const pitch = pow(abs(across), 0.85).mul(0.96);
+  // Heard slightly before it is drawn, so the front row can grow into place.
+  const age = slid.mul(ROW_SECONDS);
+  const loud = u.heardSoftly(pitch, age);
+  const rise = smoothstep(0, 1.6, slid);
+  const valley = smoothstep(0.05, 0.45, abs(across)).mul(0.65).add(0.35);
+  const rough = hash(column.add(row.sub(floor(travelled)).mul(131)).add(50_000)).mul(0.35).add(0.75);
+  const height = square(loud).mul(6.4).mul(rise).mul(valley).mul(rough).add(0.04);
+
+  const material = new MeshBasicNodeMaterial();
+  const up = positionGeometry.y.add(0.5);
+  material.positionNode = vec3(
+    across.mul(width / 2).add(positionGeometry.x.mul(COLUMN * 0.74)),
+    up.mul(height).mul(select(below.greaterThan(0.5), -1, 1)),
+    slid.negate().mul(ROW).add(positionGeometry.z.mul(ROW * 0.66)),
+  );
+  const tall = varying(height);
+  const lift = varying(up);
+  const under = varying(below);
+  const deep = varying(slid.div(rows));
+  const tone = varying(loud);
+  const side = varying(across);
+  const face = varying(normalLocal);
+  const haze = u.palette(0.16).mul(0.5).add(u.palette(0.45).mul(u.heardSoftly(0.06, 0.1).mul(0.3).add(0.08)));
+  material.colorNode = Fn(() => {
+    const top = smoothstep(0.5, 0.9, face.y);
+    const h = lift.mul(tall);
+    const base = turnHue(u.palette(tone.mul(0.62).add(0.24)), side.mul(0.7));
+    // Lit from within: brightest where the bar ends, with floors of windows down the sides.
+    const windows = smoothstep(0.35, 0.65, fract(h.mul(7))).mul(0.2).add(0.72);
+    const glow = exp(tall.sub(h).mul(-2.6)).mul(0.95).add(0.07);
+    const lit = mix(glow.mul(windows).mul(abs(face.z).mul(0.45).add(0.5)), float(0.58), top);
+    const c = base.mul(lit).mul(tone.mul(0.5).add(0.28)).toVar();
+    c.mulAssign(mix(1, exp(h.mul(-1.1)).mul(0.36), under));
+    return mix(c, haze, smoothstep(0.12, 1, deep).mul(0.94));
+  })();
+
+  const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), material, each * 2);
+  mesh.frustumCulled = false;
+  const graph = new Graph();
+  graph.backgroundNode = Fn(() => {
+    const p = screenUV.sub(vec2(0.5, 0.42)).mul(vec2(u.aspect, 1)).toVar();
+    const horizon = exp(abs(p.y).mul(-7));
+    // A low sun that swells with the bass.
+    const size = u.heardSoftly(0.05, 0.05).mul(0.06).add(0.17);
+    const r = length(p.add(vec2(0, 0.075)));
+    const disc = smoothstep(size.add(0.004), size.sub(0.004), r);
+    const slats = smoothstep(0.35, 0.5, abs(fract(p.y.mul(34).add(u.clock.mul(0.25))).sub(0.5)).add(smoothstep(0.03, -0.16, p.y).mul(0.5)));
+    const sun = mix(u.palette(0.62), u.palette(0.95), smoothstep(0.06, -0.24, p.y)).mul(disc).mul(slats).mul(0.9);
+    const halo = u.palette(0.5).mul(exp(r.sub(size).max(0).mul(-6))).mul(0.35);
+    const star = pow(hash(floor(screenUV.x.mul(u.resolution.x).div(2)).add(floor(screenUV.y.mul(u.resolution.y).div(2)).mul(4099))), 900).mul(smoothstep(0, -0.3, p.y)).mul(u.high.mul(0.8).add(0.3));
+    return mix(u.palette(0.04), haze, horizon).add(halo).add(sun).add(star);
+  })();
+  graph.add(mesh);
+
+  const waves = new Trace({
+    uniforms: u, points: 256, copies: 3,
+    place: (t, copy) => vec2(
+      t.sub(0.5).mul(u.aspect).mul(1.04),
+      u.wave(t).mul(copy.mul(-0.03).add(0.12)).mul(u.level.mul(0.7).add(0.5)).mul(sin(t.mul(Math.PI))).add(0.3).add(sin(t.mul(4).add(u.clock.mul(0.3)).add(copy.mul(0.5))).mul(0.012)),
+    ),
+    width: () => float(0.0016),
+    light: (_t, copy) => u.palette(copy.mul(0.16).add(0.55)).mul(u.level.mul(0.5).add(0.18)).mul(copy.mul(-0.28).add(1)),
+  });
+
+  const camera = new PerspectiveCamera(52, 1, 0.1, 60);
+  const target = new RenderTarget(2, 2, { type: HalfFloatType, depthBuffer: true, samples: 4 });
+  let sway = 0;
+
+  return {
+    name: 'range',
+    output: target.texture,
+    update(m: MusicState, renderer: WebGPURenderer) {
+      travelled.value = (travelled.value + m.dt / ROW_SECONDS) % 4096;
+      sway += m.dt * 0.12 * u.motion.value;
+      const x = Math.sin(sway) * width * 0.13;
+      const y = 2.35 + Math.sin(sway * 0.7) * 0.55 + 0.25 * m.drop;
+      camera.position.set(x, y, 2.6);
+      camera.lookAt(x * 0.35, 0.85, -far * 0.42);
+      camera.rotation.z = Math.sin(sway * 0.9) * 0.05;
+      renderer.setRenderTarget(target);
+      renderer.render(graph, camera);
+      waves.draw(renderer);
+      renderer.setRenderTarget(null);
+    },
+    resize(w: number, h: number) {
+      target.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    },
+    dispose() {
+      target.dispose();
+      waves.dispose();
+      material.dispose();
+      mesh.geometry.dispose();
+      mesh.dispose();
+    },
+  };
+};

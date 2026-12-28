@@ -1,0 +1,178 @@
+import { NodeMaterial, QuadMesh, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { Fn, abs, atan, cos, exp, float, floor, fract, length, max, mix, mod, pow, select, sin, smoothstep, square, step, uniform, uv, vec2, vec3, vec4, screenCoordinate } from '../render/tsl';
+import type { MusicState } from '../music/tracker';
+import { turnHue } from '../render/colour';
+import { Feedback, afterglow } from '../render/feedback';
+import { grain } from '../render/noise';
+import { Trace } from '../render/trace';
+import type { Node } from '../render/tsl';
+import type { Scene, SceneFactory } from './scene';
+
+const TAU = Math.PI * 2;
+const DOTS = 6;
+
+/**
+ * After Geiss: the picture is only brightness, moved through a map that says where each point came from.
+ * Colour is laid on at the very end from a table that keeps turning. When a beat lands, a new map takes over.
+ */
+export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const canvas = new Feedback();
+  const lit = new Feedback();
+  const fresh = uniform(1);
+  const ticks = uniform(0.5);
+  const mapFrom = uniform(0);
+  const mapTo = uniform(0);
+  const morph = uniform(1);
+  const time = uniform(0);
+  const tableFrom = uniform(0);
+  const tableTo = uniform(0);
+  const spin = uniform(1);
+  const waveKind = uniform(0);
+  /** Dots thrown in on the beat: x, y, size, strength. */
+  const dots = Array.from({ length: DOTS }, () => uniform(new Vector4(0, 0, 0.01, 0)));
+
+  /** How much closer to the middle each point's past lies, and how far round. Several of these are Geiss's own. */
+  const MAPS: ((p: Node, r: Node, a: Node) => [Node, Node])[] = [
+    (_p, r) => [float(1.035).sub(r.mul(0.1)), float(0.02)], // drawn in at the middle, thrown out at the edge
+    (p) => [float(0.965).sub(p.y.mul(0.045)), float(0)], // over a plain
+    (_p, r) => [float(0.965).add(sin(r.mul(16).sub(time.mul(0.7))).mul(0.03)), float(0.008)], // ripples
+    (_p, _r, a) => [float(0.965).add(sin(a.mul(5).add(time.mul(0.2))).mul(0.035)), float(0.006)], // petals
+    (_p, r) => [float(0.985).sub(mod(floor(r.mul(9)), 4).mul(0.022)), float(0.004)], // rings
+    (p) => [float(0.975).sub(square(p.y).mul(0.22)), float(0)], // a tunnel lying down
+    (_p, r) => [float(0.965), float(0.034).div(r.mul(1.6).add(0.4))], // whirlpool
+    (p) => [float(0.975).add(cos(p.y.mul(7)).mul(0.035)), sin(p.x.mul(5)).mul(0.015)], // two worlds
+    (p) => [float(0.99).sub(floor(abs(p.x).mul(7)).add(floor(abs(p.y).mul(7))).mul(0.006)), float(0.003)], // cubes
+  ];
+  const map = (which: Node, p: Node): Node => {
+    const r = length(p).toVar();
+    const a = atan(p.y, p.x).toVar();
+    const zoom = float(1).toVar();
+    const turn = float(0).toVar();
+    MAPS.forEach((m, i) => {
+      const [z, t] = m(p, r, a);
+      const on = step(abs(which.sub(i)), 0.5);
+      zoom.addAssign(z.sub(1).mul(on));
+      turn.addAssign(t.mul(on));
+    });
+    const pushed = pow(max(zoom.sub(u.beat.mul(0.012).mul(u.motion)), 0.5), ticks);
+    const k = turn.mul(spin).mul(ticks);
+    return vec2(p.x.mul(cos(k)).sub(p.y.mul(sin(k))), p.x.mul(sin(k)).add(p.y.mul(cos(k)))).mul(pushed);
+  };
+
+  const move = new NodeMaterial();
+  move.fragmentNode = Fn(() => {
+    const p = uv().sub(0.5).mul(2).mul(vec2(u.aspect, 1)).toVar();
+    // Points change over one by one, as they did when the new map was swapped in.
+    const order = grain(screenCoordinate.xy, 3);
+    const chosen = select(order.lessThan(morph), mapTo, mapFrom);
+    const from = map(chosen, p).div(vec2(u.aspect, 1)).mul(0.5).add(0.5);
+    const old = canvas.picture.sample(from).toVar();
+    const dust = grain(screenCoordinate.xy, u.clock.mul(60).floor().mod(61)).sub(0.5).mul(0.012);
+    const light = old.r.mul(pow(float(0.984), ticks)).sub(ticks.mul(0.0015)).add(dust.mul(old.r)).max(0).toVar();
+
+    for (const dot of dots as Node[]) {
+      light.addAssign(exp(square(length(p.sub(dot.xy)).div(dot.z)).negate()).mul(dot.w));
+    }
+    // Two chasers, for ever after one another.
+    for (let i = 0; i < 2; i++) {
+      const t = time.mul(1.15).add(i * 0.9);
+      const at = vec2(sin(t.mul(1.31).add(i * 2)).mul(u.aspect).mul(0.62), cos(t.mul(1.73).add(i)).mul(0.62));
+      light.addAssign(exp(square(length(p.sub(at)).div(0.022)).negate()).mul(u.mid.mul(0.5).add(0.12)).mul(ticks));
+    }
+    return vec4(light.div(light.sub(0.75).max(0).mul(ticks).add(1)), 0, 0, 1);
+  })() as Node;
+  const moveQuad = new QuadMesh(move);
+
+  const sound = new Trace({
+    uniforms: u, points: 256,
+    place: (t) => {
+      const loud = u.level.mul(0.5).add(0.6);
+      const line = vec2(t.sub(0.5).mul(u.aspect).mul(1.06), u.wave(t).mul(loud).mul(0.17));
+      const a = t.mul(TAU).add(time.mul(0.25));
+      const ring = vec2(cos(a), sin(a)).mul(u.waveLoop(t).mul(loud).mul(0.13).add(0.2));
+      return mix(line, ring, waveKind);
+    },
+    width: () => float(0.0032),
+    light: () => vec3(u.level.mul(0.38).add(u.beat.mul(0.3)).add(0.08)).mul(ticks.min(2)),
+  });
+
+  /** Brightness to colour. Each table is one of the ways Geiss's palettes ran. */
+  const table = (which: Node, v: Node, r: Node): Node => {
+    const glow = u.palette(smoothstep(0, 0.85, v)).mul(v.mul(1.5).add(0.12));
+    const bands = v.mul(3.2).sub(time.mul(0.16));
+    const contour = u.palette(abs(fract(bands).mul(2).sub(1)).mul(0.75).add(0.1)).mul(smoothstep(0.02, 0.3, v));
+    const metal = mix(u.palette(v.mul(0.8).add(0.08)), turnHue(u.palette(float(0.9).sub(v.mul(0.5))), 0.7), smoothstep(-0.3, 0.3, sin(v.mul(11).add(r.mul(2)).sub(time.mul(0.5)))))
+      .mul(smoothstep(0, 0.5, v)).mul(0.95);
+    return select(which.lessThan(0.5), glow, select(which.lessThan(1.5), contour, metal));
+  };
+  const show = new NodeMaterial();
+  show.fragmentNode = Fn(() => {
+    const v = canvas.picture.sample(uv()).r.toVar();
+    const r = length(uv().sub(0.5));
+    const now = mix(table(tableFrom, v, r), table(tableTo, v, r), smoothstep(0, 1, morph)).add(u.palette(0.1).mul(0.2));
+    return vec4(mix(lit.picture.sample(uv()).rgb, now, fresh), 1);
+  })() as Node;
+  const showQuad = new QuadMesh(show);
+
+  let part = -1;
+  let changing = false;
+  let nextDot = 0;
+  let lastKick = 0;
+
+  return {
+    name: 'phosphor',
+    get output() { return lit.texture; },
+    update(m: MusicState, renderer: WebGPURenderer) {
+      const wanted = m.phrase * 2 + Math.floor(m.phraseBeat / 16);
+      if (wanted !== part) {
+        const pick = (n: number, step: number) => (((wanted * step) % n) + n) % n;
+        mapFrom.value = mapTo.value;
+        tableFrom.value = tableTo.value;
+        mapTo.value = pick(MAPS.length, 4);
+        tableTo.value = pick(3, 1);
+        waveKind.value = pick(2, 1);
+        spin.value *= -1;
+        morph.value = part < 0 ? 1 : 0;
+        changing = part >= 0;
+        part = wanted;
+      }
+      if (changing) {
+        morph.value = Math.min(1, morph.value + m.dt / 1.2);
+        changing = morph.value < 1;
+      }
+      ticks.value = m.dt * 30 * (0.45 + 0.4 * m.intensity + 0.4 * m.drop) * (0.4 + 0.6 * u.motion.value);
+      time.value += m.dt * (0.5 + 0.8 * m.intensity);
+
+      for (const dot of dots) dot.value.w = 0;
+      if (m.kick > 0.7 && lastKick <= 0.7) {
+        // A ring of dots around the middle, like an atom's.
+        nextDot++;
+        const count = 3 + (nextDot % (DOTS - 2));
+        const radius = 0.22 + 0.3 * m.intensity;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * TAU + nextDot * 1.7;
+          dots[i].value.set(Math.cos(a) * radius, Math.sin(a) * radius, 0.035 + 0.03 * m.bass, 0.55 * m.kick);
+        }
+      }
+      lastKick = m.kick;
+
+      canvas.advance(renderer, () => {
+        moveQuad.render(renderer);
+        sound.draw(renderer);
+      });
+      fresh.value = afterglow(m.dt, 0.11);
+      lit.advance(renderer, () => showQuad.render(renderer));
+    },
+    resize(width: number, height: number) {
+      lit.fit(width, height, height);
+      canvas.fit(width, height, quality === 'high' ? 720 : 400);
+    },
+    dispose() {
+      canvas.dispose();
+      lit.dispose();
+      sound.dispose();
+      move.dispose();
+      show.dispose();
+    },
+  };
+};
