@@ -1,6 +1,7 @@
 import { HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector2, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, atan, cos, dot, exp, float, fract, length, max, mix, normalize, pow, sin, smoothstep, square, texture, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { Feedback, afterglow } from '../render/feedback';
 import { swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
@@ -18,7 +19,9 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const target = () => new RenderTarget(2, 2, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
   let previous = target();
   let next = target();
-  const lit = target();
+  /** Drawn through an afterglow: over fast drums, the ripples alone would flicker. */
+  const lit = new Feedback();
+  const fresh = uniform(1);
 
   const source = texture(previous.texture) as Node;
   const texel = uniform(new Vector2(1 / 1280, 1 / 720));
@@ -122,7 +125,8 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   light.fragmentNode = Fn(() => {
     const p = centred(uv());
     const place = (n: Node) => inLiquid(fold(p, n));
-    return vec4(mix(surface(place(foldFrom)), surface(place(foldTo)), foldMix), 1);
+    const now = mix(surface(place(foldFrom)), surface(place(foldTo)), foldMix);
+    return vec4(mix(lit.picture.sample(uv()).rgb, now, fresh), 1);
   })() as Node;
 
   const stepQuad = new QuadMesh(step);
@@ -132,7 +136,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   return {
     name: 'ink',
-    output: lit.texture,
+    get output() { return lit.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const now = m.phrase * 2 + Math.floor(m.phraseBeat / 16);
       if (now !== phrase) {
@@ -145,6 +149,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       foldMix.value = Math.min(1, foldMix.value + m.dt / 1.6);
       hue.value = (m.beatCount * 0.137) % 1;
       moved.value = m.flow - (lastFlow ?? m.flow);
+      fresh.value = lastFlow === null ? 1 : afterglow(m.dt, 0.07);
       lastFlow = m.flow;
 
       source.value = previous.texture;
@@ -152,12 +157,10 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       stepQuad.render(renderer);
       [previous, next] = [next, previous];
       source.value = previous.texture;
-      renderer.setRenderTarget(lit);
-      lightQuad.render(renderer);
-      renderer.setRenderTarget(null);
+      lit.advance(renderer, () => lightQuad.render(renderer));
     },
     resize(width: number, h: number) {
-      lit.setSize(width, h);
+      lit.fit(width, h, h);
       const w = Math.round((height * width) / h);
       if (Math.abs(previous.width - w) > 2) {
         previous.setSize(w, height);

@@ -160,7 +160,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
         moveQuad.render(renderer);
         sound.draw(renderer);
       });
-      fresh.value = afterglow(m.dt, 0.11);
+      fresh.value = afterglow(m.dt, 0.15);
       lit.advance(renderer, () => showQuad.render(renderer));
     },
     resize(width: number, height: number) {

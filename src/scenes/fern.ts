@@ -133,7 +133,7 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
         growQuad.render(renderer);
         seed.draw(renderer);
       });
-      fresh.value = plan < 0 ? 1 : afterglow(m.dt, 0.06);
+      fresh.value = plan < 0 ? 1 : afterglow(m.dt, 0.09);
       lit.advance(renderer, () => showQuad.render(renderer));
     },
     resize(width: number, height: number) {
