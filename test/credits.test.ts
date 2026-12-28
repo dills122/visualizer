@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { TRACKS, licenseUrl } from '../src/tracks';
 import { parseCredits } from '../src/ui/credits';
+import { LICENSES } from '../src/ui/licenses';
 
 const blocks = parseCredits(readFileSync('CREDITS.md', 'utf8'));
 const text = (parts: (typeof blocks)[number]['parts']) => parts.map((p) => (typeof p === 'string' ? p : p.text)).join('');
@@ -25,5 +26,12 @@ describe('credits', () => {
 
   test('cover every bundled file', () => {
     expect(readdirSync('public/tracks').sort()).toEqual(TRACKS.map((t) => t.file.replace('tracks/', '')).sort());
+  });
+
+  test.each(['MilkDrop', 'Advanced Visualization Studio', 'Geiss', 'three.js', 'Archivo'])('carry the whole license of %s', (name) => {
+    const { text: license } = LICENSES.find((l) => l.name === name)!;
+    expect(license).toMatch(/^Copyright .*\d{4}/m);
+    expect(license).toMatch(/WARRANT/);
+    expect(text(blocks.flatMap((b) => b.parts))).toContain(name);
   });
 });

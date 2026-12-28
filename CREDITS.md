@@ -56,3 +56,6 @@ The scenes were written for this project, on ideas other people worked out and s
 Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.
 
 Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo) by The Archivo Project Authors, SIL Open Font License 1.1.
+
+Their licenses, and those of MilkDrop, Geiss and Advanced Visualization Studio, are printed in full at the end of
+the credits on the page. This project is not affiliated with any program, company or person named here.

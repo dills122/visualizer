@@ -1,13 +1,12 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './style.css';
 import credits from '../../CREDITS.md?raw';
-import fontLicense from '../../node_modules/@fontsource-variable/archivo/LICENSE?raw';
-import threeLicense from '../../node_modules/three/LICENSE?raw';
 import type { Listing } from '../director';
 import type { Credit } from '../songs';
 import type { Track } from '../tracks';
 import { parseCredits } from './credits';
 import { icons } from './icons';
+import { LICENSES } from './licenses';
 
 const HIDE_AFTER = 3000;
 /** A long list of names takes longer to read. */
@@ -322,7 +321,7 @@ export class Ui {
       return p;
     });
     this.$('.names').replaceChildren(...names);
-    this.$('dialog pre').textContent = `three.js\n\n${threeLicense.trim()}\n\n\nArchivo\n\n${fontLicense.trim()}`;
+    this.$('dialog pre').textContent = LICENSES.map(({ name, text }) => `${name}\n\n${text}`).join('\n\n\n');
   }
 
   /** Shows the controls, and hides them again once the music is playing and nobody is using them. */
