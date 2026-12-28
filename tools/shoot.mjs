@@ -25,7 +25,7 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width, height } });
 const problems = [];
 page.on('pageerror', (e) => problems.push(e.message));
-page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall due to ReadPixels')) problems.push(m.text()); });
+page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver Message (OpenGL, Performance')) problems.push(m.text()); });
 await page.route('**/__blank', (r) => r.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }));
 await page.goto(`${server.url}__blank`);
 

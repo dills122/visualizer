@@ -1,4 +1,5 @@
 import type { Listing } from '../director';
+import { createAlembic } from './alembic';
 import { createAurora } from './aurora';
 import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
@@ -35,6 +36,7 @@ import { createSlime } from './slime';
 import { createSoap } from './soap';
 import { createSwarm } from './swarm';
 import { createTemple } from './temple';
+import { createUndertow } from './undertow';
 import { createWarp } from './warp';
 
 export interface Entry extends Listing {
@@ -65,6 +67,8 @@ export const SCENES: readonly Entry[] = [
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'magnet', group: 'Classics', make: createMagnet },
   { name: 'ensemble', group: 'Classics', make: createEnsemble },
+  { name: 'undertow', group: 'Classics', make: createUndertow },
+  { name: 'alembic', group: 'Classics', make: createAlembic },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
   { name: 'dive', group: 'Fractals', make: createDive },

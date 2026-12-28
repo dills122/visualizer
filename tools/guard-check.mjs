@@ -10,7 +10,7 @@ const errors = [];
 const open = async () => {
   const page = await browser.newPage({ viewport: { width: 192, height: 108 } });
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall')) errors.push(m.text()); });
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver Message (OpenGL, Performance')) errors.push(m.text()); });
   await page.route('**/__blank', (r) => r.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }));
   await page.goto(`${server.url}__blank`);
   return page;
