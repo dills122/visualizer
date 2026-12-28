@@ -13,14 +13,14 @@ const server = await serve();
 const browser = await launch();
 const errors = [];
 
-async function open(width, height, before = () => {}, from = browser) {
+async function open(width, height, before = () => {}, from = browser, tracks = TRACKS) {
   const page = await from.newPage({ viewport: { width, height } });
   await page.addInitScript(before);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/404|Device Lost|on purpose/.test(m.text())) errors.push(m.text()); });
-  await page.route('**/src/tracks.ts*', async (route) => {
+  if (tracks) await page.route('**/src/tracks.ts*', async (route) => {
     const response = await route.fetch();
-    const body = (await response.text()).replace(/const TRACKS = \[[\s\S]*?\];/, `const TRACKS = ${JSON.stringify(TRACKS)};`);
+    const body = (await response.text()).replace(/const TRACKS = \[[\s\S]*?\];/, `const TRACKS = ${JSON.stringify(tracks)};`);
     await route.fulfill({ response, body });
   });
   await page.goto(`${server.url}?backend=webgl`);
@@ -261,6 +261,34 @@ async function shortWindows() {
   }
 }
 
+/** The real list of tracks, which is much longer than the one the other checks use. */
+async function trackList() {
+  const covered = (page) => page.evaluate(() => [...document.querySelectorAll('.library ol button')].filter((b) => {
+    const r = b.getBoundingClientRect();
+    return [r.top + 4, r.bottom - 4].some((y) => document.elementFromPoint(r.left + 12, y)?.closest('button') !== b);
+  }).map((b) => b.querySelector('.title').textContent));
+  await Promise.all([[1920, 1080], [1440, 900], [1024, 768], [1280, 640], [844, 390], [390, 844]].map(async ([width, height]) => {
+    const page = await open(width, height, () => {}, browser, null);
+    // The player takes up room below the list once something plays. On phones the list then scrolls.
+    const small = Math.min(width, height) < 460;
+    const player = () => page.evaluate(() => { document.querySelector('.deck').hidden = false; });
+    if (!small) await player();
+    await page.screenshot({ path: `shots/ui-tracks-${width}.png` });
+    const size = `${width} by ${height}`;
+    const first = await covered(page);
+    if (width > 460) check(`every track can be seen at ${size}`, first.length === 0, first.join());
+    await player();
+    const last = page.locator('.library ol button').last();
+    await last.scrollIntoViewIfNeeded();
+    await page.locator('.library').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    const end = await covered(page);
+    check(`the last track can be reached at ${size}`, !end.includes(await last.locator('.title').textContent()), end.join());
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.library .title, .library .genre')].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.textContent));
+    check(`no track runs off the side at ${size}`, cut.length === 0, cut.join());
+    await page.close();
+  }));
+}
+
 /** Runs alone: with other pages drawing, a machine without a graphics card can fall seconds behind and miss the drop. */
 async function changesOnDrop() {
   const page = await open(390, 844);
@@ -273,7 +301,7 @@ async function changesOnDrop() {
   await page.close();
 }
 
-const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, shortWindows, changesOnDrop };
+const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, shortWindows, trackList, changesOnDrop };
 const chosen = process.argv.slice(2);
 const runs = Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run);
 // Three pages drawn without a graphics card are all that most machines can take at once.
