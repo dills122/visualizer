@@ -1,4 +1,4 @@
-import { AdditiveBlending, NodeMaterial, PerspectiveCamera, QuadMesh, Scene as Graph, Sprite, SpriteNodeMaterial, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { AdditiveBlending, NodeMaterial, PerspectiveCamera, QuadMesh, Scene as Graph, Sprite, SpriteNodeMaterial, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, cos, cross, dot, exp, float, floor, fract, hash, instanceIndex, length, log, max, min, mix, mod, mx_noise_float, normalize, pow, reflect, select, sin, smoothstep, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
@@ -6,6 +6,7 @@ import { Feedback, afterglow } from '../render/feedback';
 import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
+import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
 
 /** How far the ground is worked out, in plates from the eye. */
@@ -61,6 +62,9 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** How far the wave let loose by a drop has run. */
   const front = uniform(0);
   const fresh = uniform(1);
+  /** The singer: how far to the side, which way it flies, how strong, and seconds since the last note. */
+  const singer = uniform(new Vector4(0, 1, 0, 9));
+  const noted = uniform(0);
 
   // The map is as wide as the view at every distance, and finest close by, so that none of it is wasted.
   const broad = (d: Node): Node => d.mul(1.5).add(1.5).mul(max(u.aspect.div(1.78), 0.7));
@@ -198,10 +202,28 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const hot = pulse.mul(0.3).add(shatter.mul(0.14)).add(0.3).add(skin.mul(0.5)).min(1).toVar();
         const melt = turnHue(u.palette(hot.mul(0.6).add(0.27)), flow.x.mul(0.18)).mul(hot.mul(hot).mul(1.7).add(0.12));
         const c = mix(stone, melt, smoothstep(0.15, 0.75, g.y)).toVar();
+        // Its light falls on the ground below it, and each note runs out from there through the cracks.
+        const under = length(place.sub(vec2(singer.x, 2.6))).toVar();
+        const cool = turnHue(u.palette(0.7), 2.1).toVar();
+        c.addAssign(cool.mul(exp(under.mul(-1.9))).mul(n.y.mul(0.5).add(0.3)).mul(singer.z).mul(0.55));
+        const ring = exp(square(under.sub(singer.w.mul(3.4)).div(0.24)).negate()).mul(exp(singer.w.mul(-2))).mul(noted);
+        c.addAssign(cool.mul(ring).mul(g.y.mul(2.2).add(g.z.mul(0.5)).add(0.12)));
         const far = smoothstep(2.6, FAR, t).toVar();
         colour.assign(mix(c, sky, far));
       });
     });
+    // The singer is a light that flies over the lake, as high as the tune, and draws the last seconds of it behind.
+    const flame = float(0).toVar();
+    const beads = 16;
+    Loop(beads, ({ i }: { i: Node }) => {
+      const age = float(i).div(beads).mul(1.5).toVar();
+      const tune = u.sung(age).toVar();
+      const at = vec3(singer.x.sub(age.mul(singer.y).mul(1.7)), tune.y.mul(1.05).add(0.28), age.mul(-0.5).sub(2.1));
+      const near = length(cross(ray, at.sub(eye))).toVar();
+      const size = tune.x.mul(0.05).add(0.02).mul(age.mul(-0.35).add(1));
+      flame.addAssign(exp(square(near.div(size)).negate()).mul(1.3).add(exp(near.mul(-13)).mul(0.13)).mul(smoothstep(0.05, 0.4, tune.x)).mul(exp(age.mul(-1.5))));
+    });
+    colour.addAssign(turnHue(u.palette(0.8), 2.1).mul(flame).mul(0.8));
     colour.addAssign(u.palette(0.5).mul(haze.div(haze.add(0.8))).mul(glow.add(0.25)));
     return vec4(mix(canvas.picture.sample(uv()).rgb, colour.clamp(0, 8), fresh), 1);
   })() as Node;
@@ -239,6 +261,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   graph.add(sprite);
   const camera = new PerspectiveCamera((Math.atan(1 / 1.5) * 360) / Math.PI, 1, 0.05, 40);
 
+  const notes = new Notes();
   const grinding = new Tide(400);
   let first = true;
   let sway = 0;
@@ -267,6 +290,11 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
       jitter.value.set((((frame * 5) % 8) / 8 - 0.5) / columns, (((frame * 3) % 8) / 8 - 0.5) / rows);
       fresh.value = first ? 1 : afterglow(m.dt, 0.05);
       first = false;
+      notes.hear(m);
+      noted.value = notes.strength * calm;
+      const v = singer.value as Vector4;
+      const lead = Math.min(1, m.lead * 1.4) * (0.4 + 0.6 * calm);
+      v.set(1.1 * Math.sin(sway * 2.2), Math.cos(sway * 2.2), v.z + (lead - v.z) * (1 - Math.exp(-m.dt / 0.08)), notes.ago);
       camera.position.copy(eye.value);
       camera.lookAt(aim.value);
       canvas.advance(renderer, () => {

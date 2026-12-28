@@ -1,5 +1,5 @@
-import { NodeMaterial, QuadMesh, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, dot, exp, float, floor, hash, length, max, mix, mod, normalize, pow, select, sin, smoothstep, sqrt, square, uniform, uniformArray, uv, vec2, vec3, vec4, Loop } from '../render/tsl';
+import { NodeMaterial, QuadMesh, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { Fn, dot, exp, float, floor, hash, length, max, mix, mod, normalize, pow, select, sin, smoothstep, sqrt, square, step, uniform, uniformArray, uv, vec2, vec3, vec4, Loop } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -8,6 +8,7 @@ import { Trace } from '../render/trace';
 import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import { Arcs } from './arcs';
+import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
 
 /** Radius of the ball in the middle, where that of the glass is 1. */
@@ -30,12 +31,16 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** Radius of the glass, in a view 1 high. */
   const glass = uniform(0.44);
   const crawl = uniform(0);
+  /** How strongly somebody sings; seconds since the last note, and how strong it was. */
+  const sing = uniform(0);
+  const noted = uniform(new Vector2(9, 0));
   const escape = uniform(0);
   const held = uniform(0);
   const touch = uniform(new Vector3(0, 0, 1));
 
   const flat = (p: Node): Node => p.xy.div(p.z.mul(-0.22).add(1)).mul(glass);
   /** Which filament a line belongs to, and which of its branches it is. The first branch is the filament itself. */
+  const solo = (i: Node): Node => step(i, 0.5);
   const main = (copy: Node): Node => floor(copy.div(BRANCHES).add(0.01));
   const twig = (copy: Node): Node => mod(copy, BRANCHES);
   /** A branch leaves its filament this far along. */
@@ -68,7 +73,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     place: (t, copy) => flat(spot(t, copy)),
     width: (t, copy) => {
       const s = along(t, copy);
-      return end.element(main(copy).toInt()).w.mul(0.0024).add(0.0009).mul(glass.mul(1.6).add(0.35)).mul(select(twig(copy).lessThan(0.5), 1, 0.55)).mul(mix(1.35, 0.75, s));
+      return end.element(main(copy).toInt()).w.mul(0.0024).add(0.0009).mul(glass.mul(1.6).add(0.35)).mul(select(twig(copy).lessThan(0.5), 1, 0.55)).mul(mix(1.35, 0.75, s)).mul(solo(main(copy)).mul(0.9).add(1));
     },
     light: (t, copy) => {
       const i = main(copy);
@@ -78,7 +83,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const voice = u.heardSoftly(i.div(mains).mul(0.8), s.mul(0.45)).mul(0.9).add(u.heard(i.div(mains).mul(0.8), s.mul(0.45)).mul(0.35)).add(0.4);
       const tone = mix(0.9, 0.52, smoothstep(0, 0.6, s)).add(smoothstep(0.75, 1, s).mul(0.22));
       const ending = select(twig(copy).lessThan(0.5), smoothstep(1, 0.92, t), smoothstep(0, 0.08, t).mul(smoothstep(1, 0.7, t).mul(0.75).add(0.25)));
-      return turnHue(u.palette(tone), hash(i.add(40)).sub(0.5).mul(0.7).sub(s.mul(0.45))).mul(strength.mul(3).add(0.2)).mul(voice).mul(deep).mul(ending)
+      return turnHue(u.palette(tone), mix(hash(i.add(40)).sub(0.5).mul(0.7).sub(s.mul(0.45)), 2.2, solo(i))).mul(strength.mul(3).add(solo(i).oneMinus().mul(0.2))).mul(voice).mul(deep).mul(ending)
         .mul(select(twig(copy).lessThan(0.5), 1, 0.5)).mul(smoothstep(1, 0.6, s).mul(escape).add(escape.oneMinus()).add(0.1).min(1));
     },
   });
@@ -104,6 +109,12 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     });
     const finger = exp(length(n.sub(touch)).mul(-6)).mul(held).mul(inside);
     colour.addAssign(turnHue(u.palette(0.72), float(-0.4)).mul(finger).mul(0.7));
+
+    // Each note rings the glass where the singer touches it.
+    const rung = length(n.sub(end.element(0).xyz)).sub(noted.x.mul(1.5)).toVar();
+    const pitched = turnHue(u.palette(0.72), 2.2).toVar();
+    colour.addAssign(pitched.mul(exp(square(rung.div(0.035)).negate())).mul(exp(noted.x.mul(-2.6))).mul(noted.y).mul(inside).mul(1.3));
+    colour.addAssign(pitched.mul(exp(length(n.sub(end.element(0).xyz)).mul(-6))).mul(sing).mul(inside).mul(0.75));
 
     // The glass: clear in the middle, bright at the rim, with a window and a lamp in it.
     const rim = pow(r.min(1), 14).mul(inside);
@@ -140,6 +151,8 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const showQuad = new QuadMesh(show);
 
   const crawled = new Tide(600);
+  const notes = new Notes();
+  let height = 0;
   let first = true;
 
   return {
@@ -152,6 +165,17 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
         ends[i].set(...e, arcs.strength[i]);
         trails[i].set(...arcs.trails[i], 0);
       });
+      // The first filament is the singer's: it touches the glass as high as the tune, and burns as strongly as it is sung.
+      const quick = 1 - Math.exp(-m.dt / 0.07);
+      const lead = Math.min(1, m.lead * 1.4) * (0.4 + 0.6 * calm);
+      sing.value += (lead - sing.value) * quick;
+      height += (m.pitch * 1.7 - 0.8 - height) * quick;
+      const side = Math.sqrt(Math.max(0.05, 1 - height * height));
+      const a = 0.75 * Math.sin(crawl.value * 0.13);
+      ends[0].set(Math.sin(a) * side, height, Math.cos(a) * side, sing.value * 1.5);
+      trails[0].set(Math.sin(a * 0.6) * side, height * 0.55, Math.cos(a * 0.6) * side, 0);
+      notes.hear(m);
+      noted.value.set(notes.ago, notes.strength * calm);
       touch.value.set(...arcs.touch);
       held.value += (arcs.held - held.value) * (1 - Math.exp(-m.dt / 0.05));
       escape.value += (Math.min(1, m.drop * 1.4) * calm - escape.value) * (1 - Math.exp(-m.dt / 0.09));

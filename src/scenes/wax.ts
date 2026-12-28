@@ -147,6 +147,9 @@ const COOL = 0.7;
 const SHARE = 0.12;
 const APART = 0.13;
 
+/** A ball of wax: where, and how large. */
+export interface Ball { x: number; y: number; z: number; r: number }
+
 /** Where in the block's first number the surface of the wax lies. */
 export const SKIN = 0.19;
 
@@ -163,6 +166,7 @@ export class Block {
   readonly data: Uint16Array;
   private readonly wax: Float32Array;
   private readonly heat: Float32Array;
+  private readonly song: Float32Array;
   /** The layer in which the pool ends, for each upright line through the block. Its own glow is where the light starts. */
   private readonly shore: Uint8Array;
   private beam: Float32Array;
@@ -176,14 +180,16 @@ export class Block {
     this.data = new Uint16Array(cells * 4).fill(half(1));
     this.wax = new Float32Array(cells);
     this.heat = new Float32Array(cells);
+    this.song = new Float32Array(cells);
     this.shore = new Uint8Array(this.across * this.deep);
     this.beam = new Float32Array(this.across * this.deep);
     this.spread = new Float32Array(this.across * this.deep);
   }
 
-  /** `pool` is how deep the molten wax on the floor is at `x`, `z`. */
-  fill(from: Wax, pool: (x: number, z: number) => number): void {
+  /** `pool` is how deep the molten wax on the floor is at `x`, `z`; `song` is the wax that belongs to the singer. */
+  fill(from: Wax, pool: (x: number, z: number) => number, song: readonly Ball[] = []): void {
     this.pour(from);
+    this.sing(song);
     this.flood(pool);
     this.shine();
   }
@@ -196,6 +202,39 @@ export class Block {
       wax[cell] += much;
       heat[cell] += much * Math.min(1, Math.max(0, from.warm[i]));
     });
+  }
+
+  /** Adds the singer's wax, which keeps a mark of its own, so that it can be told from the rest wherever they melt together. */
+  private sing(balls: readonly Ball[]): void {
+    const { wax, heat, song, across, up, deep } = this;
+    song.fill(0);
+    const { x: hx, y: hy, z: hz } = Block.half;
+    for (const { x, y, z, r } of balls) {
+      if (r < 0.02) continue;
+      const far = r * 1.7; // it fades out softly, so that it draws a neck when it meets other wax
+      const cells = (at: number, size: number, many: number) => [
+        Math.max(0, Math.floor(((at - far) / size + 1) * many / 2)), Math.min(many - 1, Math.ceil(((at + far) / size + 1) * many / 2)),
+      ];
+      const [a0, a1] = cells(x, hx, across);
+      const [b0, b1] = cells(y, hy, up);
+      const [c0, c1] = cells(z, hz, deep);
+      for (let c = c0; c <= c1; c++) {
+        for (let b = b0; b <= b1; b++) {
+          for (let a = a0; a <= a1; a++) {
+            const dx = ((a + 0.5) / across * 2 - 1) * hx - x;
+            const dy = ((b + 0.5) / up * 2 - 1) * hy - y;
+            const dz = ((c + 0.5) / deep * 2 - 1) * hz - z;
+            const k = 1 - (dx * dx + dy * dy + dz * dz) / (far * far);
+            if (k <= 0) continue;
+            const much = k * k * 0.88; // its surface comes to lie at `r`
+            const cell = (c * up + b) * across + a;
+            wax[cell] += much;
+            heat[cell] += much;
+            song[cell] += much;
+          }
+        }
+      }
+    }
   }
 
   /** Wax that never leaves the floor. Blobs rise out of it and sink back in. */
@@ -221,7 +260,7 @@ export class Block {
 
   /** Carries the light up through the lamp a layer at a time, a little wider in each. */
   private shine(): void {
-    const { across, up, deep, wax, heat, data } = this;
+    const { across, up, deep, wax, heat, song, data } = this;
     const blocked = (7 * Block.half.y * 2) / up;
     this.beam.fill(1);
     for (let b = 0; b < up; b++) {
@@ -239,6 +278,7 @@ export class Block {
           data[o] = half(much * 0.5);
           data[o + 1] = half(much > 1e-4 ? heat[cell] / much : 0.5);
           data[o + 2] = half(light);
+          data[o + 3] = half(song[cell] / Math.max(much, 0.02));
         }
       }
       [this.beam, this.spread] = [spread, beam];

@@ -1,4 +1,4 @@
-import { AdditiveBlending, NodeMaterial, OrthographicCamera, QuadMesh, Scene as Graph, Sprite, SpriteNodeMaterial, type WebGPURenderer } from 'three/webgpu';
+import { AdditiveBlending, NodeMaterial, OrthographicCamera, QuadMesh, Scene as Graph, Sprite, SpriteNodeMaterial, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, exp, float, fract, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sin, smoothstep, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
@@ -7,6 +7,7 @@ import { Fluid } from '../render/fluid';
 import { swirl2 } from '../render/noise';
 import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
+import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
 
 /** How much of the view, from the bottom, is the wet floor that mirrors the fire. */
@@ -23,6 +24,8 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const fuel = uniform(0);
   const ball = uniform(0);
   const spot = uniform(0.5);
+  /** The singer's flame: where along the row, how tall, how strong, and seconds since the last note. */
+  const voice = uniform(new Vector4(0.5, 0, 0, 9));
   const drift = uniform(0);
 
   /** Low notes a quarter of the way in from each side, high ones in the middle and at the ends. */
@@ -56,12 +59,24 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const puff = at.sub(vec2(spot, 0.965)).mul(vec2(u.aspect, 1)).toVar();
       burn.addAssign(exp(square(puff.x.div(0.13)).add(square(puff.y.div(0.03))).negate()).mul(fuel).mul(7));
       const middle = at.sub(vec2(0.5, 0.97)).mul(vec2(u.aspect, 1)).toVar();
+      // The singer is one flame by itself, as tall as the tune is high, that burns in another colour. Each note throws
+      // a ring of fire off its tip.
+      const own = at.sub(vec2(voice.x, 0.97)).mul(vec2(u.aspect, 1)).toVar();
+      const tip = voice.y.toVar();
+      const tall = own.y.negate().div(max(tip, 0.02)).toVar();
+      const lit = exp(square(own.x.add(swirl2(vec2(tall.mul(3), drift), drift.mul(2)).x.mul(0.02).mul(tall)).div(tall.oneMinus().max(0).mul(0.02).add(0.008))).negate())
+        .mul(smoothstep(1.05, 0.9, tall)).mul(smoothstep(-0.05, 0.02, tall)).mul(voice.z).toVar();
+      const puffed = exp(square(length(own.add(vec2(0, tip))).sub(voice.w.mul(0.38)).div(0.016)).negate()).mul(exp(voice.w.mul(-7))).mul(voice.z).toVar();
+      const song = lit.mul(11).add(puffed.mul(24)).toVar();
       const core = length(middle.add(vec2(0, 0.1))).toVar();
       burn.addAssign(smoothstep(0.23, 0.06, core).mul(ball).mul(9));
       // Fuel comes in gulps, not evenly, and each gulp is drawn out into a streak on its way up.
+      burn.addAssign(song);
       const added = burn.mul(dt).mul(grain.y.mul(1.7).add(0.9).max(0.05)).toVar();
       const heat = min(cooled.add(added), 1.5).toVar();
-      return vec4(heat, smoke.min(1.5), min(tone.add(added.mul(mix(pitch, float(0.1), ball.min(1)))), heat), 1);
+      // Its heat is marked with a pitch that no other flame has.
+      const mark = mix(mix(pitch, float(0.1), ball.min(1)), 3.4, song.div(burn.add(1e-3)).clamp(0, 1));
+      return vec4(heat, smoke.min(1.5), min(tone.add(added.mul(mark)), heat.mul(3.4)), 1);
     },
   });
 
@@ -153,6 +168,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const drifted = new Tide(900);
   let first = true;
+  const notes = new Notes();
   let lastDrop = 0;
   let lastKick = 0;
   let kicks = 0;
@@ -179,6 +195,11 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       lastDrop = m.drop;
       // Half a second of fuel, let in quickly and shut off slowly.
       ball.value = Math.exp(-((sinceDrop / 0.45) ** 2)) * (sinceDrop < 1.2 ? 1 : 0) * calm;
+      notes.hear(m);
+      const now = voice.value as Vector4;
+      const quick = 1 - Math.exp(-m.dt / 0.07);
+      const lead = Math.min(1, m.lead * 1.4) * (0.4 + 0.6 * calm);
+      now.set(0.5 + 0.2 * Math.sin(drift.value * 0.11), now.y + ((0.14 + 0.66 * m.pitch) * lead - now.y) * quick, now.z + (lead - now.z) * quick, notes.ago);
       seed.value = (seed.value + 1) % 997;
       fire.step(renderer);
       renderer.compute(settle);

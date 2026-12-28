@@ -1,10 +1,11 @@
-import { AdditiveBlending, BufferGeometry, ClampToEdgeWrapping, DoubleSide, Float32BufferAttribute, Mesh, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, Scene as Graph, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { AdditiveBlending, BufferGeometry, ClampToEdgeWrapping, DoubleSide, Float32BufferAttribute, Mesh, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, Scene as Graph, Vector4, type Texture, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, attribute, cos, dot, exp, float, floor, fract, hash, instanceIndex, length, max, min, mix, normalize, positionGeometry, pow, select, sin, smoothstep, square, step, texture, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow, pictureTarget } from '../render/feedback';
 import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
+import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
 import { Growth, shards } from './shards';
 
@@ -29,6 +30,8 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const fresh = uniform(1);
   const spin = uniform(0);
   const zoom = uniform(1);
+  /** The singer's halo: how wide, how strong, seconds since the last note, and how strong that was. */
+  const halo = uniform(new Vector4(0.2, 0, 9, 0));
   /** Seconds since the last crystal broke. */
   const since = uniform(9);
   /** How plainly the falling ones are seen. They copy a crystal once it is worth copying. */
@@ -217,9 +220,27 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const raw = new Feedback();
   const show = new NodeMaterial();
-  show.fragmentNode = Fn(() => vec4(mix(canvas.picture.sample(uv()).rgb, raw.picture.sample(uv()).rgb.clamp(0, 8), fresh), 1))() as Node;
+  show.fragmentNode = Fn(() => {
+    const now = raw.picture.sample(uv()).rgb.toVar();
+    // The singer is a halo, as ice in the air draws round the moon: the higher the tune, the wider. Each note lets
+    // another ring go from it, and lights two mock suns at its sides.
+    const p = uv().sub(0.5).mul(vec2(u.aspect, -1)).toVar();
+    const r = length(p).toVar();
+    const off = r.sub(halo.x).toVar();
+    const thin = halo.y.mul(0.007).add(0.004).toVar();
+    // Sharp and warm on the inside, soft and blue without, as in the sky.
+    const ring = exp(square(off.div(thin)).negate()).add(exp(off.max(0).mul(-24)).mul(smoothstep(-0.01, 0.004, off)).mul(0.36)).mul(halo.y);
+    const hue = turnHue(u.palette(0.8), off.mul(16).clamp(-0.6, 1.4).add(1.3));
+    now.addAssign(hue.mul(ring).mul(1.15));
+    const gone = halo.x.add(halo.z.mul(0.42));
+    now.addAssign(turnHue(u.palette(0.8), 1.9).mul(exp(square(r.sub(gone).div(0.008)).negate())).mul(exp(halo.z.mul(-3.6))).mul(halo.w).mul(0.8));
+    const sun = length(vec2(abs(p.x).sub(halo.x), p.y)).toVar();
+    now.addAssign(u.palette(0.95).mul(exp(sun.mul(-26))).mul(exp(halo.z.mul(-3.2))).mul(halo.w).mul(1.5));
+    return vec4(mix(canvas.picture.sample(uv()).rgb, now.clamp(0, 8), fresh), 1);
+  })() as Node;
   const showQuad = new QuadMesh(show);
 
+  const notes = new Notes();
   let growth = new Growth(cells * 2.6);
   let first = true;
   let copied = false;
@@ -262,6 +283,10 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       spin.value = (spin.value + m.dt * (0.04 + 0.1 * m.intensity) * calm) % (Math.PI * 2);
       const wanted = 0.68 + 0.16 * Math.sin(u.clock.now * 0.11) + 0.05 * m.beatPulse * calm;
       zoom.value += (wanted - zoom.value) * (1 - Math.exp(-m.dt / 0.15));
+      notes.hear(m);
+      const h = halo.value as Vector4;
+      const quick = 1 - Math.exp(-m.dt / 0.07);
+      h.set(h.x + (0.13 + 0.33 * m.pitch - h.x) * quick, h.y + (Math.min(1, m.lead * 1.4) - h.y) * quick, notes.ago, notes.strength * calm);
       raw.advance(renderer, () => {
         backQuad.render(renderer);
         const clear = renderer.autoClear;

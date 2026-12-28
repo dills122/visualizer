@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
 
 const TAU = Math.PI * 2;
@@ -37,6 +38,8 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const food = uniform(new Vector3(0, 0, 0));
   const blast = uniform(0);
   const front = uniform(9);
+  /** The singer: how far to the side, how high the last note was, seconds since it, and how strong it was. */
+  const singer = uniform(new Vector4(0, 0.4, 9, 0));
   const share = uniform(1);
   const pixel = uniform(new Vector2(1, 1));
   const flat = (): Node => vec2(u.aspect, 1);
@@ -162,6 +165,17 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const pulse = vec3(beatAt(0.05), beatAt(0.3), beatAt(0.62)).toVar();
     const tints = [u.palette(0.5), u.palette(0.77), turnHue(u.palette(0.52), 1.1)];
     const skin = tints[0].mul(parts.x).mul(pulse.x).add(tints[1].mul(parts.y).mul(pulse.y)).add(tints[2].mul(parts.z).mul(pulse.z)).toVar();
+    // The singer lights the veins themselves: a band of them, near for a low tune and far for a high one, starts to
+    // shine in a colour no colony has, and the tune spreads through it to both sides. A note runs out as a ring.
+    const past = abs(q.x.sub(singer.x)).mul(1.7).toVar();
+    const tune = u.sung(past).toVar();
+    const lane = q.y.sub(tune.y.mul(-0.8).add(0.34)).div(tune.x.mul(0.05).add(0.045)).toVar();
+    const sung = exp(square(lane).negate()).mul(smoothstep(0.06, 0.45, tune.x)).mul(exp(past.mul(-0.7))).toVar();
+    const from = length(q.sub(vec2(singer.x, singer.y.mul(-0.8).add(0.34)))).sub(singer.z.mul(1.25)).toVar();
+    sung.addAssign(exp(square(from.div(0.035)).negate()).mul(exp(singer.z.mul(-3))).mul(singer.w));
+    sung.assign(sung.min(1.3));
+    const song = mix(vec3(0.75), turnHue(u.palette(0.9), 2.4), 0.75).toVar();
+    skin.assign(mix(skin, song.mul(1.7), sung.mul(0.95).min(1)));
     const c = skin.mul(lit.mul(1.45).add(0.22)).mul(flesh).mul(h.mul(0.3).add(0.55)).toVar();
     // Wherever it is thickest it glows from inside, and it is wet.
     c.addAssign(skin.mul(square(smoothstep(0.9, 2.6, h))).mul(1.8));
@@ -170,12 +184,14 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // The dish: dark, stained by the light of the veins that stand around.
     const halo = read(q, 7, 0).add(read(q, -7, 0)).add(read(q, 0, 7)).add(read(q, 0, -7)).add(read(q, 5, 5)).add(read(q, -5, -5)).div(6).min(3).toVar();
     const stain = tints[0].mul(halo.x).mul(pulse.x).add(tints[1].mul(halo.y).mul(pulse.y)).add(tints[2].mul(halo.z).mul(pulse.z)).mul(0.13);
-    const dish = u.palette(0.1).mul(0.35).add(stain);
+    const dish = u.palette(0.1).mul(0.35).add(stain).toVar();
+    dish.addAssign(song.mul(sung).mul(0.13));
     const all = mix(dish, c, flesh).mul(smoothstep(2.6, 0.9, far).mul(0.85).add(0.15));
     return vec4(mix(canvas.picture.sample(uv()).rgb, all.clamp(0, 8), fresh), 1);
   })() as Node;
   const showQuad = new QuadMesh(show);
 
+  const notes = new Notes();
   let first = true;
   let lastDrop = 0;
   let lastKick = 0;
@@ -212,6 +228,9 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const lift = 0.78 + 0.34 * Math.sin(sway * 1.1);
       const away = 0.98 - 0.12 * m.intensity;
       eye.value.set(Math.sin(sway * 0.8) * 0.3, Math.sin(lift) * away, Math.cos(lift) * away);
+
+      notes.hear(m);
+      singer.value.set(0.35 * Math.sin(sway * 2.3), notes.pitch, notes.ago, notes.strength * calm);
 
       renderer.compute(crawl);
       trail.advance(renderer, () => {

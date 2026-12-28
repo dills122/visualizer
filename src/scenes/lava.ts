@@ -5,6 +5,7 @@ import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { SWIRL2_ROUND, grain, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
+import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
 import { Block, SKIN, TANK, Wax, hotness, type Warmth } from './wax';
 
@@ -68,6 +69,10 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const stride = far.div(steps).toVar();
       const t = stride.mul(grain(uv().mul(u.resolution), seed)).toVar();
       const before = float(0).toVar();
+      /** The most of it that was met on the way, and where: for rays that only just miss. */
+      const closest = float(0).toVar();
+      const nearest = float(0).toVar();
+      const cover = float(1).toVar();
       const glow = float(0).toVar();
       const lifted = float(0).toVar();
       const hit = float(0).toVar();
@@ -86,12 +91,24 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
           Break();
         });
         before.assign(here.x);
+        If(before.greaterThan(closest), () => { closest.assign(before); nearest.assign(t); });
         // The liquid itself is faintly cloudy, so shafts of light show in it.
         const lit = here.z.mul(exp(q.y.add(1).mul(-0.75))).mul(stride).toVar();
         glow.addAssign(lit);
         lifted.addAssign(lit.mul(q.y));
         t.addAssign(stride);
         If(t.greaterThan(far), () => { Break(); });
+      });
+      // An outline is where a ray grazes. Look more closely there, between the steps, and let the last thin part fade
+      // instead of ending in a stair.
+      If(hit.lessThan(0.5).and(closest.greaterThan(float(SKIN).mul(0.55))), () => {
+        for (const part of [0.5, -0.5, 0.25, -0.25]) {
+          const there = nearest.add(stride.mul(part)).toVar();
+          const more = look(at.add(way.mul(there))).x.toVar();
+          If(more.greaterThan(closest), () => { closest.assign(more); nearest.assign(there); });
+        }
+        cover.assign(smoothstep(float(SKIN).mul(0.84), float(SKIN), closest));
+        If(cover.greaterThan(0), () => { hit.assign(1); t.assign(nearest); q.assign(at.add(way.mul(t))); });
       });
       const lamp = u.heardSoftly(0.07, 0.03).mul(0.45).add(0.5).add(surge.mul(0.2)).toVar();
       const climb = q.y.add(1).mul(0.5).clamp(0, 1).toVar();
@@ -111,11 +128,14 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const rings = sin(q.y.mul(46).sub(u.flow.angle(5)).add(q.x.mul(3))).mul(u.heard(0.62, age))
           .add(sin(q.y.mul(21).sub(u.flow.angle(3)).sub(q.x.mul(4))).mul(u.heard(0.3, age)));
         n.assign(normalize(n.add(vec3(0, rings.mul(0.05).mul(u.motion), 0))));
-        const warm = look(q.sub(n.mul(0.05))).y.toVar();
+        const skin = look(q.sub(n.mul(0.05))).toVar();
+        const warm = skin.y.toVar();
+        const sung = smoothstep(0.25, 0.75, skin.w).toVar();
         const under = look(q.add(n.mul(0.08)).sub(vec3(0, 0.05, 0))).z.toVar();
         // How much wax the light has to come through: thin necks and rims are lit right through.
         const thick = look(q.sub(n.mul(0.2))).x.add(look(q.sub(n.mul(0.1)).sub(vec3(0, 0.24, 0))).x).toVar();
         const through = exp(thick.mul(-2.1)).toVar();
+        const facingEye = dot(n, way.negate()).max(0).toVar();
         const wrap = square(n.y.mul(-0.5).add(0.5)).toVar();
         const tone = mix(float(0.42), float(0.74), smoothstep(0.15, 0.95, warm)).toVar();
         const body = turnHue(u.palette(tone), hue.mul(-0.5)).toVar();
@@ -123,12 +143,15 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
         // Each blob carries the sound that was playing when the light set out from the floor.
         const voice = u.heardSoftly(sin(q.x.mul(1.7).add(q.y).add(u.clock.angle(0.1))).mul(0.3).add(0.35), age);
         c.addAssign(turnHue(u.palette(tone.add(0.12)), hue.mul(-0.5)).mul(square(voice)).mul(square(warm)).mul(0.4));
+        // The singer's wax shines by itself, in a colour the lamp does not have.
+        const own = turnHue(u.palette(float(0.6).add(n.y.mul(-0.1)).add(rings.mul(0.08))), 1.9).mul(facingEye.mul(0.75).add(0.35)).mul(u.lead.mul(0.5).add(0.6));
+        c.assign(mix(c, own, sung.mul(0.94)));
         const rim = pow(dot(n, way.negate()).max(0).oneMinus().max(0), 3).toVar();
         c.addAssign(u.palette(0.62).mul(rim).mul(under.mul(0.5).add(0.12)).mul(lamp));
         const bounced = reflect(way, n).toVar();
         c.addAssign(u.palette(0.97).mul(pow(max(dot(bounced, normalize(vec3(0.15, -0.9, 0.45))), 0), 26)).mul(under).mul(0.5));
         c.addAssign(u.palette(0.99).mul(pow(max(dot(bounced, normalize(vec3(-0.4, 0.55, 0.75))), 0), 70)).mul(0.5));
-        seen.assign(c);
+        seen.assign(mix(seen, c, cover));
       });
       const haze = turnHue(u.palette(float(0.36).sub(lifted.div(max(glow, 1e-3)).mul(0.12))), hue.mul(0.6)).mul(glow).mul(lamp);
       seen.assign(seen.mul(exp(t.mul(-0.35))).add(haze.mul(0.95)));
@@ -148,6 +171,10 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const i = Math.min(14, Math.floor(at));
     return across[i] + (across[i + 1] - across[i]) * Math.min(1, at - i);
   };
+  /** What the singer has: one large blob that rides up and down on the tune, and a small one let go with each note. */
+  const song = Array.from({ length: 6 }, () => ({ x: 0, y: -1, z: 0.34, r: 0, vx: 0 }));
+  const notes = new Notes();
+  let given = 0;
   let drive = 0;
   let sway = 0;
   let frame = 0;
@@ -174,13 +201,30 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
         x + 0.35 * Math.sin(time * 0.37 + i * 2.1),
         1.45 * smooth(Math.min(1, Math.max(0, surge.value * 1.7 - 0.3))) * (1 - 0.22 * ((i * 2) % 3)) * calm,
       ]);
+      const [voice, ...beads] = song;
+      const quick = 1 - Math.exp(-m.dt / 0.09);
+      const loudness = Math.min(1, m.lead * 1.4);
+      if (voice.r < 0.03) voice.y = -0.8; // it comes up out of the pool
+      voice.x = 0.75 * Math.sin(time * 0.17);
+      voice.y += (-0.62 + 1.3 * m.pitch - voice.y) * (loudness > 0.1 ? quick : quick * 0.1);
+      voice.r += ((loudness > 0.06 ? 0.1 + 0.15 * loudness + 0.05 * m.note * calm : 0) - voice.r) * quick;
+      if (notes.hear(m)) {
+        const bead = beads[given++ % beads.length];
+        Object.assign(bead, { x: voice.x, y: voice.y, r: 0.1 * notes.strength, vx: (given % 2 ? 1 : -1) * (0.55 + 0.25 * m.pitch) * calm });
+      }
+      for (const bead of beads) {
+        bead.x += bead.vx * m.dt;
+        bead.vx *= Math.exp(-m.dt / 0.7);
+        bead.y += 0.24 * m.dt;
+        bead.r *= Math.exp(-m.dt / 0.9);
+      }
       block.fill(wax, (x, z) => {
         const lean = 0.05 * Math.sin(x * 2.3 + time * 0.31) * Math.cos(z * 3 - time * 0.23 + x);
         const hot = Math.max(0, hotness(x + 0.12 * Math.sin(z * 3 + time), wax.time));
         let thrown = 0;
         for (const [at, tall] of spouts) thrown = Math.max(thrown, tall * Math.exp(-((x - at) ** 2 + z * z) / 0.045));
         return 0.13 + lean + 0.1 * loud(Math.abs(x) * 6) + 0.1 * m.kick * calm * hot + thrown;
-      });
+      }, song);
       solid.needsUpdate = true;
 
       hue.value = 0.5 * Math.sin(u.clock.now * 0.05) + 0.65 * surge.value;

@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RedFormat, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RedFormat, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, length, max, min, mix, normalize, pow, reflect, sin, smoothstep, texture3D, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
@@ -7,6 +7,7 @@ import { SWIRL3_ROUND, swirl3 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import { half, melt, type Grid } from './pieces';
 import { FORMS, Quicksilver, ROOM } from './quicksilver';
+import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
 
 /** Where in the block the surface of the metal lies: for large drops, and for the smallest beads, which are thinner. */
@@ -41,6 +42,8 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
   const around = uniform(0);
   const surge = uniform(0);
   const skin = uniform(SKIN);
+  /** The singer's own metal: where each drop is, and how large. */
+  const golds = [0, 1].map(() => uniform(new Vector4(0, -0.5, 0.5, 0)));
 
   const box = vec3(size.x, size.y, size.z);
   const look = (p: Node): Node => (texture3D(solid, vec3(p).div(box).mul(0.5).add(0.5)) as Node).level(0).r;
@@ -105,6 +108,10 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const t = max(span.x, 0).toVar();
       const stride = span.y.sub(t).div(steps).toVar();
       const before = float(0).toVar();
+      /** The most of it that was met on the way, and where: for rays that only just miss. */
+      const closest = float(0).toVar();
+      const nearest = float(0).toVar();
+      const cover = float(1).toVar();
       const hit = float(0).toVar();
       const q = vec3(0).toVar();
       Loop(steps, () => {
@@ -119,6 +126,18 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
           Break();
         });
         before.assign(here);
+        If(before.greaterThan(closest), () => { closest.assign(before); nearest.assign(t); });
+      });
+      // An outline is where a ray grazes. Look more closely there, between the steps, and let the last thin part fade
+      // instead of ending in a stair.
+      If(hit.lessThan(0.5).and(closest.greaterThan(skin.mul(0.55))), () => {
+        for (const part of [0.5, -0.5, 0.25, -0.25]) {
+          const there = nearest.add(stride.mul(part)).toVar();
+          const more = look(eye.add(ray.mul(there))).toVar();
+          If(more.greaterThan(closest), () => { closest.assign(more); nearest.assign(there); });
+        }
+        cover.assign(smoothstep(skin.mul(0.84), skin, closest));
+        If(cover.greaterThan(0), () => { hit.assign(1); t.assign(nearest); q.assign(eye.add(ray.mul(t))); });
       });
       If(hit.greaterThan(0.5), () => {
         q.assign(eye.add(ray.mul(t)));
@@ -145,18 +164,26 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
           const n2 = outward(from.add(bounced.mul(s.sub(reach.div(second * 2))))).toVar();
           seen.assign(studio(reflect(bounced, n2)).mul(0.72));
         }).Else(() => { seen.assign(studio(bounced)); });
+        const gold = float(0).toVar();
+        for (const g of golds as Node[]) gold.assign(max(gold, smoothstep(1.55, 1.05, length(q.sub(g.xyz)).div(max(g.w, 0.02))).mul(smoothstep(0.02, 0.05, g.w))));
+        const tint = turnHue(u.palette(0.7), 2).toVar();
+        seen.assign(mix(seen, tint.mul(dot(seen, vec3(0.4)).mul(1.5).add(0.22)), gold.mul(0.9)));
         const sheen = pow(facing.oneMinus(), 5).mul(0.3).add(0.78);
         const c = seen.mul(sheen).toVar();
         // Darker where metal closes in on itself.
         c.mulAssign(smoothstep(0.42, 0.05, look(q.add(n.mul(0.2)))).mul(0.6).add(0.4));
         c.addAssign(u.palette(0.6).mul(pow(facing.oneMinus(), 3)).mul(surge.mul(0.6).add(u.heardSoftly(0.08, 0).mul(0.25)).add(0.06)));
-        colour.assign(c);
+        colour.assign(mix(colour, c, cover));
       });
     });
     return vec4(mix(canvas.picture.sample(uv()).rgb, colour.clamp(0, 8), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
 
+  const notes = new Notes();
+  /** Which side the singer's drop is on, and whether it is gone for now. */
+  let away = 1;
+  let gone = true;
   let first = true;
   let orbit = 0;
   let frame = 0;
@@ -173,6 +200,42 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
       });
       much.fill(0);
       melt(metal, grid, (at, more) => { much[at] += more; });
+      // The singer is a drop of another metal, in front of the silver: as high as the tune, as large as it is loud. A small one leaves it
+      // with each note.
+      const quick = 1 - Math.exp(-m.dt / 0.08);
+      const lead = Math.min(1, m.lead * 1.4) * (0.4 + 0.6 * calm);
+      const [voice, bead] = golds.map((g) => g.value as Vector4);
+      if (voice.w < 0.03) { // it comes back on the other side, once it has gone
+        voice.y = 0;
+        if (!gone) away *= -1;
+      }
+      gone = voice.w < 0.03;
+      const turn = orbit * 3;
+      voice.set(eye.value.x * 0.25 + (0.9 + 0.08 * Math.sin(turn)) * away, voice.y + (1.2 * m.pitch - 0.6 - voice.y) * (lead > 0.1 ? quick : 0), 0.66,
+        voice.w + ((lead > 0.06 ? 0.1 + 0.13 * lead + 0.05 * m.note * calm : 0) - voice.w) * quick);
+      if (notes.hear(m)) {
+        bead.set(voice.x, voice.y, voice.z, 0.11 * notes.strength);
+      }
+      bead.x -= away * m.dt * 1.1 * Math.exp(-notes.ago / 0.6);
+      bead.y = Math.min(2, bead.y + m.dt * 0.3);
+      bead.w *= Math.exp(-m.dt / 0.55);
+      for (const { x, y, z, w: r } of [voice, bead]) {
+        if (r < 0.02) continue;
+        const reach = r * 1.7; // it fades out softly, so that it draws a neck where it meets the silver
+        const cells = (at: number, size: number, many: number) => [
+          Math.max(0, Math.floor(((at - reach) / size + 1) * many / 2)), Math.min(many - 1, Math.ceil(((at + reach) / size + 1) * many / 2)),
+        ];
+        const [a0, a1] = cells(x, size.x, grid.across);
+        const [b0, b1] = cells(y, size.y, grid.up);
+        const [c0, c1] = cells(z, size.z, grid.deep);
+        for (let c = c0; c <= c1; c++) for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+          const dx = ((a + 0.5) / grid.across * 2 - 1) * size.x - x;
+          const dy = ((b + 0.5) / grid.up * 2 - 1) * size.y - y;
+          const dz = ((c + 0.5) / grid.deep * 2 - 1) * size.z - z;
+          const k = 1 - (dx * dx + dy * dy + dz * dz) / (reach * reach);
+          if (k > 0) much[(c * grid.up + b) * grid.across + a] += k * k * 0.8;
+        }
+      }
       for (let i = 0; i < much.length; i++) packed[i] = half(much[i] * 0.5);
       solid.needsUpdate = true;
       const scattered = Math.min(1, metal.loose * 1.7);

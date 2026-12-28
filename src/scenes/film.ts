@@ -53,9 +53,13 @@ export interface Bubble {
   turn: number;
 }
 
-export interface Breath { drop: number; kick: number; level: number; near: boolean }
+export interface Breath {
+  drop: number; kick: number; level: number; near: boolean;
+  /** How strongly somebody sings and how high, 0..1, and whether a new note has just begun. */
+  lead?: number; pitch?: number; sung?: boolean;
+}
 
-/** Where the bubbles are: one large, the others small, and what a kick and a drop do to them. */
+/** Where the bubbles are: one large, one that is the singer, the others small, and what kicks, drops and notes do to them. */
 export class Bubbles {
   readonly all: Bubble[] = Array.from({ length: MOST }, (_, i) => ({
     x: 0, y: 0, vx: 0, vy: 0, size: i === 0 ? 0.4 : 0, full: i === 0 ? 0.4 : 0, burst: 0, wobble: 0, swing: 0, turn: i * 2.4,
@@ -65,15 +69,16 @@ export class Bubbles {
   private lastKick = 0;
   private seed = 1;
   private wait = 0;
+  private blown = 0;
 
   constructor() {
-    for (let i = 1; i < 7; i++) this.blow(this.all[i], (this.chance() - 0.5) * 1.6, (this.chance() - 0.5) * 0.9);
-    for (let i = 1; i < 7; i++) this.all[i].size = this.all[i].full;
+    for (let i = 2; i < 8; i++) this.blow(this.all[i], (this.chance() - 0.5) * 1.6, (this.chance() - 0.5) * 0.9);
+    for (let i = 2; i < 8; i++) this.all[i].size = this.all[i].full;
   }
 
-  step(dt: number, aspect: number, { drop, kick, level, near }: Breath): void {
+  step(dt: number, aspect: number, { drop, kick, level, near, lead = 0, pitch = 0.4, sung = false }: Breath): void {
     this.time = (this.time + dt) % (Math.PI * 200);
-    const [large, ...small] = this.all;
+    const [large, singer, ...small] = this.all;
     const dropped = drop > this.lastDrop + 0.3;
     const kicked = kick > this.lastKick + 0.25;
     this.lastDrop = drop;
@@ -100,6 +105,22 @@ export class Bubbles {
     const hang = near ? 0.3 : 1;
     large.x = 0.16 * aspect * hang * Math.sin(this.time * 0.13);
     large.y = 0.035 * Math.sin(this.time * 0.31);
+
+    // The singer's bubble rides on the tune beside the large one, and is only there while somebody sings.
+    const quick = 1 - Math.exp(-dt / 0.08);
+    const there = lead > 0.06;
+    singer.full = there ? 0.055 + 0.085 * Math.min(1, lead * 1.3) : 0;
+    singer.size += (singer.full - singer.size) * quick;
+    singer.x = aspect * (0.3 * Math.cos(this.time * 0.21) + 0.02);
+    if (there) singer.y += ((pitch - 0.46) * 0.78 - singer.y) * quick;
+    if (sung) {
+      singer.swing += 1.5;
+      // Each note blows a small one off it.
+      const next = small[this.blown++ % 7];
+      this.blow(next, singer.x, singer.y);
+      const a = this.blown * 2.39996;
+      Object.assign(next, { vx: Math.cos(a) * 0.55, vy: Math.sin(a) * 0.35 + 0.1, full: 0.022 + 0.02 * this.chance() });
+    }
 
     this.wait -= dt;
     small.forEach((b, i) => {

@@ -1,13 +1,14 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RGBAFormat, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, hash, length, max, mix, mod, pow, sin, smoothstep, sqrt, square, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { cycle } from '../render/colour';
+import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Fluid } from '../render/fluid';
 import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import { Bubbles, MOST, filmColour } from './film';
+import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
 
 /** The longest way round through the film that is drawn, in nanometres. */
@@ -120,6 +121,8 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
           const strong = pow(deep.oneMinus(), 3).mul(1.5).add(0.62).toVar();
           const burst = s.z.toVar();
           const big = smoothstep(0.12, 0.3, b.z).toVar(); // the small ones each show a part of the film
+          // The singer's bubble is lit from inside, and stands out against whatever is behind it.
+          colour.mulAssign(b.w.min(0.85).mul(thin).oneMinus());
           for (const side of [1, -1]) {
             const n = vec3(d, deep.mul(side)).toVar();
             // The far side is the same film seen through the bubble, turned about.
@@ -146,6 +149,7 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
             });
             colour.addAssign(c.mul(light).mul(strong).mul(left).mul(thin));
           }
+          colour.addAssign(turnHue(u.palette(0.8), 2).mul(exp(r2.mul(-2.6))).mul(b.w).mul(thin).mul(0.85));
           colour.addAssign(u.palette(0.75).mul(pow(deep.oneMinus(), 7)).mul(thin).mul(burst.oneMinus()).mul(0.5));
         });
       });
@@ -154,6 +158,7 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const quad = new QuadMesh(draw);
 
+  const notes = new Notes();
   const stirred = new Tide(600);
   let bubbles = new Bubbles();
   let first = true;
@@ -166,10 +171,11 @@ export const createSoap: SceneFactory = ({ uniforms: u, quality }): Scene => {
       bubbles.step(m.dt * (0.5 + 0.5 * calm), u.aspect.value, {
         drop: m.drop, kick: m.kick * (0.3 + 0.7 * m.intensity) * calm, level: m.level,
         // Every other stretch of a full song is seen from close by, where the film fills the view.
+        lead: m.lead * (0.5 + 0.5 * calm), pitch: m.pitch, sung: notes.hear(m),
         near: m.intensity > 0.35 && Math.floor(m.phraseBeat / 16) % 2 === 1,
       });
       bubbles.all.forEach((b, i) => {
-        places[i].set(b.x, b.y, b.size, 0);
+        places[i].set(b.x, b.y, b.size, i === 1 ? 0.4 + 0.8 * m.lead : 0);
         states[i].set(b.wobble, b.turn * 2, b.burst, b.turn);
       });
       stir.value = stirred.move(m.dt * (0.35 + 1.1 * m.intensity));
