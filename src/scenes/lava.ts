@@ -20,7 +20,7 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const steps = quality === 'high' ? 46 : 30;
   const scale = quality === 'high' ? 0.8 : 0.6;
   const wax = new Wax(quality === 'high' ? 420 : 280);
-  const block = new Block(quality === 'high' ? 0.04 : 0.052);
+  const block = new Block(quality === 'high' ? 0.046 : 0.058);
   const solid = new Data3DTexture(block.data, block.across, block.up, block.deep);
   solid.format = RGBAFormat;
   solid.type = HalfFloatType;

@@ -83,7 +83,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const voice = u.heardSoftly(i.div(mains).mul(0.8), s.mul(0.45)).mul(0.9).add(u.heard(i.div(mains).mul(0.8), s.mul(0.45)).mul(0.35)).add(0.4);
       const tone = mix(0.9, 0.52, smoothstep(0, 0.6, s)).add(smoothstep(0.75, 1, s).mul(0.22));
       const ending = select(twig(copy).lessThan(0.5), smoothstep(1, 0.92, t), smoothstep(0, 0.08, t).mul(smoothstep(1, 0.7, t).mul(0.75).add(0.25)));
-      return turnHue(u.palette(tone), mix(hash(i.add(40)).sub(0.5).mul(0.7).sub(s.mul(0.45)), 2.2, solo(i))).mul(strength.mul(3).add(solo(i).oneMinus().mul(0.2))).mul(voice).mul(deep).mul(ending)
+      return turnHue(u.palette(tone), mix(hash(i.add(40)).sub(0.5).mul(0.7).sub(s.mul(0.45)), 2.2, solo(i))).mul(strength.mul(2.3).add(solo(i).oneMinus().mul(0.2))).mul(voice).mul(deep).mul(ending)
         .mul(select(twig(copy).lessThan(0.5), 1, 0.5)).mul(smoothstep(1, 0.6, s).mul(escape).add(escape.oneMinus()).add(0.1).min(1));
     },
   });
@@ -187,7 +187,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
         backQuad.render(renderer);
         lines.draw(renderer);
       });
-      fresh.value = first ? 1 : afterglow(m.dt, 0.04);
+      fresh.value = first ? 1 : afterglow(m.dt, 0.075);
       first = false;
       canvas.advance(renderer, () => showQuad.render(renderer));
     },

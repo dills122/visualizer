@@ -82,7 +82,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const canvas = new Feedback();
   const fresh = uniform(1);
-  const embers = high ? 420 : 260;
+  const embers = high ? 320 : 220;
   const sparks = instancedArray(embers, 'vec4'); // where, how long it has left, and how bright it began
   const seed = uniform(0);
   const chance = (salt: number): Node => hash(instanceIndex.add(salt * 7919).add(seed.mul(131)));
@@ -127,7 +127,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // A flame is brightest in its skin, where it meets the air, and clearer inside.
     const skin = exp(square(heat.sub(0.16).div(0.09)).negate()).toVar();
     const tone = smoothstep(-0.25, 1.25, heat).mul(0.8).add(0.1).add(skin.mul(0.06)).min(0.86);
-    const c = turnHue(u.palette(tone), pitch.sub(0.2).mul(0.55)).mul(pow(heat, 1.3).mul(0.9).div(heat.mul(0.45).add(1)).add(skin.mul(0.2))).toVar();
+    const c = turnHue(u.palette(tone), pitch.sub(0.2).mul(0.55)).mul(pow(heat, 1.3).mul(0.74).div(heat.mul(0.45).add(1)).add(skin.mul(0.2))).toVar();
     // Smoke, rounded by its own slope and lit from the fire below it.
     const side = fire.dye.picture.sample(at.add(px.mul(3))).g.sub(fire.dye.picture.sample(at.sub(px.mul(3))).g);
     const under = fire.dye.picture.sample(at.add(vec2(0, 0.035))).g.sub(f.g).negate().mul(2.2).add(0.45).clamp(0, 1.3);
@@ -203,7 +203,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       seed.value = (seed.value + 1) % 997;
       fire.step(renderer);
       renderer.compute(settle);
-      fresh.value = first ? 1 : afterglow(m.dt, 0.13);
+      fresh.value = first ? 1 : afterglow(m.dt, 0.17);
       first = false;
       canvas.advance(renderer, () => {
         quad.render(renderer);
