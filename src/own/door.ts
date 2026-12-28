@@ -22,8 +22,11 @@ export class Door {
     document.body.append(this.invitation);
     window.addEventListener('dragenter', (e) => this.welcome(e));
     window.addEventListener('dragover', (e) => this.welcome(e));
-    // The invitation covers the page, so the files leave the page when they leave it.
-    this.invitation.addEventListener('dragleave', () => { this.invitation.hidden = true; });
+    // The invitation covers the page, so what leaves it leaves the page. And pointers do not move while something is
+    // dragged, so if one does and no browser said that the drag was over, it is.
+    for (const over of ['dragleave', 'pointermove']) {
+      this.invitation.addEventListener(over, () => { this.invitation.hidden = true; });
+    }
     window.addEventListener('drop', (e) => void this.take(e));
   }
 

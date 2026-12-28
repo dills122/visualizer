@@ -71,7 +71,7 @@ body:not(.library-open) .library { opacity: 0; transform: translateY(12px); poin
 .library ol button:hover .title, .library [aria-current] .title { color: var(--accent); }
 
 /* The listener's own songs, which may be thousands, with names of any length */
-.own ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.own ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } /* read across, or a long list would have to be read down twice */
 .own li { content-visibility: auto; contain-intrinsic-size: auto 60px; }
 .own ol button { width: 100%; grid-template-columns: 1fr; }
 .own .title { overflow-wrap: anywhere; }
@@ -162,6 +162,7 @@ input[type='range']:hover::-webkit-slider-thumb { background: var(--accent); }
 @media (max-width: 640px) {
   .deck { gap: 8px 12px; }
   .library ol { column-count: 1; }
+  .own ol { grid-template-columns: 1fr; }
   .library .title { font-size: 25px; }
   .library ol button { width: 100%; padding: 7px 0; }
   .options { flex-wrap: wrap; gap: 0 14px; }
@@ -174,6 +175,7 @@ input[type='range']:hover::-webkit-slider-thumb { background: var(--accent); }
 /* Short windows, such as phones held sideways: more columns, fewer rows */
 @media (max-height: 800px) and (min-width: 800px) {
   .library ol { column-count: 3; }
+  .own ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .library .title { font-size: min(2vw, 4.4vh); }
 }
 @media (max-height: 620px) and (min-width: 560px) {

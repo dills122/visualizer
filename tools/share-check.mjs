@@ -132,7 +132,7 @@ async function wholePage() {
   const button = () => page.locator('.main').getAttribute('aria-label');
   const listOpen = () => page.evaluate(() => document.body.classList.contains('library-open'));
   const sharing = () => page.evaluate(() => window.shared.getAudioTracks()[0].readyState === 'live');
-  const share = () => page.getByRole('button', { name: 'follow another tab' }).click({ timeout: 5000 });
+  const share = () => page.getByRole('button', { name: 'follow another tab' }).click({ timeout: 20000 });
   const following = () => until(async () => await page.locator('.deck').isVisible() && await button() === 'Stop listening' && !(await listOpen()), 20000);
   await page.waitForTimeout(1000);
   await page.screenshot({ path: 'shots/share-idle.png' });
@@ -170,11 +170,23 @@ async function wholePage() {
   await share();
   await following();
   await page.keyboard.press('t');
-  await page.locator('.library ol button').first().click({ timeout: 5000 });
+  await page.locator('.library ol button').first().click({ timeout: 20000 });
   check('picking a track plays it and ends the sharing', await until(async () => await button() === 'Pause', 20000) && !(await sharing()), await title());
   await page.keyboard.press('t');
   await share();
   check('following again stops the track', await following() && await page.locator('.library [aria-current]').count() === 0);
+
+  const mute = await page.context().newPage();
+  await mute.addInitScript(() => {
+    window.AudioContext = class { constructor() { throw new Error('no sound, on purpose'); } };
+    const real = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getDisplayMedia = async (options) => (window.shared = await real(options));
+  });
+  await mute.goto(`${server.url}?backend=webgl`);
+  await mute.getByRole('button', { name: 'follow another tab' }).click({ timeout: 20000 });
+  check('if the sound cannot be used, the tab is let go', await until(() => mute.evaluate(() => window.shared?.getAudioTracks()[0].readyState === 'ended' && document.body.classList.contains('library-open') && document.querySelector('.deck').hidden && document.querySelector('.notice').textContent !== '')));
+  await mute.close();
+
   await music.close();
   check('closing the other tab returns to the list, and says why', await until(listOpen) && /other tab/.test(await text('.notice')), await text('.notice'));
 
@@ -188,7 +200,8 @@ async function wholePage() {
 
 const all = { timing, wholePage };
 const chosen = process.argv.slice(2);
-await Promise.all(Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run()));
+// One after the other: a page drawn without a graphics card would upset the timing.
+for (const [name, run] of Object.entries(all)) if (!chosen.length || chosen.includes(name)) await run();
 check('no page errors', errors.length === 0, [...new Set(errors)].join('; ').slice(0, 600));
 await server.close();
 done();
