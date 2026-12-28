@@ -28,7 +28,17 @@ The scenes were written for this project, on ideas other people worked out and s
 - Scope: superscopes from [Advanced Visualization Studio](https://github.com/grandchild/vis_avs) by Nullsoft.
 - Readout: the spectrum display of Winamp by Nullsoft, and Bars and Waves and Musical Colors, which came with Microsoft's
   Windows Media Player. Their looks were a starting point. None of their code or pictures are used.
-- Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group.
+- Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group, for the motes and for the many ways of drawing them.
+- Ensemble: Synaesthesia by Paul Francis Harrison, for showing where each sound stands. Only the idea, none of its code.
+- Undertow: after G-Force by Andy O'Meara, which was also the first iTunes visualizer, Ambience and Battery in Windows Media
+  Player, Geiss by Ryan Geiss, and Cthugha by Kevin Burfitt.
+- Alembic: after Alchemy in Windows Media Player, with the mirrors of David Brewster's kaleidoscope.
+- Lumen: after the light synthesizers of Jeff Minter, the Virtual Light Machine and Neon, the latter with Ivan Zorzin.
+- Rails: after the presets “Neon Coaster” and “Tokyo Bullet” for Advanced Visualization Studio, and the game Audiosurf
+  by Dylan Fitterer, where a song becomes a road.
+- Platter: SoundScope, the picture show hidden in the CD player of Sony's first PlayStation, and Atari's Video Music of 1976
+  by Robert Brown.
+- Marionette: the dancing figures people made for Winamp, MilkDrop and RealPlayer. The puppet itself is ours.
 - Flame: fractal flames by Scott Draves, after [flam3](https://github.com/scottdraves/flam3) and Electric Sheep.
 - Dive: perturbation by K. I. Martin, with rebasing by Zhuoran; sizes of the small copies after Robert Munafo and
   Claude Heiland-Allen.
@@ -53,6 +63,10 @@ The scenes were written for this project, on ideas other people worked out and s
 - Magma: distances to the edges of cells as taught by Inigo Quilez, on the cells of Steven Worley.
 - Frost: the growing rule of Clifford Reiter, for the crystals Wilson Bentley photographed.
 - Slime: cells that sense, turn and leave a trail, after Jeff Jones's model of Physarum.
+- Cascade: Fountain Music by Binary Minded Software, and the fountains of Windows Media Player and Advanced Visualization
+  Studio, for the idea; ripples by the wave equation of Jean le Rond d'Alembert.
+- Silk: the waves behind the menus of the PlayStation 3 and the Ribbons of Windows Media Player, for the idea; the gleam
+  along threads after James Kajiya and Timothy Kay.
 - Plasma: the globe Nikola Tesla first lit, and Bill Parker later made.
 
 Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.

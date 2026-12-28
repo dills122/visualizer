@@ -204,6 +204,10 @@ input[type='range']:hover::-webkit-slider-thumb { background: var(--accent); }
   .picker h2 { display: none; }
   .picker button { font-size: 15px; }
 }
+@media (max-height: 460px) and (min-width: 560px) and (max-width: 740px) {
+  .picker { --rows: 9; gap: 12px; padding-top: 0; }
+  .picker button { font-size: 14px; min-height: 27px; padding: 3px 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before { transition-duration: 0.01ms !important; }
 }

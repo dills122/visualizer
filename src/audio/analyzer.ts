@@ -4,6 +4,7 @@ import { LeadFinder } from './lead';
 import { Echo } from './room';
 import { SectionTracker } from './sections';
 import { TempoTracker } from './tempo';
+import { ToneFinder } from './tones';
 import type { FeatureFrame } from './types';
 import { WaveformCutter } from './waveform';
 
@@ -11,13 +12,18 @@ const WINDOW = 2048;
 const HOP = 512;
 /** Sound stays within 1, or a little over. Anything beyond this is damage. */
 const LOUDEST = 100;
+/** One sample that is not a number would spoil every average made from there on. It fails this test as well. */
+const sound = (sample: number): number => (Math.abs(sample) < LOUDEST ? sample : 0);
 
-/** Turns a mono stream into feature frames. Knows nothing about where the sound comes from. */
+/** Turns a stream of sound into feature frames. Knows nothing about where the sound comes from. */
 export class Analyzer {
   private readonly spectrum = new PowerSpectrum(WINDOW);
   private readonly ring = new Float32Array(WINDOW);
+  private readonly left = new Float32Array(WINDOW);
+  private readonly right = new Float32Array(WINDOW);
   private bands!: BandAnalyzer;
   private leads!: LeadFinder;
+  private tones!: ToneFinder;
   private waveform!: WaveformCutter;
   private echo: Echo | null = null;
   private readonly tempo: TempoTracker;
@@ -33,11 +39,12 @@ export class Analyzer {
 
   /** Forget everything heard so far, for a seek or a new track. */
   reset(startTime: number): void {
-    this.ring.fill(0);
+    for (const ring of [this.ring, this.left, this.right]) ring.fill(0);
     this.count = 0;
     this.startTime = startTime;
     this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
     this.leads = new LeadFinder(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
+    this.tones = new ToneFinder(this.sampleRate, WINDOW, this.sampleRate / HOP);
     this.waveform = new WaveformCutter(this.sampleRate / HOP);
     if (this.echoes) this.echo = new Echo(WINDOW / 2, this.sampleRate / HOP, WINDOW / HOP);
     this.tempo.reset();
@@ -56,11 +63,14 @@ export class Analyzer {
     return this.startTime + this.count / this.sampleRate;
   }
 
-  push(mono: Float32Array): FeatureFrame[] {
+  /** The two sides are only needed where they differ from the whole. */
+  push(mono: Float32Array, left = mono, right = mono): FeatureFrame[] {
     const frames: FeatureFrame[] = [];
     for (let i = 0; i < mono.length; i++) {
-      // One sample that is not a number would spoil every average made from here on. It fails this test as well.
-      this.ring[this.count % WINDOW] = Math.abs(mono[i]) < LOUDEST ? mono[i] : 0;
+      const at = this.count % WINDOW;
+      this.ring[at] = sound(mono[i]);
+      this.left[at] = sound(left[i]);
+      this.right[at] = sound(right[i]);
       this.count++;
       if (this.count % HOP === 0) frames.push(this.frame());
     }
@@ -82,6 +92,7 @@ export class Analyzer {
       ...tune,
       spectrum: b.spectrum,
       waveform: this.waveform.cut(this.ring, this.count % WINDOW),
+      tones: this.tones.find(this.left, this.right, this.count % WINDOW),
       beat,
       intensity: section.intensity,
       drop: section.drop,

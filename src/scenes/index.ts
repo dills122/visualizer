@@ -1,11 +1,14 @@
 import type { Listing } from '../director';
+import { createAlembic } from './alembic';
 import { createAurora } from './aurora';
 import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
+import { createCascade } from './cascade';
 import { createCoral } from './coral';
 import { createCortex } from './cortex';
 import { createDahlia } from './dahlia';
 import { createDive } from './dive';
+import { createEnsemble } from './ensemble';
 import { createFacet } from './facet';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
@@ -15,10 +18,12 @@ import { createGaze } from './gaze';
 import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createLava } from './lava';
+import { createLumen } from './lumen';
 import { createMagma } from './magma';
 import { createMagnet } from './magnet';
 import { createMandala } from './mandala';
 import { createMarble } from './marble';
+import { createMarionette } from './marionette';
 import { createMeadow } from './meadow';
 import { createMercury } from './mercury';
 import { createNest } from './nest';
@@ -26,15 +31,19 @@ import { createOils } from './oils';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
 import { createPlasma } from './plasma';
+import { createPlatter } from './platter';
+import { createRails } from './rails';
 import { createRange } from './range';
 import { createSand } from './sand';
 import { createReadout } from './readout';
 import type { SceneFactory } from './scene';
 import { createScope } from './scope';
+import { createSilk } from './silk';
 import { createSlime } from './slime';
 import { createSoap } from './soap';
 import { createSwarm } from './swarm';
 import { createTemple } from './temple';
+import { createUndertow } from './undertow';
 import { createWarp } from './warp';
 
 export interface Entry extends Listing {
@@ -57,7 +66,9 @@ export const SCENES: readonly Entry[] = [
   { name: 'magma', group: 'Matter', make: createMagma },
   { name: 'frost', group: 'Matter', make: createFrost },
   { name: 'mercury', group: 'Matter', make: createMercury },
+  { name: 'cascade', group: 'Matter', make: createCascade },
   { name: 'slime', group: 'Matter', make: createSlime },
+  { name: 'silk', group: 'Matter', calm: true, make: createSilk },
   { name: 'aurora', group: 'Matter', calm: true, make: createAurora },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },
@@ -65,6 +76,13 @@ export const SCENES: readonly Entry[] = [
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'readout', group: 'Classics', make: createReadout },
   { name: 'magnet', group: 'Classics', make: createMagnet },
+  { name: 'ensemble', group: 'Classics', make: createEnsemble },
+  { name: 'undertow', group: 'Classics', make: createUndertow },
+  { name: 'alembic', group: 'Classics', make: createAlembic },
+  { name: 'lumen', group: 'Classics', make: createLumen },
+  { name: 'rails', group: 'Classics', make: createRails },
+  { name: 'platter', group: 'Classics', make: createPlatter },
+  { name: 'marionette', group: 'Classics', make: createMarionette },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
   { name: 'dive', group: 'Fractals', make: createDive },

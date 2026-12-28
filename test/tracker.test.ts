@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Analyzer } from '../src/audio/analyzer';
-import { SPECTRUM_BINS, WAVE_POINTS, type FeatureFrame } from '../src/audio/types';
+import { SPECTRUM_BINS, TONES, TONE_PARTS, WAVE_POINTS, type FeatureFrame } from '../src/audio/types';
 import { FlashLimiter } from '../src/music/flash';
 import { MusicTracker, heardTime, type MusicState } from '../src/music/tracker';
 import { RATE, concat, drone, fourOnFloor, pad, songWithDrop } from './signals';
@@ -8,6 +8,7 @@ import { RATE, concat, drone, fourOnFloor, pad, songWithDrop } from './signals';
 const frame = (time: number, over: Partial<FeatureFrame> = {}): FeatureFrame => ({
   time, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0, snare: 0, lead: 0, note: 0, pitch: 0.4,
   spectrum: new Float32Array(SPECTRUM_BINS), waveform: new Float32Array(WAVE_POINTS),
+  tones: new Float32Array(TONES * TONE_PARTS),
   beat: { anchor: 0, period: 0, confidence: 0 }, intensity: 0, drop: false, ...over,
 });
 
@@ -374,5 +375,16 @@ describe('the tune', () => {
 
   test('singing moves things along, even without a beat', () => {
     expect(sung(1, 0.5).s.flow).toBeGreaterThan(1.15 * sung(0, 0.5).s.flow);
+  });
+
+  test('hands on the tones at the moment they are heard, and drops them when the music is gone', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    const tones = new Float32Array(TONES * TONE_PARTS);
+    tones.set([0.5, 0.9, -0.4, 0.1]);
+    tracker.add([frame(1), frame(1.1, { tones })]);
+    expect(tracker.update(1.05, 1 / 60).tones[1]).toBe(0);
+    expect(Array.from(tracker.update(1.11, 1 / 60).tones.slice(0, 4))).toEqual([0.5, 0.9, -0.4, 0.1].map(Math.fround));
+    for (let t = 1.12; t < 1.6; t += 1 / 60) tracker.update(t, 1 / 60);
+    expect(tracker.update(1.6, 1 / 60).tones[1]).toBe(0);
   });
 });
