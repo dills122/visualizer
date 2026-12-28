@@ -57,8 +57,11 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const raised = exp(square(out.sub(sungAt).div(sungBy.mul(0.05).add(0.035).mul(sungAt.mul(-0.55).add(1.15)))).negate()).mul(sungBy);
   const singing = raised.add(exp(square(out.sub(shed.x).div(0.03)).negate()).mul(shed.y)).min(1.2);
 
-  const radial = vec3(cos(angle), 0, sin(angle));
-  const sideways = vec3(sin(angle).negate(), 0, cos(angle));
+  // A snare turns the rings of the flower against each other by a little, and back. Each petal keeps its slant, so that
+  // the light on it stays as it is.
+  const turned = angle.add(sin(out.mul(26)).mul(u.snare).mul(u.motion).mul(0.075));
+  const radial = vec3(cos(turned), 0, sin(turned));
+  const sideways = vec3(sin(turned).negate(), 0, cos(turned));
   // From a closed bud at the heart to flat petals at the rim.
   const lift = mix(2.7, 0.08, smoothstep(0, 1, pow(out, mix(2.4, 0.58, open)))).add(swing.mul(out.add(0.25)).mul(u.motion)).add(raised.mul(u.motion).mul(0.2));
   const alongDirection = radial.mul(cos(lift)).add(vec3(0, 1, 0).mul(sin(lift)));

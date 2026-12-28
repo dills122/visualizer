@@ -56,7 +56,7 @@ export interface Bubble {
 export interface Breath {
   drop: number; kick: number; level: number; near: boolean;
   /** How strongly somebody sings and how high, 0..1, and whether a new note has just begun. */
-  lead?: number; pitch?: number; sung?: boolean;
+  snare?: number; lead?: number; pitch?: number; sung?: boolean;
 }
 
 /** Where the bubbles are: one large, one that is the singer, the others small, and what kicks, drops and notes do to them. */
@@ -67,6 +67,7 @@ export class Bubbles {
   private time = 0;
   private lastDrop = 0;
   private lastKick = 0;
+  private lastSnare = 0;
   private seed = 1;
   private wait = 0;
   private blown = 0;
@@ -76,13 +77,15 @@ export class Bubbles {
     for (let i = 2; i < 8; i++) this.all[i].size = this.all[i].full;
   }
 
-  step(dt: number, aspect: number, { drop, kick, level, near, lead = 0, pitch = 0.4, sung = false }: Breath): void {
+  step(dt: number, aspect: number, { drop, kick, level, near, snare = 0, lead = 0, pitch = 0.4, sung = false }: Breath): void {
     this.time = (this.time + dt) % (Math.PI * 200);
     const [large, singer, ...small] = this.all;
     const dropped = drop > this.lastDrop + 0.3;
     const kicked = kick > this.lastKick + 0.25;
     this.lastDrop = drop;
     this.lastKick = kick;
+    const snapped = snare > this.lastSnare + 0.25;
+    this.lastSnare = snare;
     if (dropped && large.burst === 0) {
       large.burst = 1e-3;
       // What was one large bubble is now many small ones, set free from where it was.
@@ -143,6 +146,11 @@ export class Bubbles {
 
     for (const b of this.all) {
       if (kicked) b.swing += kick * 0.75 * (b === large ? 1 : 0.6);
+      // A snare snaps at the small ones only, by turns to the left and right.
+      if (snapped && b !== large && b !== singer) {
+        b.swing += 2.4 * snare;
+        b.vx += snare * 0.5 * (small.indexOf(b) % 2 ? 1 : -1);
+      }
       // A soap bubble rings like a bell made of jelly, small ones quicker.
       const stiff = b === large ? 130 : 260;
       b.swing += (-stiff * b.wobble - 2.6 * b.swing) * dt;

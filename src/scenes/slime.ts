@@ -131,7 +131,8 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Out of focus, the trail is read more widely; the plane of focus lies through the middle of the view.
     const far = eye.y.div(down).toVar();
     const soft = far.div(length(eye)).sub(1).abs().mul(5).add(0.9).min(7).toVar();
-    const spot = (q: Node): Node => q.div(flat()).add(0.5);
+    // A snare plucks the veins, which swing sideways in short waves.
+    const spot = (q: Node): Node => q.add(vec2(sin(q.y.mul(46)), sin(q.x.mul(46))).mul(u.snare).mul(u.motion).mul(0.024)).div(flat()).add(0.5);
     const read = (q: Node, x: number, y: number): Node => trail.picture.sample(spot(q).add(vec2(x, y).mul(soft).mul(pixel))).rgb;
     const height = (q: Node): Node => smoothstep(0.1, 3, thick(trail.picture.sample(spot(q)).rgb)).mul(TALL);
 

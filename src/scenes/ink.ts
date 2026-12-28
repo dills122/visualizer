@@ -153,7 +153,10 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const light = new NodeMaterial();
   light.fragmentNode = Fn(() => {
     const p = centred(uv());
-    const place = (n: Node) => inLiquid(fold(p, n));
+    // A snare tears the ink across: thin rings of it turn against each other for a moment.
+    const torn = sin(length(p).mul(58)).mul(u.snare).mul(u.motion).mul(0.13).toVar();
+    const wrung = vec2(p.x.mul(cos(torn)).sub(p.y.mul(sin(torn))), p.x.mul(sin(torn)).add(p.y.mul(cos(torn)))).toVar();
+    const place = (n: Node) => inLiquid(fold(wrung, n));
     const now = mix(surface(place(foldFrom)), surface(place(foldTo)), foldMix).toVar();
     // The brush itself is wet and bright, in every mirror, and a ring leaves it with each note.
     const sung = (n: Node): Node => {

@@ -1,5 +1,5 @@
 import { AdditiveBlending, HalfFloatType, PerspectiveCamera, RenderTarget, Scene as Graph, Sprite, SpriteNodeMaterial, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cos, cross, exp, float, floor, fract, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sin, smoothstep, sqrt, square, uniform, uv, vec2, vec3, vec4, cameraViewMatrix, screenUV } from '../render/tsl';
+import { Fn, abs, cos, cross, exp, float, floor, fract, hash, instanceIndex, instancedArray, length, max, min, mix, mod, pow, select, sin, smoothstep, sqrt, square, uniform, uv, vec2, vec3, vec4, cameraViewMatrix, screenUV } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { SWIRL3_ROUND, swirl3 } from '../render/noise';
@@ -122,7 +122,10 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const blur = abs(depth.sub(focus)).div(max(depth, 0.3)).mul(0.055);
   const pixel = depth.div(u.resolution.y).mul(1.1);
   const size = max(float(0.0085).add(chance(8).mul(0.006)).mul(quality === 'high' ? 1 : 1.6), pixel).add(blur.mul(chance(9).mul(0.6).add(0.4)));
-  material.positionNode = at;
+  // A snare cuts the crowd into slices, which slide past each other for a moment and close again.
+  const cut = floor(at.y.mul(2.6)).toVar();
+  const slip = u.snare.mul(u.motion).mul(mod(cut, 2).mul(2).sub(1)).mul(0.34);
+  material.positionNode = at.add(vec3(cos(ahead), 0, sin(ahead).negate()).mul(slip));
   material.scaleNode = vec2(size);
   const glint = pow(chance(10), 30).mul(u.hat).mul(pow(hash(instanceIndex.add(floor(u.clock.hand(18, 4096)).mul(31))), 3)).mul(30);
   const tone = min(speed.mul(0.1), 0.3).add(sin(length(at).mul(1.7).sub(u.flow.angle(0.6))).mul(0.17)).add(chance(11).mul(0.14)).add(0.42);

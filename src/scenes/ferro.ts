@@ -34,6 +34,8 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const height = Fn(([place]: Node[]) => {
     const p = vec2(place).toVar();
+    // A snare makes the whole surface shudder sideways in fine zigzags, which bends every spike.
+    p.addAssign(vec2(sin(p.y.mul(13)), sin(p.x.mul(13).add(1))).mul(u.snare).mul(u.motion).mul(0.075));
     const field = float(0).toVar();
     for (const magnet of magnets as Node[]) {
       const d = p.sub(magnet.xy);

@@ -1,4 +1,4 @@
-import { NodeMaterial, QuadMesh, Vector2, type WebGPURenderer } from 'three/webgpu';
+import { NodeMaterial, QuadMesh, Vector2, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, cos, dot, exp, float, floor, fract, hash, length, max, mix, normalize, pow, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { Clock } from '../render/clock';
@@ -25,6 +25,8 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const fresh = uniform(1);
   /** Seconds since the singer's last note, and how much of it is left. */
   const noted = uniform(new Vector2(9, 0));
+  /** The last shooting star: where it began, which way it flies, and how long ago that was. */
+  const star = uniform(new Vector4(0, 0.5, 1, 9));
 
   /** The folds: bright along the lines where this is zero. */
   const fold = (p: Node): Node => {
@@ -102,6 +104,15 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const knot = vec2(past.mul(0.35), seen.y.sub(u.pitch.mul(0.42).add(0.13)));
     c.addAssign(u.palette(0.95).mul(exp(length(knot).mul(-34))).mul(u.note).mul(u.lead.min(1)).mul(1.3));
 
+    // Each snare is a shooting star: over in a third of a second, and nowhere twice.
+    const flown = vec2(seen.x, seen.y).sub(star.xy).toVar();
+    const heading = vec2(-0.86, -0.51).mul(vec2(star.z, 1));
+    const gone = star.w.mul(1.35).toVar();
+    const along = dot(flown, heading).toVar();
+    const beside = abs(flown.x.mul(heading.y).sub(flown.y.mul(heading.x)));
+    const tail = smoothstep(gone.sub(0.24), gone, along).mul(smoothstep(gone.add(0.004), gone, along)).mul(smoothstep(-0.02, 0.03, along));
+    c.addAssign(vec3(1, 0.96, 0.88).mul(tail).mul(exp(beside.mul(-420)).mul(1.8).add(exp(beside.mul(-90)).mul(0.25))).mul(smoothstep(0.38, 0.2, star.w)));
+
     const behind = hills(x.add(3), 1.3, 0.034).add(0.052);
     const front = hills(x, 2.9, 0.026).add(0.018).add(square(x).mul(0.05));
     const glow = u.palette(0.35).mul(u.heardSoftly(0.1, 0.1).mul(0.05).add(0.022));
@@ -118,6 +129,8 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let first = true;
   let frame = 0;
   let lastNote = 0;
+  let lastSnare = 0;
+  let stars = 0;
 
   return {
     name: 'aurora',
@@ -131,6 +144,14 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
       lastNote = m.note;
       note.x = Math.min(9, note.x + m.dt);
       note.y *= Math.exp(-m.dt / 0.3);
+      const s = star.value as Vector4;
+      s.w = Math.min(9, s.w + m.dt);
+      if (m.snare > lastSnare + 0.25 && s.w > 0.12 && m.snare > 0.3) {
+        stars++;
+        const way = stars % 2 ? 1 : -1;
+        s.set((0.1 + 0.36 * ((stars * 0.618) % 1)) * u.aspect.value * way, 0.4 + 0.24 * ((stars * 0.37) % 1), way, 0);
+      }
+      lastSnare = m.snare;
       frame = (frame + 1) % 4;
       jitter.value = ((frame * 0.5) % 1) + (frame > 1 ? 0.25 : 0);
       fresh.value = first ? 1 : afterglow(m.dt, 0.12);

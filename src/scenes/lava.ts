@@ -39,7 +39,12 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const burning = uniform(0);
 
   const size = vec3(Block.half.x * 2, Block.half.y * 2, Block.half.z * 2);
-  const look = (p: Node): Node => (texture3D(solid, vec3(p).div(size).add(0.5)) as Node).level(0);
+  /** What is at a place in the lamp. A snare shakes the wax like jelly, in short waves to the left and right. */
+  const look = (p: Node): Node => {
+    const at = vec3(p);
+    const shaken = at.add(vec3(sin(at.y.mul(15).add(at.z.mul(4))).mul(u.snare).mul(u.motion).mul(0.055), 0, 0));
+    return (texture3D(solid, shaken.div(size).add(0.5)) as Node).level(0);
+  };
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {
@@ -235,12 +240,15 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // Each note is a pulse of that light, which swells and sinks and never jumps.
       const wanted = loudness * (0.62 + 0.5 * m.note * calm);
       burning.value += (wanted - burning.value) * (1 - Math.exp(-m.dt / 0.12));
+      // A snare makes the pool stand up in small points.
+      const crisp = 0.085 * m.snare * calm;
       block.fill(wax, (x, z) => {
         const lean = 0.05 * Math.sin(x * 2.3 + time * 0.31) * Math.cos(z * 3 - time * 0.23 + x);
         const hot = Math.max(0, hotness(x + 0.12 * Math.sin(z * 3 + time), wax.time));
         let thrown = 0;
         for (const [at, tall] of spouts) thrown = Math.max(thrown, tall * Math.exp(-((x - at) ** 2 + z * z) / 0.045));
-        return 0.13 + lean + 0.1 * loud(Math.abs(x) * 6) + 0.1 * m.kick * calm * hot + thrown;
+        return 0.13 + lean + 0.1 * loud(Math.abs(x) * 6) + 0.1 * m.kick * calm * hot + thrown
+          + crisp * Math.sin(x * 21) * Math.cos(z * 17);
       }, song);
       solid.needsUpdate = true;
 
