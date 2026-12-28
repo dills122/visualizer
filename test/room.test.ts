@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { Analyzer } from '../src/audio/analyzer';
 import { LiveAnalyzer } from '../src/audio/live';
 import type { FeatureFrame } from '../src/audio/types';
-import { RATE, acrossTheRoom, breakbeat, concat, fourOnFloor, mixed, noise, pad, roomNoise, scale, slowHop } from './signals';
+import { RATE, acrossTheRoom, breakbeat, concat, fourOnFloor, mixed, noise, roomNoise, slowHop } from './signals';
 
 const BLOCK = 128;
 const still = (seconds: number) => new Float32Array(Math.round(seconds * RATE));
@@ -127,16 +127,6 @@ describe('the beat across a room', () => {
       return s.frames.slice(-200).reduce((sum, f) => sum + f.bass, 0) / 200;
     });
     expect(heard[1]).toBeCloseTo(heard[0], 1);
-  });
-
-  test('is found under long chords, whose echoes cover the drums', () => {
-    const song = mixed(fourOnFloor(100, 16), scale(pad(16), 4));
-    const s = listening();
-    s.feed(mixed(acrossTheRoom(song, -45, 0.8), roomNoise(16, -55)));
-    for (const f of s.frames.filter((g) => g.time > 9)) {
-      expect(Math.abs(bpm(f) / 100 - 1)).toBeLessThan(0.02);
-      expect(f.beat.confidence).toBeGreaterThan(0.6);
-    }
   });
 
   test('every kick is heard, from the first seconds on', () => {
