@@ -96,6 +96,20 @@ export function breakbeat(bpm: number, seconds: number): Float32Array {
   return out;
 }
 
+/** Laid-back hip-hop: two kicks and two snares a bar, with hi-hats so busy that it could be taken for twice as fast. */
+export function slowHop(bpm: number, seconds: number): Float32Array {
+  const out = buffer(seconds);
+  const r = rng(13);
+  const beat = 60 / bpm;
+  for (let bar = 0; bar * 4 * beat < seconds; bar++) {
+    const at = bar * 4 * beat;
+    for (const b of [0, 2.5]) addKick(out, at + b * beat);
+    for (const b of [1, 3]) addNoiseHit(out, at + b * beat, 0.4, 0.06, r);
+    for (let h = 0; h < 8; h++) addNoiseHit(out, at + (h * beat) / 2, 0.3, 0.02, r);
+  }
+  return out;
+}
+
 /** Kicks on 1, 2.5 and 4: the pattern repeats more every beat and a half than it does every beat. */
 export function dottedBreak(bpm: number, seconds: number): Float32Array {
   const out = buffer(seconds);

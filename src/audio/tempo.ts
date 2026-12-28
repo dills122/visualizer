@@ -3,6 +3,11 @@ import type { BeatGrid } from './types';
 const HISTORY_SECONDS = 8;
 const FASTEST = 190;
 const SLOWEST = 72;
+/** At or above this, a beat may really be half as fast, with hi-hats in between. */
+const DOUBTFUL = 132;
+/** Kicks for each beat of a fast song. Slow ones, counted twice too fast, have fewer. */
+const FEW_KICKS = 0.58;
+const MANY_KICKS = 0.85;
 const HARMONICS = [1, 0.8, 0.65, 0.5];
 // An onset shows up in the analysis window a little after it happens.
 const ONSET_DELAY = 0.012;
@@ -22,6 +27,8 @@ export class TempoTracker {
   private count = 0;
   private grid: BeatGrid = { anchor: 0, period: 0, confidence: 0 };
   private challenger = { period: 0, votes: 0 };
+  private kicks: number[] = [];
+  private halved = false;
 
   constructor(private readonly hopRate: number) {
     this.length = Math.round(HISTORY_SECONDS * hopRate);
@@ -33,14 +40,21 @@ export class TempoTracker {
     this.count = 0;
     this.grid = { anchor: 0, period: 0, confidence: 0 };
     this.challenger = { period: 0, votes: 0 };
+    this.kicks = [];
+    this.halved = false;
   }
 
   /** Move the grid along the clock. */
   shift(seconds: number): void {
     this.grid.anchor += seconds;
+    this.kicks = this.kicks.map((t) => t + seconds);
   }
 
-  push(onset: number, time: number): BeatGrid {
+  push(onset: number, time: number, kick = false): BeatGrid {
+    if (kick) {
+      if (time - this.kicks[this.kicks.length - 1] > 3) this.kicks = []; // the drums had stopped
+      this.kicks.push(time);
+    }
     this.history[this.count % this.length] = onset;
     this.count++;
     const ready = this.count > this.hopRate * 2.5;
@@ -163,6 +177,7 @@ export class TempoTracker {
     const repeats = (beats: number) => (lag * beats + 1 < maxLag ? 0.8 * trust * autoAt(lag * beats) : 0);
     const strength = Math.max(comb(lag), repeats(2), repeats(4));
     const confidence = attack * Math.min(1, Math.max(0, (strength - 0.12) / 0.35));
+    if (this.countsDouble(lag / this.hopRate, time)) lag *= 2;
     const offset = this.phase(x, lag);
     return {
       period: lag / this.hopRate,
@@ -179,7 +194,7 @@ export class TempoTracker {
     best: Candidate, autoAt: (lag: number) => number, comb: (lag: number) => number,
     maxLag: number, lags: number[], scores: number[],
   ): Candidate {
-    const held = this.grid.confidence > 0.3 ? this.grid.period * this.hopRate : 0;
+    const held = this.grid.confidence > 0.3 ? (this.grid.period * this.hopRate) / (this.halved ? 2 : 1) : 0;
     const near = (measure: (lag: number) => number, lag: number) => {
       const slack = 1 + lag * 0.005;
       let peak = -1;
@@ -201,6 +216,22 @@ export class TempoTracker {
     let found = middle;
     for (let i = Math.max(0, middle - 12); i <= Math.min(lags.length - 1, middle + 12); i++) if (scores[i] > scores[found]) found = i;
     return { score: scores[found], lag: lags[found] };
+  }
+
+  /**
+   * Busy hi-hats make slow songs repeat as well at twice their speed. Their kicks give them away. Without steady
+   * drums to judge by, as in a breakdown, the last answer stands.
+   */
+  private countsDouble(period: number, time: number): boolean {
+    this.kicks = this.kicks.filter((t) => t > time - HISTORY_SECONDS);
+    if (60 / period < DOUBTFUL) return false;
+    const last = this.kicks[this.kicks.length - 1] ?? -Infinity;
+    const span = last - this.kicks[0];
+    if (span >= 5 && last > time - 1.5) {
+      const each = (this.kicks.length - 1) / (span / period);
+      this.halved = each < (this.halved ? MANY_KICKS : FEW_KICKS);
+    }
+    return this.halved;
   }
 
   /** Hops from the newest sample back to the most recent beat. */

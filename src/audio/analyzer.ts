@@ -61,7 +61,7 @@ export class Analyzer {
     const time = this.now;
     const b = this.bands.push(this.spectrum.compute(this.ring, this.count % WINDOW));
     const section = this.sections.push(b.bassRaw, b.levelRaw, time);
-    const beat = this.tempo.push(b.onset, time);
+    const beat = this.tempo.push(b.onset, time, b.kick > 0);
     return {
       time,
       level: b.level, bass: b.bass, mid: b.mid, high: b.high,

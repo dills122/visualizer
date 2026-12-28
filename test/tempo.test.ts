@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Analyzer } from '../src/audio/analyzer';
 import type { FeatureFrame } from '../src/audio/types';
-import { RATE, breakbeat, concat, dottedBreak, dottedRiff, drone, fourOnFloor, noise, pad } from './signals';
+import { RATE, breakbeat, concat, dottedBreak, dottedRiff, drone, fourOnFloor, noise, pad, slowHop } from './signals';
 
 const run = (x: Float32Array) => new Analyzer(RATE).push(x);
 const last = (frames: FeatureFrame[]) => frames[frames.length - 1];
@@ -20,6 +20,21 @@ describe('tempo', () => {
     const error = Math.min(Math.abs(bpm(f) / 174 - 1), Math.abs(bpm(f) / 87 - 1));
     expect(error).toBeLessThan(0.02);
     expect(f.beat.confidence).toBeGreaterThan(0.4);
+  });
+
+  test.each([72, 80, 88])('hears slow hip-hop at %i BPM, not at twice that', (truth) => {
+    for (const f of run(slowHop(truth, 24)).filter((g) => g.time > 14)) {
+      expect(Math.abs(bpm(f) / truth - 1), `heard ${bpm(f).toFixed(1)} at ${f.time.toFixed(1)} s`).toBeLessThan(0.02);
+      expect(f.beat.confidence).toBeGreaterThan(0.4);
+    }
+  });
+
+  test('stays at full speed when the drums of a fast song pause', () => {
+    const beat = 60 / 160;
+    const frames = run(concat(fourOnFloor(160, 40 * beat), pad(16 * beat), fourOnFloor(160, 40 * beat)));
+    for (const f of frames.filter((g) => g.time > 8 && g.beat.confidence > 0.35)) {
+      expect(Math.abs(bpm(f) / 160 - 1), `heard ${bpm(f).toFixed(1)} at ${f.time.toFixed(1)} s`).toBeLessThan(0.02);
+    }
   });
 
   test.each([168, 176])('is not fooled by a rhythm that repeats every beat and a half (%i BPM)', (truth) => {
