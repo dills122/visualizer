@@ -39,6 +39,8 @@ export const createUndertow = ({ uniforms: u, quality }: SceneContext, fixed: Fi
   const fresh = uniform(1);
   const maps = [pictureTarget(), pictureTarget()];
   const time = new Clock();
+  /** How fast that clock runs. */
+  const pace = uniform(1);
   /** Thirtieths of a second in this frame, as fast as the current runs. */
   const ticks = uniform(0.5);
   const flowing = uniform(0.5);
@@ -112,9 +114,11 @@ export const createUndertow = ({ uniforms: u, quality }: SceneContext, fixed: Fi
     // Dimmed by a little as well as by a share, or its last trace would never go.
     const sung = old.yz.mul(old.y.mul(fade).sub(u.dt.mul(0.03)).max(0).div(old.y.max(1e-4))).toVar();
     // It is combed as it comes in, so that what is drawn along are threads and not a flood.
-    const sway = sin(time.angle(5.2)).mul(0.6).add(sin(time.angle(8.3)).mul(0.4)).mul(0.15).add(from.y).toVar();
+    // What comes from further out has crossed the edge a moment later, or the threads would come in steps.
+    const later = side.min(0).mul(-1 / PULL).mul(pace).toVar();
+    const sway = sin(time.angle(5.2).add(later.mul(5.2))).mul(0.6).add(sin(time.angle(8.3).add(later.mul(8.3))).mul(0.4)).mul(0.15).add(from.y).toVar();
     const comb = sin(sway.mul(24).add(sin(time.angle(0.9)).mul(2))).mul(0.5).add(sin(sway.mul(11).sub(time.angle(1.7))).mul(0.5)).toVar();
-    const threads = smoothstep(-0.5, 0.45, comb).mul(0.9).add(0.1).mul(sin(time.angle(7)).mul(0.36).add(0.8)).toVar();
+    const threads = smoothstep(-0.5, 0.45, comb).mul(0.9).add(0.1).mul(sin(time.angle(7).add(later.mul(7))).mul(0.36).add(0.8)).toVar();
     const enters = exp(square(from.y.sub(height.mul(TALL)).div(0.62)).negate()).mul(threads).mul(sings).mul(tune.justNow.mul(0.6).add(0.55));
     sung.assign(mix(sung, vec2(1, height.mul(0.5).add(0.5)).mul(enters.min(1)), rim.mul(sings)));
     // Every syllable is a breath of it, which is well inside the picture at once.
@@ -309,7 +313,8 @@ export const createUndertow = ({ uniforms: u, quality }: SceneContext, fixed: Fi
 
       flowing.value += ((0.14 + 0.16 * m.level + 0.7 * m.intensity + 0.9 * m.drop) * calm - flowing.value) * (1 - Math.exp(-m.dt * 4));
       ticks.value = m.dt * 30 * flowing.value;
-      time.now += m.dt * (0.28 + 0.8 * m.intensity + 0.8 * tune.strength) * calm;
+      pace.value = (0.28 + 0.8 * m.intensity + 0.8 * tune.strength) * calm;
+      time.now += m.dt * pace.value;
       brightness.value += (m.level - brightness.value) * afterglow(m.dt, 0.3);
       tune.hear(m);
       sings.value = Math.min(1, tune.strength * 1.7);
