@@ -31,6 +31,11 @@ export class Seats {
   private reach = 0.3;
   private two = 1;
 
+  /** How far to that side a sound stands on the whole stage, -1..1. It is 0 while all of them come from the middle. */
+  side(place: number): number {
+    return Math.max(-1, Math.min(1, place / Math.max(this.reach, NARROW))) * this.two;
+  }
+
   seat({ dt, tones, lead, pitch }: Pick<MusicState, 'dt' | 'tones' | 'lead' | 'pitch'>): void {
     let loud = 0;
     let far = 0;
@@ -49,8 +54,7 @@ export class Seats {
     let stands = 0;
     for (let i = 0; i < TONES; i++) {
       const [tone, level, place, width] = tones.subarray(i * TONE_PARTS);
-      const across = Math.max(-1, Math.min(1, place / Math.max(this.reach, NARROW)));
-      const x = across * this.two + noteAcross(tone) * (1 - this.two);
+      const x = this.side(place) + noteAcross(tone) * (1 - this.two);
       this.places.set([x, heightOnStage(tone), level, width], i * 4);
       for (let n = 1; n <= OVERTONES; n++) {
         if (Math.abs(tone - amongTones(pitch, n)) > 0.006) continue;
