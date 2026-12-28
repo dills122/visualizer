@@ -6,7 +6,7 @@ import { MusicTracker, heardTime, type MusicState } from '../src/music/tracker';
 import { RATE, concat, drone, fourOnFloor, pad, songWithDrop } from './signals';
 
 const frame = (time: number, over: Partial<FeatureFrame> = {}): FeatureFrame => ({
-  time, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0,
+  time, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0, snare: 0, lead: 0, note: 0, pitch: 0.4,
   spectrum: new Float32Array(SPECTRUM_BINS), waveform: new Float32Array(WAVE_POINTS),
   beat: { anchor: 0, period: 0, confidence: 0 }, intensity: 0, drop: false, ...over,
 });
@@ -273,5 +273,43 @@ describe('flash limiter', () => {
     const full = play(song.samples, false);
     expect(Math.max(...calm.map((m) => m.flash))).toBeLessThanOrEqual(0.25);
     expect(Math.max(...full.map((m) => m.flash))).toBeGreaterThan(0.5);
+  });
+});
+
+describe('the tune', () => {
+  const step = 1 / 60;
+  /** A tracker that has heard `lead` at `pitch` for a second, with a note at the start. */
+  const sung = (lead: number, pitch: number) => {
+    const t = new MusicTracker({ reducedMotion: false });
+    let s!: MusicState;
+    for (let i = 0; i < 60; i++) {
+      t.add([frame(i * step, { level: 0.8, lead, pitch, note: i === 0 ? 1 : 0 })]);
+      s = t.update(i * step, step);
+    }
+    return { t, s };
+  };
+
+  test('a note lights up and dies away more slowly than a kick', () => {
+    const t = new MusicTracker({ reducedMotion: false });
+    t.add([frame(0, { note: 1, kick: 1, snare: 1 })]);
+    const s = { ...t.update(0, step) };
+    expect(s.note).toBeCloseTo(1);
+    expect(s.snare).toBeCloseTo(1);
+    for (let i = 1; i < 15; i++) { t.add([frame(i * step)]); Object.assign(s, t.update(i * step, step)); }
+    expect(s.note).toBeGreaterThan(s.kick);
+    expect(s.note).toBeLessThan(0.6);
+  });
+
+  test('the height glides to the note that is sung, and stays there when nobody sings', () => {
+    const { t, s } = sung(0.8, 0.9);
+    expect(s.pitch).toBeCloseTo(0.9, 1);
+    let later = s;
+    for (let i = 60; i < 120; i++) { t.add([frame(i * step, { pitch: 0.1 })]); later = t.update(i * step, step); }
+    expect(later.pitch).toBeCloseTo(0.9, 1);
+    expect(later.lead).toBeLessThan(0.05);
+  });
+
+  test('singing moves things along, even without a beat', () => {
+    expect(sung(1, 0.5).s.flow).toBeGreaterThan(1.15 * sung(0, 0.5).s.flow);
   });
 });

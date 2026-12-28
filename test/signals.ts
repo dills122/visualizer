@@ -241,3 +241,50 @@ export const mixed = (x: Float32Array, y: Float32Array) => y.map((v, i) => v + (
 export function acrossTheRoom(song: Float32Array, db = -45, echo = 0.6): Float32Array {
   return atLevel(withoutBass(echoing(withoutBass(song, 90), echo), 150), db);
 }
+
+export interface Sung { at: number; hz: number; seconds: number }
+
+/** Someone singing vowels, with a little breath at the start of each and a trembling voice, two beats in. */
+export function singing(bpm: number, seconds: number, seed = 5): { samples: Float32Array; notes: Sung[] } {
+  const samples = buffer(seconds);
+  const notes: Sung[] = [];
+  const r = rng(seed);
+  const vowels = [[730, 1090, 2440], [270, 2290, 3010], [530, 1840, 2480], [570, 840, 2410], [300, 870, 2240]];
+  const scaleSteps = [0, 2, 4, 7, 9];
+  const beat = 60 / bpm;
+  let at = 2 * beat;
+  for (let n = 0; at < seconds - 1; n++) {
+    const length = beat * [0.75, 1.25, 0.5, 1.5, 1][n % 5];
+    if (n % 11 !== 10) {
+      const hz = 330 * 2 ** (scaleSteps[Math.floor(r() * 5)] / 12);
+      const vowel = vowels[Math.floor(r() * 5)];
+      notes.push({ at, hz, seconds: length * 0.88 });
+      const ringing = vowel.map(() => [0, 0]);
+      const count = Math.floor(length * 0.88 * RATE);
+      const start = Math.round(at * RATE);
+      let phase = 0;
+      for (let i = 0; i < count && start + i < samples.length; i++) {
+        const t = i / RATE;
+        phase += (hz * (1 + 0.012 * Math.sin(2 * Math.PI * 5.5 * t) * Math.min(1, t * 4))) / RATE;
+        const throat = (phase % 1 < 0.1 ? 1 : -0.11) + (t < 0.05 ? (r() - 0.5) * 1.2 : 0);
+        let v = 0;
+        vowel.forEach((centre, k) => {
+          const q = Math.exp((-Math.PI * 90) / RATE);
+          const y = throat * (1 - q) * 6 + 2 * q * Math.cos((2 * Math.PI * centre) / RATE) * ringing[k][0] - q * q * ringing[k][1];
+          ringing[k] = [y, ringing[k][0]];
+          v += y / (k + 1);
+        });
+        samples[start + i] += v * Math.min(1, t / 0.025, (count - i) / RATE / 0.05);
+      }
+    }
+    at += length;
+  }
+  return { samples, notes };
+}
+
+/** The first sound with the second laid over it, `db` louder or softer than it. */
+export function over(bed: Float32Array, voice: Float32Array, db = 0): Float32Array {
+  const power = (x: Float32Array) => x.reduce((sum, v) => sum + v * v, 0) / x.length;
+  const gain = Math.sqrt(power(bed) / power(voice)) * 10 ** (db / 20);
+  return bed.map((v, i) => 0.5 * (v + gain * (voice[i] ?? 0)));
+}

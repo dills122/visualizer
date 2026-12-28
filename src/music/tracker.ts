@@ -19,6 +19,14 @@ export interface MusicState {
   /** Envelopes: 1 at the hit, then decaying. */
   kick: number;
   hat: number;
+  /** The same for a snare or a clap. */
+  snare: number;
+  /** What sings, a voice or the instrument with the tune: how strongly, 0..1. */
+  lead: number;
+  /** An envelope like `kick`, for each note or syllable of it. Dies away more slowly. */
+  note: number;
+  /** How high it is, 0..1 over three and a half octaves. Stays where it was while nothing sings. */
+  pitch: number;
   /** Like `kick`, but predicted from the tempo, so it lands on time. */
   beatPulse: number;
   beatPhase: number;
@@ -115,6 +123,8 @@ export class MusicTracker {
 
     let kick = 0;
     let hat = 0;
+    let snare = 0;
+    let note = 0;
     let droppedAgo: number | null = null;
     let taken = 0;
     while (taken < this.queue.length && this.queue[taken].time <= heard) {
@@ -128,6 +138,8 @@ export class MusicTracker {
       if (ago > 0.12) continue;
       kick = Math.max(kick, f.kick);
       hat = Math.max(hat, f.hat);
+      snare = Math.max(snare, f.snare);
+      note = Math.max(note, f.note);
     }
     this.queue.splice(0, taken);
     this.starved = taken > 0 ? 0 : this.starved + step;
@@ -139,6 +151,8 @@ export class MusicTracker {
     s.bass = follow(s.bass, f?.bass ?? 0, 0.015, 0.2);
     s.mid = follow(s.mid, f?.mid ?? 0, 0.03, 0.25);
     s.high = follow(s.high, f?.high ?? 0, 0.015, 0.12);
+    s.lead = follow(s.lead, f?.lead ?? 0, 0.025, 0.2);
+    if (f && f.lead > 0.12) s.pitch = follow(s.pitch, f.pitch, 0.05, 0.05);
     s.intensity = follow(s.intensity, f?.intensity ?? 0, 0.25, 0.6);
     for (let i = 0; i < SPECTRUM_BINS; i++) s.spectrum[i] = follow(s.spectrum[i], f?.spectrum[i] ?? 0, 0.012, 0.16);
     for (let i = 0; i < WAVE_POINTS; i++) s.waveform[i] = follow(s.waveform[i], f?.waveform[i] ?? 0, 0.012, 0.012);
@@ -148,11 +162,13 @@ export class MusicTracker {
 
     s.kick = Math.max(s.kick * Math.exp(-step / 0.16), kick ** 0.6);
     s.hat = Math.max(s.hat * Math.exp(-step / 0.07), hat > 0 ? 0.4 + 0.6 * hat : 0);
+    s.snare = Math.max(s.snare * Math.exp(-step / 0.12), snare ** 0.6);
+    s.note = Math.max(s.note * Math.exp(-step / 0.28), note ** 0.6);
     const dropped = droppedAgo !== null;
     s.drop = dropped ? 1 : s.drop * Math.exp(-step / 1.8);
 
     this.followBeat(heard, song, droppedAgo, step);
-    s.flow += step * (0.12 + (0.5 * s.level + 0.6 * s.bass) * (0.3 + 1.1 * s.intensity) + 1.2 * s.drop);
+    s.flow += step * (0.12 + (0.35 * s.level + 0.6 * s.bass + 0.45 * s.lead + 0.2 * s.note) * (0.3 + 1.1 * s.intensity) + 1.2 * s.drop);
     this.flash(kick, dropped, heard, step);
     return s;
   }
@@ -234,7 +250,7 @@ export function heardTime(ctx: { currentTime: number; baseLatency: number; outpu
 
 function emptyState(): MusicState {
   return {
-    time: 0, dt: 0, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0,
+    time: 0, dt: 0, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0, snare: 0, lead: 0, note: 0, pitch: 0.4,
     beatPulse: 0, beatPhase: 0, beatCount: 0, phrase: 0, phraseBeat: 0, bpm: 0, locked: false,
     flow: 0, intensity: 0, drop: 0, flash: 0, spectrum: new Float32Array(SPECTRUM_BINS), waveform: new Float32Array(WAVE_POINTS),
   };
