@@ -164,7 +164,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const ball = t.sub(turn).toVar();
     const out = length(ball).toVar();
     const iris = float(0.36);
-    const white = u.palette(0.92).mul(0.62).mul(smoothstep(0.95, 0.2, length(t)).mul(0.75).add(0.25)).mul(smoothstep(0, 0.16, lid.negate()).mul(0.6).add(0.4));
+    const white = u.palette(0.92).mul(0.54).mul(smoothstep(0.95, 0.2, length(t)).mul(0.75).add(0.25)).mul(smoothstep(0, 0.16, lid.negate()).mul(0.6).add(0.4));
     const bearing = atan(ball.y, ball.x).toVar();
     const pupil = u.bass.mul(0.05).add(sings.mul(0.05)).add(stare.mul(0.07)).add(0.12).toVar();
     const ringAt = out.sub(pupil).div(iris.sub(pupil)).clamp(0, 1).toVar();
@@ -263,11 +263,11 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       stare.value += (Math.min(1, m.drop * 1.6) - stare.value) * ease;
       unroll.value = 0.785 * (0.5 - 0.5 * Math.cos(wander * 0.23)) ** 2;
       zoom.value = 1.5 + 0.35 * Math.sin(wander * 0.61) - 0.55 * unroll.value + 0.05 * m.bass * calm;
-      rush.value = (rush.value + m.dt * (0.12 + 0.36 * m.level + 0.9 * m.drop) * calm) % ROUND;
+      rush.value = (rush.value + m.dt * (0.12 + 0.28 * m.level + 0.9 * m.drop) * calm) % ROUND;
 
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.44) / columns, (((frame * 3) % 8) / 8 - 0.44) / lines);
-      fresh.value = begun ? afterglow(m.dt, 0.11) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.14) : 1;
       begun = true;
       canvas.advance(renderer, () => quad.render(renderer));
     },

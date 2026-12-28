@@ -1,8 +1,9 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, atan, cos, dot, exp, float, floor, fract, length, max, mix, normalize, pow, sin, smoothstep, step, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { Clock } from '../render/clock';
 import { Feedback, afterglow } from '../render/feedback';
-import { swirl2 } from '../render/noise';
+import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import { gold as goldOf } from '../render/voice';
 import type { Scene, SceneFactory } from './scene';
@@ -26,7 +27,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const start = uniform(1);
   const fresh = uniform(1);
   const size = uniform(rows);
-  const time = uniform(0);
+  const time = new Clock();
   const stir = uniform(0.03);
   /** Each press: where, how hard, and the dye that comes with it. */
   const presses = Array.from({ length: PRESSES }, () => uniform(new Vector4(0, 0, 0, 0)));
@@ -44,7 +45,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
   flow.fragmentNode = Fn(() => {
     const p = uv().sub(0.5).mul(vec2(u.aspect, 1)).toVar();
     const px = float(1).div(size).toVar();
-    const drift = swirl2(p.mul(1.15), time).mul(stir).add(swirl2(p.mul(3.1).add(4), time.mul(1.7)).mul(stir.mul(0.4))).add(tilt).toVar();
+    const drift = swirl2(p.mul(1.15), time.hand(1, SWIRL2_ROUND)).mul(stir).add(swirl2(p.mul(3.1).add(4), time.hand(1.7, SWIRL2_ROUND)).mul(stir.mul(0.4))).add(tilt).toVar();
     const dyed = vec2(0).toVar();
     const poured = float(0).toVar();
     for (const press of presses) {
@@ -105,13 +106,14 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
 
   /** One plate of glass: how much of each colour gets through, and which way its edges bend the light. */
-  const through = (at: Node, other: number): { colour: Node; bend: Node; edge: Node; seen: Node } => {
+  const through = (at: Node, other: number): { colour: Node; bend: Node; edge: Node; seen: Node; sheet: Node } => {
     const place = vec2(at).div(vec2(u.aspect, 1)).add(0.5).toVar();
     const e = float(1.6).div(size).toVar();
     const step = vec2(e.div(u.aspect), e).toVar();
     const read = (x: number, y: number): Node => glass.picture.sample(place.add(step.mul(vec2(x, y))));
     const seen = read(0, 0).toVar();
-    const bend = vec2(read(1, 0).r.sub(read(-1, 0).r), read(0, 1).r.sub(read(0, -1).r)).toVar();
+    const slope = vec4(read(1, 0).ra.sub(read(-1, 0).ra), read(0, 1).ra.sub(read(0, -1).ra)).toVar();
+    const bend = slope.xz;
     // Cells are thickest in the middle. Looking further afield tells the middle from the rim.
     const body = float(0).toVar();
     for (let i = 0; i < 6; i++) {
@@ -130,7 +132,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const strong = seen.z.mul(0.28).add(1);
     const colour = mix(water.mul(thick.mul(-0.75).add(1.05)), oil.mul(thick.mul(-0.95).add(1.5)), is).mul(strong).toVar();
     const edge = seen.r.mul(seen.r.oneMinus()).mul(4).toVar();
-    return { colour, bend, edge, seen };
+    return { colour, bend, edge, seen, sheet: slope.yw };
   };
 
   const show = new NodeMaterial();
@@ -154,15 +156,20 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
     light.addAssign(u.dye(r).add(0.12).mul(pow(max(caught, 0), 3)).mul(0.9));
     // Real dyes are purer than a product of three numbers makes them.
     light.assign(max(mix(vec3(dot(light, vec3(0.3, 0.5, 0.2))), light, 1.22), 0));
-    // Gold floats on top of everything, and shines by itself.
-    const poured = upper.seen.a;
-    const film = smoothstep(0.2, 0.34, poured).toVar();
-    // Thin gold is dark and thick gold is light, in rings that show how long ago it was poured.
-    const rings = fract(poured.mul(5)).toVar();
-    const shine = goldOf(smoothstep(0.2, 0.95, poured)).mul(rings.mul(0.35).add(0.6))
-      .mul(smoothstep(0, 0.12, rings.min(rings.oneMinus())).mul(0.45).add(0.55)).add(u.palette(0.95).mul(pow(max(caught, 0), 3)).mul(0.4));
-    light.mulAssign(smoothstep(0.08, 0.2, poured).mul(film.oneMinus()).mul(0.6).oneMinus());
-    light.assign(mix(light, shine, film));
+    // Gold floats on top of everything, as liquid metal: it mirrors the dyes round it and the lamp above. Its skin is
+    // never still, and its outline gives way to the pools it lies on.
+    const poured = upper.seen.a.add(upper.seen.r.sub(0.5).mul(0.14)).toVar();
+    const film = smoothstep(0.24, 0.3, poured).toVar();
+    const skin = vec2(sin(p.y.mul(17).add(upper.seen.g.mul(2)).add(time.angle(2.3))), sin(p.x.mul(15).add(upper.seen.b.mul(2)).sub(time.angle(3.1)))).mul(0.42);
+    const lean = upper.sheet.mul(-6).add(skin).toVar();
+    const normal = normalize(vec3(lean, 0.75)).toVar();
+    const mirrored = lit.picture.sample(uv().add(normal.xy.mul(0.24))).rgb;
+    const high = max(dot(normal, normalize(vec3(lampAt.mul(0.75), 0.8))), 0).toVar();
+    const metal = goldOf(high.mul(high)).mul(high.mul(0.85).add(0.12)).add(mirrored.mul(vec3(0.75, 0.5, 0.2)).mul(0.5)).toVar();
+    metal.addAssign(vec3(1, 0.85, 0.55).mul(pow(high, 60)).mul(0.75));
+    metal.mulAssign(smoothstep(0.27, 0.46, poured).mul(0.75).add(0.25));
+    light.mulAssign(smoothstep(0.1, 0.24, poured).mul(film.oneMinus()).mul(0.65).oneMinus());
+    light.assign(mix(light, metal, film));
     light.mulAssign(max(light.r, max(light.g, light.b)).mul(1.3).add(0.6));
     return vec4(mix(lit.picture.sample(uv()).rgb, light.clamp(0, 6), fresh), 1);
   })() as Node;
@@ -205,7 +212,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
       singer.value.y += (-heightOf(m.pitch) * 0.36 - singer.value.y) * quick;
       singer.value.z = Math.max(0, m.lead * 1.4 - 0.15);
       singer.value.w = notes.begins(m) ? 0.028 * calm : singer.value.w * Math.exp(-m.dt * 6);
-      time.value = (time.value + m.dt * (0.12 + 0.3 * m.mid)) % 1000;
+      time.now += m.dt * (0.12 + 0.3 * m.mid);
       stir.value = (0.012 + 0.05 * m.level + 0.05 * m.intensity + 0.12 * m.drop) * calm;
       tilt.value.set(Math.sin(u.clock.now * 0.31), Math.cos(u.clock.now * 0.23)).multiplyScalar(0.012 * calm);
       share.value = 0.5 + 0.1 * Math.sin((m.phraseBeat / 32) * TAU) + 0.12 * m.bass;
@@ -219,7 +226,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
         early = 40;
         fresh.value = 1;
       } else {
-        fresh.value = afterglow(m.dt, 0.02);
+        fresh.value = afterglow(m.dt, 0.035);
       }
       const steps = 1 + Math.min(early, 4);
       early = Math.max(0, early - 4);
@@ -230,7 +237,7 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
       start.value = 1;
     },
     resize(width: number, height: number) {
-      lit.fit(width, height, height);
+      lit.fit(width, height, Math.round(height * 0.92));
       const { width: w, height: h } = glass.fit(width, height, rows);
       if (size.value !== h || Math.abs(lastWidth - w) > 1) start.value = 1;
       size.value = h;

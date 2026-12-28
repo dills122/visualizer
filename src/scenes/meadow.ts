@@ -232,7 +232,7 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.35 + 0.65 * u.motion.value;
       if (walked < 0) walked = (((m.phrase * 7) % LAP) + LAP) % LAP;
-      walked = (walked + m.dt * (0.3 + 0.4 * m.intensity + 0.2 * m.level + 0.5 * m.drop) * calm) % LAP;
+      walked = (walked + m.dt * (0.28 + 0.32 * m.intensity + 0.15 * m.level + 0.5 * m.drop) * calm) % LAP;
       between.value = walked % 1;
       hillsAhead(walked, HILLS).forEach((h, j) => ways[j].set(h.x, h.lean, h.size, h.id));
       time.value = (time.value + m.dt * (0.5 + 0.8 * m.intensity) * calm) % (TAU * 100);
@@ -252,7 +252,7 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.44) / columns, (((frame * 3) % 8) / 8 - 0.44) / lines);
-      fresh.value = begun ? afterglow(m.dt, 0.07) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.09) : 1;
       begun = true;
       canvas.advance(renderer, () => quad.render(renderer));
     },
