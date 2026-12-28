@@ -18,7 +18,7 @@ const STRETCH = 0.78;
  * mushrooms, to a sun that is wide awake. The hills answer the bass, and every plant grows with a pitch of its own.
  */
 export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
-  const scale = quality === 'high' ? 0.7 : 0.5;
+  const scale = quality === 'high' ? 0.66 : 0.5;
   const canvas = new Feedback();
   const fresh = uniform(1);
   const jitter = uniform(new Vector2());
