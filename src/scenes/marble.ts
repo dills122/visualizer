@@ -3,11 +3,18 @@ import { Break, Fn, If, Loop, abs, cos, dot, exp, float, floor, fract, int, leng
 import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { gold } from '../render/voice';
 import { Bath, DROP, OPS, comb, drop, place, swirl, wave, type Op } from './marbling';
 import type { Scene, SceneFactory } from './scene';
+import { Notes, heightOf } from './singer';
 
 /** Seconds from one fall of paint to the next, at the least. */
 const LEAST = 0.6;
+
+/** The paint a voice pours: no other drop has it. */
+const GOLD = -1;
+/** How far above and below the middle the voice goes. */
+const TALL = 0.36;
 
 /** A rule still being carried out: paint spreads and combs travel over a moment, not at once. */
 interface Stroke { op: Op; full: number; seconds: number; age: number }
@@ -97,6 +104,11 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const rim = smoothstep(0.93, 1, within).add(smoothstep(0.03, 0, within).mul(0.5));
     colour.mulAssign(rim.mul(0.75).oneMinus());
     colour.mulAssign(voice.mul(0.4).add(0.66));
+    // What the voice pours is gold, in rings of its own, and no other paint is.
+    const sheen = sin(share.mul(15).add(seed.mul(9))).mul(0.5).add(0.5);
+    const poured = mix(gold(1), gold(0.1), smoothstep(0.45, 0.75, sheen)).mul(0.95)
+      .mul(smoothstep(0.98, 0.9, share).mul(0.85).add(0.15));
+    colour.assign(mix(colour, poured, smoothstep(-0.4, -0.6, ink)));
     // Light on the water.
     const light = dot(slope, vec2(0.5, -0.8));
     colour.mulAssign(light.mul(0.7).add(1));
@@ -107,6 +119,10 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   let bath: Bath | null = null;
   let strokes: Stroke[] = [];
+  const notes = new Notes();
+  /** The drop being sung, and how long it has been. */
+  let song: Op | null = null;
+  let sung = 0;
   let beat = -1;
   let lastPhrase = -1;
   let owed = 0;
@@ -179,6 +195,26 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
         start(drop(x, y, 0.025 + 0.03 * m.high, falls * 2), 0.25);
       }
       hit = m.hat > 0.6;
+      // Each new note is a drop of gold. While it lasts it swells, and goes up and down with the tune, and all the
+      // paint round it has to make way.
+      if (notes.begins(m)) {
+        sung = 0;
+        song = drop(0, 0, 0.02, GOLD);
+        bath.ops.unshift(song);
+      }
+      if (song) {
+        sung += m.dt;
+        const goal = m.lead > 0.12 ? 0.05 + 0.075 * Math.min(1, m.lead * 1.3) + 0.03 * Math.min(1, sung) : 0;
+        if (goal === 0) song = null;
+        else {
+          const quick = 1 - Math.exp(-m.dt * 9);
+          const y = -heightOf(m.pitch) * TALL;
+          song[0] = Math.sin(wander * 2.1) * 0.3 * u.aspect.value;
+          song[1] = sung <= m.dt ? y : song[1] + (y - song[1]) * quick;
+          const size = Math.sqrt(song[2]);
+          song[2] = (size + Math.max(0, goal - size) * quick) ** 2;
+        }
+      }
       if (m.phrase !== lastPhrase) {
         if (lastPhrase >= 0) start(swirl(...somewhere(falls * 1.3, 0.6), falls % 2 ? 3.2 : -3.2, 0.34), 4 / calm);
         lastPhrase = m.phrase;
@@ -224,6 +260,7 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
       ({ width: columns, height: lines } = canvas.fit(width, height, rows));
       bath = null;
       strokes = [];
+      song = null;
     },
     dispose() {
       canvas.dispose();

@@ -3,8 +3,10 @@ import { Fn, abs, atan, cos, exp, float, floor, fract, int, length, log, max, mi
 import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { gold } from '../render/voice';
 import { RECIPES, ringOf, type Ring } from './petals';
 import type { Scene, SceneFactory } from './scene';
+import { Notes, heightOf } from './singer';
 
 const TAU = Math.PI * 2;
 /** Each ring is this much larger than the one inside it. */
@@ -32,6 +34,10 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
   const breath = uniform(0);
   const star = uniform(0);
   const time = uniform(0);
+  /** The singer is one ring of the flower: which one, by its note, and how strongly it sings. */
+  const voiceAt = uniform(8);
+  const sings = uniform(0);
+  const since = uniform(9);
   const shapes = Array.from({ length: RINGS }, () => new Vector4(16, 0.5, 1, 0));
   const looks = Array.from({ length: RINGS }, () => new Vector4(0, 0, 3, 0));
   const shape4 = uniformArray(shapes);
@@ -61,7 +67,12 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const petals = s.x;
       const voice = u.heardSoftly(fract(k.x.mul(0.2).add(k.z.mul(0.09))).mul(0.75), far.mul(1.1)).toVar();
       const beat = u.heardSoftly(0.05, far.mul(1.1)).toVar();
-      const tall = voice.mul(0.4).add(breath).add(REACH * 0.8).toVar();
+      // Low notes are sung by the petals near the heart and high ones by those far out. They stretch, and turn to gold,
+      // and every new note sends a gust outward from there.
+      const off = n.add(0.6).sub(voiceAt).toVar();
+      const chosen = exp(off.div(0.85).pow2().negate()).mul(sings).toVar();
+      const gust = exp(off.sub(since.mul(11)).div(1.2).pow2().negate()).mul(exp(since.mul(-2.6))).toVar();
+      const tall = voice.mul(0.4).add(chosen.mul(1.15)).add(gust.mul(0.55)).add(u.snare.mul(0.12)).add(breath).add(REACH * 0.8).toVar();
       const h = at.sub(n).div(tall).toVar(); // 0 at the foot of the petal, 1 at its tip
       const half = float(Math.PI / L).div(petals).toVar();
       const lean = s.w.sub(floor(s.w.div(4).add(0.5)).mul(4)).toVar(); // the lobes are packed above the lean
@@ -98,6 +109,8 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const gem = u.dye(k.x.add(2.5).mul(0.2)).mul(beat.mul(1.1).add(0.35)).mul(smoothstep(0.3, 0, jewel).mul(0.8).add(0.5));
       paint.assign(mix(paint, u.palette(0.05), smoothstep(0.31, 0.29, jewel)));
       paint.assign(mix(paint, gem, smoothstep(0.24, 0.22, jewel)));
+      const gilt = gold(smoothstep(0, 1, within)).mul(0.95).mul(vein.mul(0.3).oneMinus());
+      paint.assign(mix(paint, gilt, chosen.mul(1.25).add(gust.mul(0.35)).min(0.9).mul(jewel.greaterThan(0.31).select(1, 0.2))));
       // Lit from the middle: a petal is bright at the tip and dark where it goes under the next ring.
       paint.mulAssign(h.mul(0.8).add(0.38)).mulAssign(beat.mul(0.35).add(0.8));
       paint.mulAssign(smoothstep(0, pixel.mul(1.5).add(0.05), d.negate()).mul(0.9).add(0.1));
@@ -115,6 +128,8 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
 
   /** The rings that can be seen, smallest first, with how far each has turned. */
   let rings: (Ring & { turned: number })[] = [];
+  const notes = new Notes();
+  let pushed = 0;
   let born = 0;
   let recipe = 0;
   let phrase = 0;
@@ -146,7 +161,18 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
         recipe = (recipe + 1) % RECIPES;
       }
       growth.value += m.dt * (0.22 + 0.5 * m.level + 0.35 * m.intensity + 2.6 * m.drop) * calm;
+      // A new note opens a new ring in the middle, quickly but not at once.
+      since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
+      if (since.value === 0) pushed += 0.4 * calm;
+      const push = pushed * (1 - Math.exp(-m.dt * 7));
+      pushed -= push;
+      growth.value += push;
+      const quick = 1 - Math.exp(-m.dt * 5);
+      sings.value += (Math.min(1, m.lead * 1.6) - sings.value) * (1 - Math.exp(-m.dt * (m.lead * 1.6 > sings.value ? 7 : 1.8)));
+      const radius = 0.17 * 2.3 ** heightOf(m.pitch);
+      voiceAt.value += (Math.log(radius / HEART) / L - growth.value - voiceAt.value) * quick;
       while (growth.value >= 1) {
+        voiceAt.value += 1;
         growth.value -= 1;
         add();
         rings.length = RINGS;

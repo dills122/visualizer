@@ -3,8 +3,10 @@ import { Fn, atan, cos, dot, exp, float, floor, fract, length, log, max, min, mi
 import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { gold } from '../render/voice';
 import { FORMS, waves } from './forms';
 import type { Scene, SceneFactory } from './scene';
+import { Notes, heightOf } from './singer';
 
 const TAU = Math.PI * 2;
 /** Screens one behind another: how many cells round each has. */
@@ -25,6 +27,10 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const focus = uniform(new Vector2());
   const twin = uniform(new Vector2());
   const open = uniform(0);
+  /** The singer: how far out it is, on the cortex, how strongly it sings, and seconds since its last new note. */
+  const voiceAt = uniform(-1.4);
+  const sings = uniform(0);
+  const since = uniform(9);
   const screens = SCREENS.map((n) => ({
     waves: waves(n),
     n,
@@ -46,6 +52,10 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const spread = float(1).div(max(length(p.sub(focus)), 0.002)).add(length(twin).div(max(length(low), 0.002))).div(u.resolution.y).toVar();
     const far = exp(out.negate().mul(0.5)).toVar();
 
+    // The cells that sing lie on a ring, a wide one for high notes. They open, and light falls through them, and each
+    // new note runs on outward from there.
+    const chosen = exp(square(out.sub(voiceAt).div(0.3)).negate()).mul(sings).toVar();
+    const wave = exp(square(out.sub(voiceAt).sub(since.mul(2.2)).div(0.2)).negate()).mul(exp(since.mul(-2.4))).toVar();
     const c = vec3(0).toVar();
     const left = float(1).toVar();
     const shade = float(1).toVar();
@@ -64,7 +74,7 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
       ).toVar();
       const px = spread.mul(length(slope)).mul(1.2).add(0.002).toVar();
       const fine = smoothstep(0.9, 0.3, spread.mul(screen.n * 2.5)).toVar();
-      const rim = float(0.12).sub(open.mul(0.5)).add(j * 0.05).toVar();
+      const rim = float(0.12).sub(open.mul(0.5)).sub(chosen.mul(0.5 - j * 0.1)).sub(wave.mul(0.45)).add(j * 0.05).toVar();
       const deep = rim.sub(height).toVar(); // above zero is the screen, below it a hole
       const solid = smoothstep(px.negate(), px, deep).toVar();
       if (j === screens.length - 1) solid.assign(1);
@@ -89,6 +99,7 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // The edge of the hole glows with the beat that is passing.
       const lip = exp(square(deep.div(0.035)).negate()).toVar();
       paint.addAssign(u.dye(hue.add(0.3)).mul(lip).mul(square(beat).mul(1.1).add(0.12)));
+      paint.assign(mix(paint, gold(within).mul(lit.mul(0.7).add(0.4)), chosen.mul(smoothstep(1.1, 0.1, deep)).add(wave.mul(lip).mul(0.7)).mul(j === 0 ? 0.95 : 0.6).min(1)));
       if (j === screens.length - 1) {
         // Through the last holes: light, with a dark pupil in it.
         const hole = smoothstep(-0.02, -0.08, deep).toVar();
@@ -110,6 +121,7 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
     return vec4(mix(canvas.picture.sample(uv()).rgb, c.clamp(0, 6), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
+  const notes = new Notes();
   let wander = 0;
   let frame = 0;
   let begun = false;
@@ -137,6 +149,9 @@ export const createCortex: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const phase = screen.phase.value.toArray() as number[];
         screen.phase.value.fromArray(phase.map((v, i) => (v + out * screen.waves[i][0] + round * screen.waves[i][1]) % TAU));
       });
+      sings.value += (Math.min(1, m.lead * 1.6) - sings.value) * (1 - Math.exp(-m.dt * (m.lead * 1.6 > sings.value ? 10 : 3)));
+      voiceAt.value += (-1.45 + 0.75 * heightOf(m.pitch) - voiceAt.value) * (1 - Math.exp(-m.dt * 9));
+      since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
       open.value += ((0.35 * m.bass + 0.75 * m.drop) * calm - open.value) * (1 - Math.exp(-m.dt * 5));
       focus.value.set(Math.sin(wander * 0.9) * 0.16, Math.sin(wander * 0.7 + 1) * 0.1);
       const apart = 0.75 * Math.max(0, Math.sin(wander * 0.5)) ** 2;

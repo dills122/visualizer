@@ -3,8 +3,10 @@ import { Fn, atan, attribute, cos, exp, float, floor, fract, length, max, min, m
 import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { gold, heightAt } from '../render/voice';
 import { AXES, EVEN, blocksIn } from './penrose';
 import type { Scene, SceneFactory } from './scene';
+import { Notes } from './singer';
 
 /** Half the width of the floor. Curled up all the way, its two edges meet overhead. */
 const HALF = 13;
@@ -25,6 +27,8 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const most = quality === 'high' ? 1500 : 1100;
   const curl = uniform(0.01);
   const time = uniform(0);
+  /** Seconds since the last new note. */
+  const since = uniform(9);
 
   const geometry = blockShape();
   const places = new InstancedBufferAttribute(new Float32Array(most * 4), 4);
@@ -50,7 +54,12 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   };
   const voice = heavy(fract(kind.mul(0.137)).mul(0.75).add(0.03));
   const beat = heavy(float(0.05));
-  const tall = square(voice).mul(1.3).add(beat.mul(0.2)).add(0.3).add(place.z);
+  // The singer writes its tune on the floor: a ridge of golden blocks that sets out in front of the viewer and runs away
+  // down the hall, to the left for low notes and to the right for high ones.
+  const written = u.sung(middle.y.sub(4).max(0).mul(0.2));
+  const ridge = smoothstep(0.1, 0.6, written.x).mul(exp(square(middle.x.sub(heightAt(written.y).mul(6)).div(1.7)).negate())).mul(smoothstep(2, 6, middle.y));
+  const call = exp(since.mul(-5)).mul(exp(square(length(middle.sub(vec2(heightAt(u.pitch).mul(6), 6))).sub(since.mul(9)).div(1.6)).negate()));
+  const tall = ridge.mul(2.8).add(call.mul(1.1)).add(square(voice).mul(1.3).add(beat.mul(0.2)).add(0.3)).add(place.z);
 
   material.positionNode = Fn(() => {
     const at = vec2(positionGeometry.x, positionGeometry.y).sub(0.5).mul(0.955).add(0.5).toVar();
@@ -70,6 +79,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const thump = varying(beat);
   const distance = varying(away);
   const high = varying(tall);
+  const gilt = varying(ridge.add(call.mul(0.5)).min(1));
   material.colorNode = Fn(() => {
     const edge = min(min(across.x, across.x.oneMinus()), min(across.y, across.y.oneMinus())).mul(2).clamp(0, 1).toVar(); // at the rim it can be read from just outside
     const clear = smoothstep(22, 9, distance).toVar();
@@ -90,6 +100,8 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const rungs = fract(lift.mul(high).mul(3.5)).toVar();
     const wall = u.dye(hue.add(0.2).add(floor(lift.mul(high).mul(3.5)).mul(0.2))).mul(shade).mul(rungs.mul(0.25).add(0.75)).mul(lift.mul(0.55).add(0.45));
     const paint = mix(wall, top, smoothstep(0.5, 0.4, which)).toVar();
+    const gilded = gold(within).mul(mix(shade, float(0.95), smoothstep(0.5, 0.4, which)));
+    paint.assign(mix(paint, gilded, gilt.mul(0.9)));
     paint.mulAssign(max(paint.r, max(paint.g, paint.b)).mul(0.65).add(0.65)); // deeper darks, brighter lights
     const night = u.dye(0.6).mul(0.06);
     return mix(night, paint, exp(square(distance.div(far * 0.62)).negate()));
@@ -120,6 +132,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const quad = new QuadMesh(melt);
 
   const glides = new Map<string, Glide>();
+  const notes = new Notes();
   let ahead = 0;
   let shifted = 0;
   let due = 0;
@@ -144,11 +157,12 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       ahead += m.dt * (0.22 + 0.33 * m.intensity + 0.2 * m.level + 0.8 * m.drop) * calm;
       wander = (wander + m.dt * (0.18 + 0.2 * m.intensity) * calm) % (Math.PI * 200);
       time.value = wander;
+      since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
       if (m.beatCount !== beatSeen) {
         beatSeen = m.beatCount;
         due += (0.035 + 0.05 * m.bass) * calm;
       }
-      due += m.dt * (0.02 + 0.35 * m.drop) * calm;
+      due += m.dt * (0.02 + 0.09 * m.lead + 0.35 * m.drop) * calm;
       const step = due * (1 - Math.exp(-m.dt * 9));
       due -= step;
       shifted += step;

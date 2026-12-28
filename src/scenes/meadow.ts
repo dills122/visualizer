@@ -5,6 +5,7 @@ import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { LAP, hillsAhead } from './hills';
 import type { Scene, SceneFactory } from './scene';
+import { Notes, heightOf } from './singer';
 
 const TAU = Math.PI * 2;
 /** Hills in sight. */
@@ -32,6 +33,12 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const time = uniform(0);
   const rays = uniform(0);
   const grow = uniform(0);
+  /** Where the sun stands. It is the singer: it climbs with the tune, and opens its mouth. */
+  const sunAt = uniform(new Vector2(0, 0.19));
+  const sings = uniform(0);
+  const since = uniform(9);
+  /** Which country the walk has come to, from one kind to the next and over again. */
+  const country = uniform(0);
   const melt = uniform(0);
 
   const chance = (n: Node, k: number): Node => fract(sin(n.mul(12.9898).add(k * 7.31)).mul(4375.85));
@@ -102,7 +109,8 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const tall = b.mul(0.28).add(0.3).add(voice.mul(0.2)).mul(grow.add(1)).mul(smoothstep(HILLS, HILLS - 3, t).mul(0.8).add(0.2)).toVar();
         const e = vec2(q.x.sub(foot), q.y.sub(hill(foot)).add(0.03)).toVar();
         If(bare.mul(there).greaterThan(0.01).and(e.y.lessThan(tall.add(0.34))), () => {
-          const kind = chance(own, 3).toVar();
+          // Every country grows mostly one kind of plant: mushrooms, then flowers, then spirals.
+          const kind = fract(chance(own, 3).mul(0.62).add(mod(floor(id.div(10)), 3).mul(0.31))).toVar();
           const bow = sin(time.mul(0.8).add(own)).mul(0.06).add(a.sub(0.5).mul(0.12)).toVar();
           e.x.subAssign(bow.mul(square(e.y.div(tall).clamp(0, 1.4))).mul(tall));
           const h = vec2(e.x, e.y.sub(tall)).toVar();
@@ -157,7 +165,7 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
       If(mod(j, 2).greaterThan(0.5), () => {
         const x = p.x.div(size).add(chance(id, 5).mul(5)).toVar();
         const puff = abs(sin(x.mul(3.1).add(time.mul(0.1)))).mul(0.16).add(abs(sin(x.mul(7.3).add(id))).mul(0.07));
-        const lid = float(HORIZON + 0.3).add(size.mul(0.2)).add(exp(square(p.x.mul(2.6)).negate()).mul(0.14));
+        const lid = float(HORIZON + 0.3).add(size.mul(0.2)).add(exp(square(p.x.sub(sunAt.x).mul(2.6)).negate()).mul(0.17));
         const deep = p.y.sub(lid).div(size).add(puff).toVar();
         If(deep.greaterThan(-0.05), () => {
           const rolled = deep.mul(5).sub(time.mul(0.1)).toVar();
@@ -173,37 +181,46 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
     // ---- the sky: bands round the sun, and the sun ----
     If(bare.greaterThan(0.01), () => {
-      const s = p.sub(vec2(0, HORIZON + 0.17)).toVar();
+      const s = p.sub(sunAt).toVar();
       const r = length(s).toVar();
       const angle = atan(s.y, s.x).toVar();
       const pitch = abs(atan(s.x, s.y.negate())).div(Math.PI).toVar();
       const crown = u.heardSoftly(pitch.mul(0.8), 0).toVar();
       const wave = sin(angle.mul(8).add(time.mul(0.5))).mul(0.012).add(sin(angle.mul(13).sub(time.mul(0.4))).mul(0.008));
       const warped = r.add(wet.x.mul(0.05)).add(wave.mul(r.mul(4))).toVar();
-      const bands = log(warped.add(0.05)).mul(5.5).sub(rays).toVar();
+      const bands = log(warped.add(0.05)).mul(5.5).sub(rays).add(exp(square(r.sub(since.mul(1.1)).div(0.08)).negate()).mul(exp(since.mul(-2.4))).mul(1.1)).toVar();
       const within = fract(bands).toVar();
       const heard = u.heardSoftly(float(0.06), r.mul(1.1)).toVar();
-      const sky = u.dye(floor(bands).mul(0.4)).mul(within.mul(0.4).add(0.45)).mul(heard.mul(0.6).add(0.55)).toVar();
+      const sky = u.dye(floor(bands).mul(0.4).add(country.mul(0.2))).mul(within.mul(0.4).add(0.45)).mul(heard.mul(0.6).add(0.55)).toVar();
       // Rays, twisted as they leave.
       const beam = sin(angle.mul(16).add(r.mul(5)).add(time)).mul(0.5).add(0.5);
-      sky.assign(mix(sky, u.dye(floor(bands).mul(0.4).add(0.2)).mul(heard.mul(0.6).add(0.5)), smoothstep(0.45, 0.55, beam).mul(0.75)));
+      sky.assign(mix(sky, u.dye(floor(bands).mul(0.4).add(0.2).add(country.mul(0.2))).mul(heard.mul(0.6).add(0.5)), smoothstep(0.45, 0.55, beam).mul(0.75)));
       sky.mulAssign(smoothstep(0, 0.09, min(within, within.oneMinus())).mul(0.55).add(0.45));
-      const size = u.heardSoftly(0.05, 0).mul(0.02).add(0.115).toVar();
-      const flame = size.add(crown.mul(0.075)).add(abs(sin(angle.mul(12).add(time.mul(0.6)))).mul(0.028)).toVar();
+      const size = u.heardSoftly(0.05, 0).mul(0.02).add(sings.mul(0.025)).add(0.115).toVar();
+      const flame = size.add(crown.mul(0.055)).add(sings.mul(0.035)).add(exp(since.mul(-6)).mul(0.03)).add(abs(sin(angle.mul(12).add(time.mul(0.6)))).mul(0.028)).toVar();
       sky.assign(mix(sky, u.dye(0.2).mul(1.1), smoothstep(0.004, -0.004, r.sub(flame.add(0.014)))));
       sky.assign(mix(sky, u.palette(0.74).mul(0.8), smoothstep(0.004, -0.004, r.sub(flame))));
-      // Its face is an eye that looks down the road.
+      // Its face is an eye that looks down the road. When it sings, the eye moves up to make room for a mouth.
       const face = r.div(size).toVar();
-      const iris = sin(angle.mul(28).add(sin(face.mul(9)).mul(1.5))).mul(0.5).add(0.5);
       sky.assign(mix(sky, u.palette(0.95).mul(0.62), smoothstep(1, 0.94, face)));
-      sky.assign(mix(sky, mix(u.dye(0.6), u.dye(0.8), iris).mul(iris.mul(0.5).add(0.6)), smoothstep(0.76, 0.7, face)));
-      sky.assign(mix(sky, u.palette(0.03), smoothstep(0.36, 0.3, face.sub(u.bass.mul(0.1)))));
+      const e = s.div(size).sub(vec2(0, sings.mul(0.36))).toVar();
+      const eye = length(e).div(sings.mul(-0.42).add(1)).toVar();
+      const around = atan(e.y, e.x).toVar();
+      const iris = sin(around.mul(28).add(sin(eye.mul(9)).mul(1.5))).mul(0.5).add(0.5);
+      sky.assign(mix(sky, mix(u.dye(0.6), u.dye(0.8), iris).mul(iris.mul(0.5).add(0.6)), smoothstep(0.76, 0.7, eye)));
+      sky.assign(mix(sky, u.palette(0.03), smoothstep(0.36, 0.3, eye.sub(u.bass.mul(0.1)))));
+      // Low notes are sung with a round mouth, high ones with a wide one, as people do.
+      const mouth = length(s.div(size).add(vec2(0, 0.42)).div(vec2(u.pitch.mul(0.45).add(0.18), sings.mul(0.13).add(u.note.mul(0.2)).add(0.03)))).toVar();
+      const lips = smoothstep(1.35, 1.25, mouth).mul(smoothstep(0.15, 0.4, sings));
+      sky.assign(mix(sky, u.dye(0.1).mul(0.9), lips));
+      sky.assign(mix(sky, u.palette(0.05), lips.mul(smoothstep(1, 0.92, mouth))));
       put(sky, float(1));
     });
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(1.1).add(0.62)); // deeper darks, brighter lights
     return vec4(mix(canvas.picture.sample(uv()).rgb, c.clamp(0, 6), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
+  const notes = new Notes();
   let walked = -1;
   let begun = false;
   let frame = 0;
@@ -215,11 +232,20 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.35 + 0.65 * u.motion.value;
       if (walked < 0) walked = (((m.phrase * 7) % LAP) + LAP) % LAP;
-      walked = (walked + m.dt * (0.12 + 0.3 * m.intensity + 0.15 * m.level + 0.6 * m.drop) * calm) % LAP;
+      walked = (walked + m.dt * (0.3 + 0.4 * m.intensity + 0.2 * m.level + 0.5 * m.drop) * calm) % LAP;
       between.value = walked % 1;
       hillsAhead(walked, HILLS).forEach((h, j) => ways[j].set(h.x, h.lean, h.size, h.id));
       time.value = (time.value + m.dt * (0.5 + 0.8 * m.intensity) * calm) % (TAU * 100);
       rays.value = (rays.value + m.dt * (0.1 + 0.35 * m.level + 0.8 * m.drop) * calm) % 5;
+      country.value = walked / 10;
+      sings.value += (Math.min(1, m.lead * 1.6) - sings.value) * (1 - Math.exp(-m.dt * (m.lead * 1.6 > sings.value ? 10 : 3)));
+      since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
+      // The road winds, so the sun is now to one side and now to the other.
+      const side = 0.34 * Math.sin((walked / LAP) * TAU * 5);
+      const up = HORIZON + 0.17 + 0.13 * heightOf(m.pitch) * sings.value;
+      const quick = begun ? 1 - Math.exp(-m.dt * 7) : 1;
+      sunAt.value.x += (side - sunAt.value.x) * quick;
+      sunAt.value.y += (up - sunAt.value.y) * quick;
       const ease = 1 - Math.exp(-m.dt * 5);
       grow.value += ((0.12 * m.bass + 0.45 * m.drop) * calm - grow.value) * ease;
       melt.value += ((0.25 * m.intensity + 1.3 * m.drop) * calm - melt.value) * ease;

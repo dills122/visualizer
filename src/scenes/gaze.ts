@@ -3,14 +3,18 @@ import { Break, Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, len
 import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { gold, heightAt, held } from '../render/voice';
 import { View, tiling } from './hyperbolic';
 import type { Scene, SceneFactory } from './scene';
+import { Notes, heightOf } from './singer';
 
 const TAU = Math.PI * 2;
 /** Sides of a tile, phrase by phrase. The lids close over each change. */
 const SIDES = [6, 5, 8, 7];
 /** Contour lines between one colour and its return, in fifths of the colour loop. */
 const ROUND = 5;
+/** How far above and below the middle of the disc the singer goes. */
+const TALL = 0.5;
 
 /**
  * A plane with room for endlessly many eyes and flowers, squeezed into view the way Escher did it. Every eye, however
@@ -34,6 +38,9 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const unroll = uniform(0);
   const look = uniform(new Vector2());
   const stare = uniform(0);
+  /** The singer is the point they watch: how strongly it sings, and seconds since its last new note. */
+  const sings = uniform(0);
+  const since = uniform(9);
   const open = uniform(0.6);
   const rush = uniform(0);
   const time = uniform(0);
@@ -66,6 +73,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const z = first.xy.toVar();
     const scale = first.z.div(u.resolution.y).toVar();
     // Outside the disc lies its own reflection.
+    const flat = vec2(z).toVar();
     const r2 = dot(z, z).toVar();
     const beyond = smoothstep(1, 1.0001, r2).toVar();
     If(r2.greaterThan(1), () => { z.divAssign(r2); scale.divAssign(r2); });
@@ -89,6 +97,8 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const which = mod(k.add(sides), sides).mod(4);
       kind.assign(abs(kind.sub(vec4(which.lessThan(0.5), which.greaterThan(0.5).and(which.lessThan(1.5)), which.greaterThan(1.5).and(which.lessThan(2.5)), which.greaterThan(2.5)).select(vec4(1), vec4(0)))));
     });
+    // Every new note runs out from the singer as a ring, and lifts the lids and the lines it passes.
+    const ring = exp(length(flat.sub(look)).sub(since.mul(1.5)).div(0.16).pow2().negate()).mul(exp(since.mul(-2.2))).toVar();
     const inner = far.sub(radius).toVar();
     const t = z.div(inner).toVar();
     const px = scale.div(inner).mul(1.5).toVar();
@@ -107,7 +117,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       return max(length(p.add(vec2(0, up))), length(p.sub(vec2(0, up)))).sub(R);
     };
     const around = lens(t, float(0.72), float(0.42)).toVar();
-    const lines = around.mul(7).add(sin(angle.mul(sides).add(time)).mul(0.25)).sub(rush).toVar();
+    const lines = around.mul(7).add(sin(angle.mul(sides).add(time)).mul(0.25)).sub(rush).add(ring.mul(0.5)).toVar();
     const line = floor(lines).toVar();
     const within = fract(lines).toVar();
     const heard = u.heardSoftly(fract(line.mul(0.171)).mul(0.7), max(around, 0).mul(0.7)).toVar();
@@ -118,7 +128,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // ---- flowers ----
     const petals = sides;
     const flower = vec3(colour).toVar();
-    const lift = u.mid.mul(0.12).add(open.mul(0.12));
+    const lift = u.mid.mul(0.1).add(open.mul(0.12)).add(u.snare.mul(0.07)).add(ring.mul(0.2));
     for (let i = 0; i < 4; i++) {
       const size = lift.add(0.78 - i * 0.17);
       const spin = time.mul(i % 2 ? 0.4 : -0.3).add(i * 0.5);
@@ -140,7 +150,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
     // ---- eyes ----
     const blink = smoothstep(0.985, 1, sin(time.mul(0.9).add(own.mul(17)))).oneMinus();
-    const gap = open.mul(blink).mul(u.heardSoftly(fract(own.mul(1.7)).mul(0.7), 0).mul(0.45).add(0.75)).clamp(0.05, 1.15).mul(0.42).toVar();
+    const gap = open.mul(blink).mul(u.heardSoftly(fract(own.mul(1.7)).mul(0.7), 0).mul(0.45).add(0.75)).add(ring.mul(0.35)).clamp(0.05, 1.2).mul(0.42).toVar();
     const lid = lens(t, float(0.72), gap).toVar();
     // Skin of the lids: the same almond, painted.
     const socket = edge(around.sub(0.03));
@@ -156,7 +166,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const iris = float(0.36);
     const white = u.palette(0.92).mul(0.62).mul(smoothstep(0.95, 0.2, length(t)).mul(0.75).add(0.25)).mul(smoothstep(0, 0.16, lid.negate()).mul(0.6).add(0.4));
     const bearing = atan(ball.y, ball.x).toVar();
-    const pupil = u.bass.mul(0.05).add(stare.mul(0.07)).add(0.12).toVar();
+    const pupil = u.bass.mul(0.05).add(sings.mul(0.05)).add(stare.mul(0.07)).add(0.12).toVar();
     const ringAt = out.sub(pupil).div(iris.sub(pupil)).clamp(0, 1).toVar();
     const fibre = sin(bearing.mul(24).add(sin(ringAt.mul(9)).mul(1.3))).mul(0.5).add(0.5);
     const tone = mix(u.dye(own.add(0.55)), u.dye(own.add(0.8)), smoothstep(0.35, 0.75, ringAt.add(fibre.mul(0.22)))).mul(fibre.mul(0.6).add(0.75));
@@ -177,12 +187,25 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     drawn.mulAssign(mix(1, 0.72, beyond));
     drawn.mulAssign(exp(abs(sqrt(r2).sub(1)).mul(-22)).mul(0.7).oneMinus());
     drawn.addAssign(u.dye(time.div(TAU).mul(0.2).add(0.3)).mul(rim).mul(u.heardSoftly(0.06, 0).mul(0.9).add(0.35)));
+    // The firefly itself, and the tune it has just written behind it.
+    const age = look.x.sub(flat.x).div(0.55).toVar();
+    const sung = u.sung(max(age, 0)).toVar();
+    const wrote = heightAt(sung.y).mul(-TALL); // y runs downward here
+    const trail = exp(flat.y.sub(wrote).div(sung.x.mul(0.035).add(0.008)).pow2().negate()).mul(smoothstep(0.1, 0.5, sung.x)).mul(held(u, max(age, 0)))
+      .mul(smoothstep(0, 0.02, age)).mul(smoothstep(1.6, 0.4, age));
+    const fly = length(flat.sub(look)).toVar();
+    const body = exp(fly.div(sings.mul(0.08).add(0.03)).pow2().negate()).add(exp(fly.mul(-7)).mul(0.4)).mul(sings);
+    const glow = gold(0.9);
+    drawn.mulAssign(trail.add(body).min(1).mul(0.7).oneMinus());
+    drawn.addAssign(glow.mul(trail.mul(0.8).add(body)));
     drawn.mulAssign(max(drawn.r, max(drawn.g, drawn.b)).mul(1).add(0.62)); // deeper darks, brighter lights
     return vec4(mix(canvas.picture.sample(uv()).rgb, drawn.clamp(0, 6), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
 
   let view = new View(tiling(6));
+  const notes = new Notes();
+  let height = 0;
   let step = -1;
   /** Seconds since a new tiling was asked for, while the lids are closing over the old one. */
   let closing = -1;
@@ -219,14 +242,20 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       wander = (wander + m.dt * (0.14 + 0.25 * m.intensity) * calm) % (TAU * 100);
       // Every speed below is a hundredth of a whole number, so the wandering joins up where it wraps.
-      const speed = m.dt * (0.05 + 0.13 * m.intensity + 0.25 * m.drop) * calm;
+      const speed = m.dt * (0.05 + 0.13 * m.intensity + 0.1 * m.lead + 0.25 * m.drop) * calm;
       const course = wander * 0.31 + Math.sin(wander * 0.7) * 1.4;
       view.slide(Math.cos(course) * speed, Math.sin(course) * speed, Math.sin(wander * 0.43) * 0.12 * m.dt * calm);
       move.value.set(view.a[0], view.a[1], view.b[0], view.b[1]);
       marks.value.set(...view.kind);
       mirrored.value = view.mirrored;
       time.value = wander * 2;
-      look.value.set(Math.sin(wander * 1.9) * 0.6, Math.sin(wander * 1.37 + 1) * 0.6);
+      // Between songs the point wanders; as soon as something sings, it goes where the tune goes.
+      sings.value += (Math.min(1, m.lead * 1.6) - sings.value) * (1 - Math.exp(-m.dt * (m.lead * 1.6 > sings.value ? 9 : 2)));
+      since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
+      const soft = 1 - Math.exp(-m.dt * 6);
+      height += (-heightOf(m.pitch) * TALL - height) * soft;
+      const wish = Math.sin(wander * 1.37 + 1) * 0.6;
+      look.value.set(Math.sin(wander * 1.9) * (0.6 - 0.2 * sings.value) + 0.1 * sings.value, wish + (height - wish) * sings.value);
 
       const ease = 1 - Math.exp(-m.dt * 3);
       const lids = closing >= 0 ? 0.04 : Math.min(1.1, 0.42 + 0.5 * m.intensity + 0.3 * m.level + 0.5 * m.drop);
