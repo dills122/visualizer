@@ -7,7 +7,7 @@ import { Stage } from './render/stage';
 
 /** More than this and the largest screens run out of graphics memory; nobody can see the difference. */
 const MOST_PIXELS = 2560 * 1440;
-/** A picture that fails this soon after starting will not be helped by starting again. */
+/** A picture that fails this soon after it appeared will not be helped by starting again. */
 const TOO_SOON = 10_000;
 
 export interface ShowOptions {
@@ -24,19 +24,18 @@ export interface ShowOptions {
 export async function runShow(options: ShowOptions): Promise<never> {
   const fade = new PaletteFade();
   for (;;) {
-    const started = performance.now();
     const canvas = document.createElement('canvas');
     canvas.id = 'stage';
     canvas.setAttribute('aria-hidden', 'true');
     document.querySelector('#stage')!.replaceWith(canvas);
-    const failure = await perform(canvas, fade, options);
-    console.warn('The visuals stopped.', failure);
-    if (performance.now() - started < TOO_SOON) throw failure;
+    const { reason, shownFor } = await perform(canvas, fade, options);
+    console.warn('The visuals stopped.', reason);
+    if (shownFor < TOO_SOON) throw reason;
   }
 }
 
-/** Resolves with what went wrong. */
-async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOptions): Promise<unknown> {
+/** Resolves with what went wrong, and for how many milliseconds there was a picture before. */
+async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOptions): Promise<{ reason: unknown; shownFor: number }> {
   const { player, tracker, director } = o;
   let stop: (reason: unknown) => void;
   const stopped = new Promise<unknown>((resolve) => { stop = resolve; });
@@ -54,6 +53,7 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
 
   let last = performance.now();
   let frames = 0;
+  let shownSince = Infinity; // building the first picture can take many seconds
   let settling = 1500; // building scenes makes for slow frames that say nothing about the scenes themselves
   const draw = (now: number) => {
     const ms = now - last;
@@ -70,7 +70,7 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
     stage.reducedMotion = o.reducedMotion;
     stage.render(music);
 
-    frames++;
+    if (frames++ === 0) shownSince = performance.now();
     // Whatever may come next is built ahead of time, so the change to it does not stutter.
     const missing = director.auto && frames % 12 === 0 ? director.upcoming.find((name) => !stage.isReady(name)) : undefined;
     if (missing) {
@@ -98,7 +98,7 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
   const reason = await stopped;
   cancelAnimationFrame(next);
   removeEventListener('resize', fit);
-  return reason;
+  return { reason, shownFor: performance.now() - shownSince };
 }
 
 /** Eases from one palette to the next. */

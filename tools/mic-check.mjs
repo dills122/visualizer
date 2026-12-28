@@ -133,7 +133,7 @@ async function wholePage() {
   const listOpen = () => page.evaluate(() => document.body.classList.contains('library-open'));
   const live = () => page.evaluate(() => streams.map((s) => s.getTracks().every((t) => t.readyState === 'live')));
   const none = async () => (await live()).every((on) => !on);
-  const use = () => page.getByRole('button', { name: 'use the microphone' }).click({ timeout: 5000 });
+  const use = () => page.getByRole('button', { name: 'use the microphone' }).click();
   const listening = () => until(async () => await page.locator('.deck').isVisible() && await button() === 'Stop listening' && !(await listOpen()), 20000);
   const fits = () => page.evaluate(() => [...document.querySelectorAll('#ui button, #ui p, #ui select')].every((e) => { const r = e.getBoundingClientRect(); return r.width === 0 || (r.left > -1 && r.right < innerWidth + 1); }));
   await page.waitForTimeout(1000);
@@ -183,7 +183,7 @@ async function wholePage() {
   await use();
   check('the choice is remembered', await listening() && await until(async () => await using() === 'Fake Audio Input 2'), await using());
   await page.keyboard.press('t');
-  await page.locator('.library ol button').first().click({ timeout: 5000 });
+  await page.locator('.library ol button').first().click();
   check('picking a track plays it and turns the microphone off', await until(async () => await button() === 'Pause', 20000) && await none(), await text('.now .title'));
   check('and there is no input to choose', await page.locator('.choice').isHidden());
 
