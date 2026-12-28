@@ -10,7 +10,7 @@ import { parseCredits } from './credits';
 import { icons } from './icons';
 
 const HIDE_AFTER = 3000;
-/** Twenty names take longer to read. */
+/** A long list of names takes longer to read. */
 const HIDE_LIST_AFTER = 9000;
 
 export interface UiActions {
@@ -89,7 +89,7 @@ export class Ui {
         ${groups.map((group, i) => `
         <div role="group" aria-labelledby="group${i}">
           <h2 id="group${i}">${group}</h2>
-          ${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s.name)}</button>`).join('')}
+          <div class="choices">${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s.name)}</button>`).join('')}</div>
         </div>`).join('')}
       </section>
       <p class="notice" role="status"></p>
