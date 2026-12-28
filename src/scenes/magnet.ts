@@ -5,7 +5,7 @@ import { cycle, turnHue } from '../render/colour';
 import { Feedback } from '../render/feedback';
 import { swirl3 } from '../render/noise';
 import { Trace } from '../render/trace';
-import { heightAt } from '../render/voice';
+import { heightAt, held } from '../render/voice';
 import type { Node } from '../render/tsl';
 import { fieldLines, type Pole } from './field';
 import type { Scene, SceneFactory } from './scene';
@@ -113,9 +113,9 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const flares = new SpriteNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending });
   const voiceColour = u.dye(u.pitch.mul(0.9).add(0.1));
   flares.positionNode = starAt;
-  flares.scaleNode = vec2(star.w.mul(1.6).add(exp(burst.mul(-4)).mul(1.8)).add(0.02));
+  flares.scaleNode = vec2(star.w.mul(1.6).add(exp(burst.mul(-4)).mul(2.5)).add(0.02));
   const wide = across.sub(exp(burst.mul(-9)).oneMinus().mul(0.85)).div(0.06);
-  const shell = exp(square(wide).negate()).mul(exp(burst.mul(-5))).mul(0.45);
+  const shell = exp(square(wide).negate()).mul(exp(burst.mul(-5))).mul(0.6);
   flares.colorNode = vec4(voiceColour.mul(exp(square(across.mul(8)).negate()).mul(0.9).add(pow(max(across.oneMinus(), 0), 3).mul(0.16)).mul(smoothstep(0.05, 0.5, star.w)).add(shell)), 1);
   const flare = new Sprite(flares);
   flare.frustumCulled = false;
@@ -126,10 +126,10 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const sung = u.sung(t.mul(1.8));
       return vec2(starX.sub(t.mul(0.62)), heightAt(sung.y).mul(0.33).add(sin(t.mul(11).add(u.flow.mul(2))).mul(0.012).mul(t)));
     },
-    width: (t) => u.sung(t.mul(1.8)).x.mul(t.oneMinus()).mul(0.02).add(0.0015),
+    width: (t) => u.sung(t.mul(1.8)).x.mul(t.oneMinus()).mul(0.009).add(0.0015),
     light: (t) => {
       const sung = u.sung(t.mul(1.8));
-      return u.dye(sung.y.mul(0.9).add(0.1)).mul(smoothstep(0.08, 0.5, sung.x)).mul(t.oneMinus()).mul(1.1);
+      return u.dye(sung.y.mul(0.9).add(0.1)).mul(smoothstep(0.08, 0.5, sung.x)).mul(square(t.oneMinus())).mul(held(u, t.mul(1.8))).mul(0.6);
     },
   });
 

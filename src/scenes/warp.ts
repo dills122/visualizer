@@ -4,7 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Trace } from '../render/trace';
-import { heightAt } from '../render/voice';
+import { heightAt, held } from '../render/voice';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
 import { MIDDLE, Notes, SPREAD, heightOf } from './singer';
@@ -165,7 +165,7 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
     width: (t) => u.sung(t.mul(1.5)).x.mul(t.oneMinus()).mul(0.022).add(0.002),
     light: (t) => {
       const sung = u.sung(t.mul(1.5));
-      return voiceColour(sung.y).mul(smoothstep(0.08, 0.5, sung.x)).mul(t.oneMinus()).mul(ticks.min(2)).mul(0.42);
+      return voiceColour(sung.y).mul(smoothstep(0.08, 0.5, sung.x)).mul(t.oneMinus()).mul(held(u, t.mul(1.5))).mul(ticks.min(2)).mul(0.6);
     },
   });
   const called = new Trace({
