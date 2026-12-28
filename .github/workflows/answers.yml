@@ -2,10 +2,7 @@
 name: Answers
 
 on:
-  push:
-    branches-ignore: [main]
-    paths: ['src/scenes/**', 'src/render/**', 'src/music/**', 'src/audio/**', 'tools/answers.mjs', '.github/workflows/answers.yml']
-  workflow_dispatch:
+  workflow_dispatch: # by hand, since it only gives a hint: what counts is whether a person sees who sings
 
 permissions:
   contents: read
