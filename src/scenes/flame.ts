@@ -6,6 +6,7 @@ import { Feedback, pictureTarget } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { GENOMES, type Genome } from './genomes';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
 
 const TAU = Math.PI * 2;
 const PARTS = 3;
@@ -15,7 +16,7 @@ const GATHER = 0.22;
 const TUNE = 1.7;
 const SINGERS = 0.07;
 /** How far the tune turns each part of the recipe. */
-const SWAY = [0.25, -0.4, 0.5];
+const SWAY = [0.1, -0.16, 0.2];
 
 /** Ways to bend the plane, from Scott Draves's list. `coin` is 0 or 1 at random. */
 const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
@@ -39,6 +40,7 @@ const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
  * What is sung is a whip of fire from the middle, that swings with the pitch. The bends then copy it like all else.
  */
 export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const count = quality === 'high' ? 320_000 : 80_000;
   const steps = quality === 'high' ? 2 : 1;
   const states = instancedArray(count, 'vec4'); // x, y, colour, how lately it was on the whip
@@ -98,11 +100,11 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       voice.mulAssign(0.4);
       If(chance(s * 10 + 7).lessThan(SINGERS), () => {
         const along = chance(s * 10 + 8).toVar();
-        const sung = u.sung(along.mul(TUNE)).toVar();
+        const sung = tune.at(along.mul(TUNE)).toVar();
         If(chance(s * 10 + 9).lessThan(sung.x), () => {
           const across = chance(s * 10 + 10).sub(chance(s * 10 + 11)).mul(sung.x.mul(0.05).add(0.004)).mul(along.add(0.3));
           const arm = floor(chance(s * 10 + 12).mul(arms)).mul(TAU).div(arms);
-          const a = sung.y.sub(0.45).mul(2.4).mul(along.mul(1.4).min(1)).add(whip).add(arm);
+          const a = sung.y.mul(0.9).mul(along.mul(1.4).min(1)).add(whip).add(arm);
           const out = along.mul(1.25).add(0.03);
           p.assign(vec2(cos(a), sin(a)).mul(out).add(vec2(sin(a).negate(), cos(a)).mul(across)));
           voice.assign(1);
@@ -158,7 +160,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const hue = c.mul(0.62).add(0.3);
     const sung = here.z.div(max(here.x, 1e-4)).toVar();
     const colour = turnHue(u.palette(hue), c.sub(0.5).mul(1.1).add(sin(u.flow.angle(0.1)).mul(0.25))).toVar();
-    colour.assign(mix(colour, turnHue(u.palette(0.72), 2.6), sung.min(1)));
+    colour.assign(mix(colour, singerColour(u), sung.min(1)));
     const burn = u.palette(0.97).mul(pow(max(light, 0), 4)).mul(0.8);
     const back = u.palette(smoothstep(0.8, 0, length(at.sub(0.5).mul(vec2(u.aspect, 1)))).mul(0.12)).mul(0.5);
     return vec4(back.add(colour.mul(pow(max(light, 0), 1.35)).mul(u.level.mul(0.35).add(1.3))).add(burn), 1);
@@ -171,8 +173,6 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let spin = 0;
   let frame = 0;
   let pixels = 1;
-  /** How far the tune is above or below the middle; 0 when nobody sings. */
-  let tune = 0;
 
   return {
     name: 'flame',
@@ -190,14 +190,14 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const k = morph.value ** 2 * (3 - 2 * morph.value);
       spin += m.dt * (0.1 + 0.32 * m.intensity + 0.6 * m.drop) * u.motion.value;
       const heard = [m.bass, m.mid, m.high];
-      tune += ((m.pitch - 0.45) * Math.min(1, m.lead * 1.6) - tune) * (1 - Math.exp(-m.dt * 9));
+      tune.hear(m);
       whip.value = (-spin * 0.2) % TAU;
       arms.value = Math.max(2, now.fold);
       parts.forEach((part, i) => {
         // The two recipes are mixed number by number, so one grows out of the other.
         const [a, b, c, d, e, f] = Array.from({ length: 6 }, (_, j) => old.parts[i][j] + (now.parts[i][j] - old.parts[i][j]) * k);
-        const swing = Math.sin(spin * (0.7 + i * 0.23) + i * 2) * 0.55 + ((heard[i] - 0.4) * 0.16 + tune * SWAY[i]) * u.motion.value;
-        const grow = 1 + 0.05 * m.beatPulse * u.motion.value;
+        const swing = Math.sin(spin * (0.7 + i * 0.23) + i * 2) * 0.55 + ((heard[i] - 0.4) * 0.16 + tune.height * SWAY[i]) * u.motion.value;
+        const grow = 1 + (0.05 * m.beatPulse + 0.05 * tune.struck) * u.motion.value;
         const [s, t] = [Math.sin(swing) * grow, Math.cos(swing) * grow];
         part.move.value.set(a * t + b * s, b * t - a * s, c, d * t + e * s, e * t - d * s, f, 0, 0, 1);
         const [, , , , , , fromA, fromB, share] = old.parts[i];
@@ -233,6 +233,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       pixels = width * height;
     },
     dispose() {
+      tune.dispose();
       canvas.dispose();
       lit.dispose();
       throwPoints.dispose();

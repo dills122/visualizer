@@ -5,6 +5,7 @@ import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
 
 const TAU = Math.PI * 2;
 /** How far out a point must get to count as gone. Large, so that the picture inside each cell is whole. */
@@ -23,6 +24,7 @@ const PLACES: [turn: number, out: number][] = [
  * What is sung crosses the ring as a bright thread, further out for high notes, and bends the whole set with it.
  */
 export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const rows = quality === 'high' ? 900 : 480;
   const steps = quality === 'high' ? 72 : 44;
   const canvas = new Feedback();
@@ -60,9 +62,9 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       If(n.lessThan(9), () => {
         // The thread is drawn at one place on the ring and carried around it from there.
         const age = fract(atan(z.y, z.x).div(TAU).add(0.25)).toVar();
-        const sung = u.sung(age.mul(TUNE)).toVar();
-        const away = abs(r.sub(sung.y.mul(0.95).add(0.2)));
-        const core = slope.mul(pixel).mul(1.2).add(sung.x.mul(0.022).add(0.004)).toVar();
+        const sung = tune.at(age.mul(TUNE)).toVar();
+        const away = abs(r.sub(sung.y.mul(0.34).add(0.62)));
+        const core = slope.mul(pixel).mul(1.2).add(sung.x.mul(0.018).add(0.004)).add(tune.justNow.mul(exp(age.mul(-9))).mul(0.03)).toVar();
         const line = exp(square(away.div(core)).negate()).add(exp(away.div(core).mul(-0.9)).mul(0.22)).mul(float(0.026).div(core).clamp(0, 1));
         thread.addAssign(line.mul(sung.x).mul(age.oneMinus()).mul(exp(n.mul(-0.2))));
       });
@@ -82,7 +84,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       .mul(heard.mul(0.95).add(0.1)).mul(far.oneMinus().mul(0.8).add(0.02));
     const core = u.palette(nearest.mul(0.8)).mul(exp(nearest.mul(-3)).mul(0.6).add(0.02));
     const picture = mix(core, outer.add(nested.mul(depth).mul(far.oneMinus().mul(0.75).add(0.1))), gone).add(sound.mul(u.level.mul(0.5).add(0.45))).toVar();
-    picture.addAssign(mix(turnHue(u.palette(0.7), 2.6), u.palette(1), thread.min(1)).mul(thread).mul(1.5));
+    picture.addAssign(mix(singerColour(u), u.palette(1), thread.min(1)).mul(thread).mul(1.2));
     // Bright places are held back rather than cut off, or copies of copies would all turn white.
     picture.mulAssign(max(picture.r, max(picture.g, picture.b)).mul(1.1).add(0.55));
     const peak = max(picture.r, max(picture.g, picture.b));
@@ -95,8 +97,6 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let to = PLACES[0];
   let morph = 1;
   let wander = 0;
-  /** How far the tune is above or below the middle; 0 when nobody sings. */
-  let tune = 0;
 
   return {
     name: 'julia',
@@ -111,18 +111,18 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       morph = Math.min(1, morph + m.dt / 6);
       const k = morph * morph * (3 - 2 * morph);
-      wander += m.dt * (0.05 + 0.12 * m.intensity) * u.motion.value;
-      tune += ((m.pitch - 0.45) * Math.min(1, m.lead * 1.6) - tune) * (1 - Math.exp(-m.dt * 9));
-      const turn = (from[0] + (to[0] - from[0]) * k + Math.sin(wander) * 0.018 + tune * 0.04 * u.motion.value) * TAU;
+      tune.hear(m);
+      wander += m.dt * (0.05 + 0.12 * m.intensity + 0.2 * tune.strength) * u.motion.value;
+      const turn = (from[0] + (to[0] - from[0]) * k + Math.sin(wander) * 0.018 + tune.height * 0.011 * u.motion.value) * TAU;
       // Bass pushes the point away from the set, and the pattern opens up.
-      const out = from[1] + (to[1] - from[1]) * k + (0.02 * m.bass + 0.03 * m.drop + 0.012 * m.note + 0.02 * tune) * u.motion.value;
+      const out = from[1] + (to[1] - from[1]) * k + (0.02 * m.bass + 0.03 * m.drop + 0.012 * tune.struck + 0.006 * tune.height) * u.motion.value;
       const x = (Math.cos(turn) / 2 - Math.cos(2 * turn) / 4 - 0.25) * out + 0.25;
       const y = (Math.sin(turn) / 2 - Math.sin(2 * turn) / 4) * out;
       const follow = m.dt > 0 ? 1 - Math.exp(-m.dt * 7) : 1;
       c.value.x += (x - c.value.x) * (fresh.value >= 1 ? 1 : follow);
       c.value.y += (y - c.value.y) * (fresh.value >= 1 ? 1 : follow);
-      spin.value = Math.sin(wander * 0.6) * 0.9;
-      zoom.value = 2.45 - 0.5 * Math.sin(wander * 0.9) - 0.1 * m.intensity;
+      spin.value = Math.sin(wander * 0.6) * 0.9 + tune.height * 0.22 * u.motion.value;
+      zoom.value = 2.45 - 0.5 * Math.sin(wander * 0.9) - 0.1 * m.intensity - 0.12 * tune.struck * u.motion.value;
       depth.value = 0.85;
       fresh.value = Math.max(fresh.value >= 1 ? 1 : 0, afterglow(m.dt, 0.07));
       canvas.advance(renderer, () => quad.render(renderer));
@@ -132,6 +132,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       canvas.fit(width, height, rows);
     },
     dispose() {
+      tune.dispose();
       canvas.dispose();
       draw.dispose();
     },

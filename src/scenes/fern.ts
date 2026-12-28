@@ -7,8 +7,11 @@ import { Trace } from '../render/trace';
 import type { Node } from '../render/tsl';
 import { COPIES, LINE, LINE_HALF, LINE_HEIGHT, PLANS, RING, ROOT, TAU, TRUNK, TRUNK_HEIGHT, moved, type Copy } from './plants';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
 
 const SHOOTS = 6;
+/** Steps in which the way along a shoot is added up. */
+const BENDS = 14;
 
 /**
  * Each frame is made of several smaller copies of the frame before, with the live sound drawn over it. That rule
@@ -16,6 +19,7 @@ const SHOOTS = 6;
  * What is sung is the young shoots on it: they lie curled up, and unroll to each note, the further the higher it is.
  */
 export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const rows = quality === 'high' ? 1000 : 540;
   const canvas = new Feedback();
   const lit = new Feedback();
@@ -88,21 +92,20 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const shoots = new Trace({
     uniforms: u, points: 70, copies: SHOOTS,
     place: (t, i) => {
-      const from = mix(root(seedFrom, i), root(seedTo, i), smoothstep(0, 1, morph)).toVar();
+      const from = mix(root(seedFrom, i), root(seedTo, i), smoothstep(0, 1, morph));
       // The tune runs up the shoot, so that it unrolls from below.
-      const sung = u.sung(float(t).mul(0.35)).toVar();
-      const curl = mix(8, 0.6, sung.y.mul(sung.x.mul(1.5).min(1)));
-      const long = sung.x.mul(0.11).add(sung.y.mul(sung.x).mul(0.14)).add(0.02);
-      const at = vec2(0).toVar();
-      for (let k = 0; k < 14; k++) {
-        const s = float(t).mul((k + 0.5) / 14);
+      const sung = tune.at(float(t).mul(0.3));
+      const curl = mix(8, 0.6, sung.y.mul(0.5).add(0.5).mul(sung.x.mul(1.5).min(1)).add(tune.justNow.mul(0.15)).min(1));
+      const long = sung.x.mul(sung.y.mul(0.07).add(0.17)).add(tune.justNow.mul(0.06)).add(0.02);
+      const ways = Array.from({ length: BENDS }, (_, k) => {
+        const s = float(t).mul((k + 0.5) / BENDS);
         const a = from.z.add(from.w.mul(curl).mul(s).mul(s));
-        at.addAssign(vec2(sin(a), cos(a)).div(14));
-      }
-      return from.xy.add(at.mul(t).mul(long));
+        return vec2(sin(a), cos(a));
+      });
+      return from.xy.add(ways.reduce((sum, way) => sum.add(way)).mul(t).mul(long).div(BENDS));
     },
-    width: (t) => float(0.0062).sub(float(t).mul(0.0035)),
-    light: (t) => mix(turnHue(u.palette(0.72), 2.6), u.palette(1), float(t).mul(0.5)).mul(u.sung(float(t).mul(0.35)).x).mul(1.3),
+    width: (t) => float(0.0062).sub(float(t).mul(0.0035)).mul(tune.justNow.mul(0.5).add(1)),
+    light: (t) => mix(singerColour(u), u.palette(1), float(t).mul(0.5)).mul(u.sung(float(t).mul(0.3)).x).mul(1.3),
   });
 
   const show = new NodeMaterial();
@@ -128,8 +131,6 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let old = PLANS[0];
   let now = PLANS[0];
   let sway = 0;
-  /** How far the tune is above or below the middle; 0 when nobody sings. */
-  let tune = 0;
 
   return {
     name: 'fern',
@@ -147,15 +148,15 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       morph.value = Math.min(1, morph.value + m.dt / 3);
       const k = morph.value ** 2 * (3 - 2 * morph.value);
-      sway += m.dt * (0.25 + 0.75 * m.intensity) * u.motion.value;
-      tune += ((m.pitch - 0.45) * Math.min(1, m.lead * 1.6) - tune) * (1 - Math.exp(-m.dt * 8));
+      tune.hear(m);
+      sway += m.dt * (0.25 + 0.75 * m.intensity + 0.8 * tune.strength) * u.motion.value;
       const nothing: Copy = { size: 0.3, turn: 0, x: 0, y: 0, sway: 0, holdX: 0, holdY: 0 };
       for (let i = 0; i < COPIES; i++) {
         const a = old.copies[i] ?? { ...(now.copies[i] ?? nothing), size: 0.12 };
         const b = now.copies[i] ?? { ...(old.copies[i] ?? nothing), size: 0.12 };
         const blend = (key: keyof Copy) => a[key] + (b[key] - a[key]) * k;
-        const swing = blend('sway') * (Math.sin(sway * (0.6 + i * 0.13) + i) + (0.5 * (m.bass - 0.4) + 1.6 * tune) * u.motion.value);
-        const scale = 1 + 0.025 * m.beatPulse * u.motion.value + 0.05 * m.drop * Math.sin(sway * 2);
+        const swing = blend('sway') * (Math.sin(sway * (0.6 + i * 0.13) + i) + (0.5 * (m.bass - 0.4) + 0.75 * tune.height) * u.motion.value);
+        const scale = 1 + 0.025 * m.beatPulse * u.motion.value + 0.05 * m.drop * Math.sin(sway * 2) + 0.03 * tune.struck * u.motion.value;
         const between: Copy = {
           size: blend('size'), turn: blend('turn'), x: blend('x'), y: blend('y'), sway: 0, holdX: blend('holdX'), holdY: blend('holdY'),
         };
@@ -178,6 +179,7 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
       canvas.fit(width, height, rows);
     },
     dispose() {
+      tune.dispose();
       canvas.dispose();
       lit.dispose();
       seed.dispose();

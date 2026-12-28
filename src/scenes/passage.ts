@@ -1,11 +1,11 @@
 import { NodeMaterial, QuadMesh, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, cos, cross, dot, exp, float, floor, fract, length, log, max, min, mix, normalize, pow, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Trace } from '../render/trace';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
 
 const FOLDS = 6;
 const PULSE_SPEED = 3.2; // how fast a beat's light runs down the passage, in units a second
@@ -28,6 +28,7 @@ const pathY = (z: number) => Math.cos(z * WINDING[1]) * 0.4;
  * as a pair of ribbons that rise and fall with the pitch, and lights the walls it passes.
  */
 export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const steps = quality === 'high' ? 72 : 48;
   const scale = quality === 'high' ? 0.75 : 0.55;
   const canvas = new Feedback();
@@ -66,8 +67,9 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     return vec3(max(wall, open), seam, layer);
   });
 
-  const singer = turnHue(u.palette(0.72), 2.6);
-  const height = (pitch: Node): Node => pitch.sub(0.45).mul(clearance).mul(1.7);
+  const colourOfSong = singerColour(u);
+  /** How far a ribbon is above the middle of the passage. */
+  const height = (tune: Node): Node => tune.y.mul(clearance).mul(0.62);
 
   const material = new NodeMaterial();
   material.fragmentNode = Fn(() => {
@@ -116,9 +118,9 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     colour.addAssign(u.palette(0.84).mul(line).mul(pow(voiceHere, 2).mul(2.2).add(0.05)));
     // The ribbons light the stone at their own height.
     const down = turned.y.mul(cos(roll)).sub(turned.x.mul(sin(roll)));
-    const sung = u.sung(travelled.sub(NEAR).max(0).div(RIBBON_SPEED)).toVar();
-    const off = abs(down.mul(travelled).div(1.25).add(height(sung.y)));
-    colour.addAssign(singer.mul(inlay.mul(1.3).add(line.mul(1.5)).add(pow(lamp, 1.5).mul(0.22))).mul(exp(off.mul(-7))).mul(sung.x).mul(crevice));
+    const sung = tune.at(travelled.sub(NEAR).max(0).div(RIBBON_SPEED)).toVar();
+    const off = abs(down.mul(travelled).div(1.25).add(height(sung)));
+    colour.addAssign(colourOfSong.mul(inlay.mul(1.3).add(line.mul(1.5)).add(pow(lamp, 1.5).mul(0.12))).mul(exp(off.mul(-7))).mul(sung.x).mul(crevice));
     colour.mulAssign(mist);
 
     const far = u.palette(float(0.03).add(u.level.mul(0.05)).add(pow(max(dot(ray, forward), 0), 24).mul(0.12)));
@@ -143,7 +145,9 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     // Each thread follows the tune a little later than the one above it, so that they part at every leap.
     const late = floor(copy.div(2)).div(THREADS - 1);
     const aside = copy.mod(2).mul(2).sub(1).mul(clearance).mul(late.mul(0.16).add(0.55));
-    const up = height(u.sung(float(t).mul(RIBBON_SECONDS).add(late.mul(0.13))).y).sub(late.mul(clearance).mul(0.2));
+    // They are strings as well, and tremble with the sound itself.
+    const tremble = u.wave(float(t).mul(1.7).add(late.mul(0.1)).fract()).mul(sin(float(t).mul(1.7).fract().mul(Math.PI))).mul(clearance).mul(0.16);
+    const up = height(tune.at(float(t).mul(RIBBON_SECONDS).add(late.mul(0.13)))).add(tremble).sub(late.mul(clearance).mul(0.2));
     return vec3(upright.add(vec2(aside, up)).mul(1.25 / 2).div(depth), depth);
   };
   const ribbons = new Trace({
@@ -152,9 +156,9 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     width: (t) => float(0.0011).div(float(t).mul(RIBBON_SPEED * RIBBON_SECONDS).add(NEAR)).add(0.0008),
     light: (t, copy) => {
       const at = thread(t, copy);
-      const wall = canvas.picture.sample(at.xy.div(vec2(u.aspect, -1)).add(0.5)).level(0).a;
-      return mix(singer, u.palette(1), copy.lessThan(2).select(0.7, 0.1)).mul(u.sung(float(t).mul(RIBBON_SECONDS)).x)
-        .mul(smoothstep(-0.25, 0.05, wall.sub(at.z))).mul(smoothstep(1, 0.5, t)).mul(1.5).mul(fresh);
+      const wall = canvas.picture.sample(at.xy.div(vec2(u.aspect, -1)).add(0.5)).a;
+      return mix(colourOfSong, u.palette(1), copy.lessThan(2).select(0.7, 0.1)).mul(u.sung(float(t).mul(RIBBON_SECONDS)).x)
+        .mul(smoothstep(-0.25, 0.05, wall.sub(at.z))).mul(smoothstep(1, 0.5, t)).mul(tune.justNow.mul(exp(float(t).mul(-7))).add(1.3)).mul(fresh);
     },
   });
   let z = 0;
@@ -165,8 +169,9 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     name: 'passage',
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
+      tune.hear(m);
       const calm = u.motion.value;
-      z += Math.min(Math.max(0, m.flow - (lastFlow ?? m.flow)) * 0.85, m.dt) * (0.4 + 0.6 * calm);
+      z += Math.min(Math.max(0, m.flow - (lastFlow ?? m.flow)) * 0.85, m.dt) * (0.4 + 0.6 * calm) + m.dt * 0.55 * tune.struck * calm;
       lastFlow = m.flow;
       const along = z % REPEAT;
       wound.value.fromArray(WINDING.map((rate) => ((z - along) * rate) % (Math.PI * 2)));
@@ -188,6 +193,7 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
       canvas.fit(width, height, Math.round(height * scale));
     },
     dispose() {
+      tune.dispose();
       canvas.dispose();
       material.dispose();
       ribbons.dispose();

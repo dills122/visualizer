@@ -1,12 +1,16 @@
+import { dFdx as acrossScreen, dFdy as downScreen } from 'three/tsl';
 import { DataTexture, FloatType, Matrix3, Mesh, NearestFilter, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, RGFormat, Scene as Graph, Vector2, type WebGPURenderer } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, int, ivec2, length, log, max, min, mix, mod, positionGeometry, pow, sin, smoothstep, sqrt, square, texture, textureLoad, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { cycle, turnHue } from '../render/colour';
+import { cycle } from '../render/colour';
 import { pictureTarget } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { PLACES, diveTo, orbit, type Dive } from './mandelbrot';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
 
+// Built rather than typed, like the rest of the shader.
+const [dFdx, dFdy] = [acrossScreen, downScreen] as unknown as ((of: Node) => Node)[];
 const TAU = Math.PI * 2;
 const ORBIT_WIDTH = 512;
 const ORBIT_ROWS = 8;
@@ -30,6 +34,7 @@ interface Still { dive: number; halvings: number }
  * What is sung comes up out of the deep as one glowing contour in every band, higher in the band for higher notes.
  */
 export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const size = quality === 'high' ? 1152 : 640;
   const output = pictureTarget();
   const stills = Array.from({ length: STILLS }, () => {
@@ -127,7 +132,9 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const band = abs(fract(turn).mul(2).sub(1));
     const heard = u.heardSoftly(band.mul(0.75), band.mul(0.5)).toVar();
     const wave = u.heardSoftly(0.07, band.mul(0.8));
-    const c = cycle(u, turn.add(u.flow.turns(0.045))).mul(mix(0.55, 1, pure)).toVar();
+    const sung = tune.at(length(p).mul(2 * RISE)).toVar();
+    // All bands swing with the tune a little, besides the contour that is drawn into them.
+    const c = cycle(u, turn.add(u.flow.turns(0.045)).sub(sung.x.mul(sung.y).mul(0.07))).mul(mix(0.55, 1, pure)).toVar();
     c.mulAssign(seen.z.mul(0.85).add(0.1).mul(seen.w.mul(1.05).add(0.12)));
     c.mulAssign(heard.mul(0.7).add(wave.mul(0.45)).add(0.55));
     // The shore glows.
@@ -140,15 +147,16 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     c.assign(mix(c, inner, land));
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(1.5).add(0.42)); // deeper darks
 
-    const sung = u.sung(length(p).mul(2 * RISE)).toVar();
-    const height = sung.y.mul(0.84).add(0.08);
-    // The steps to escape grow the faster the nearer the set is, which tells how wide the contour is here.
-    const far = pow(seen.z, 1 / 0.3).mul(400);
-    const outside = abs(fract(turn.mul(2)).sub(height)).mul(far).mul(26 * Math.LN2 / 4);
-    const off = mix(outside, abs(ring.sub(height)).mul(size * 0.4), land).div(size).toVar();
-    const thread = exp(square(off.div(sung.x.mul(0.006).add(0.0015))).negate()).add(exp(off.mul(-45)).mul(0.3))
-      .mul(sung.x).mul(max(square(pure), land)).toVar();
-    c.addAssign(mix(turnHue(u.palette(0.72), 2.6), u.palette(1), square(thread).min(1)).mul(thread).mul(1.3));
+    const height = sung.y.mul(0.4).add(0.5);
+    // How fast a value changes across the screen, which tells how far off the contour is in heights of the view.
+    const steep = (of: Node): Node => sqrt(dot(dFdx(of), dFdx(of)).add(dot(dFdy(of), dFdy(of)))).mul(u.resolution.y).max(1e-3).toVar();
+    const outside = abs(fract(turn.mul(2)).sub(height)).mul(TAU / 2).div(steep(seen.xy));
+    const off = mix(outside, abs(ring.sub(height)).div(steep(vec2(ring, 0)).min(6)), land).toVar();
+    // Near the shore the bands are too narrow to hold a line each.
+    const room = pow(seen.z, 1 / 0.3).mul(400);
+    const thread = exp(square(off.div(sung.x.mul(0.005).add(0.0012).add(tune.justNow.mul(0.004)))).negate()).add(exp(off.mul(-50)).mul(0.2))
+      .mul(sung.x).mul(max(square(pure).mul(smoothstep(4, 16, room)), smoothstep(0.6, 1, land))).toVar();
+    c.addAssign(mix(singerColour(u), u.palette(1), square(thread).min(1)).mul(thread).mul(1.3));
     return vec4(c, 1);
   })() as Node;
   const showQuad = new QuadMesh(show);
@@ -235,6 +243,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     name: 'dive',
     output: output.texture,
     update(m: MusicState, renderer: WebGPURenderer) {
+      tune.hear(m);
       if (present < 0) {
         present = ((m.phrase % PLACES.length) + PLACES.length) % PLACES.length;
         whole = 3;
@@ -244,14 +253,17 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
         whole--;
         draw(renderer, 1);
       }
-      const speed = (0.44 + 0.38 * m.intensity + 0.4 * m.drop) * (0.35 + 0.65 * u.motion.value);
+      const calm = 0.35 + 0.65 * u.motion.value;
+      const usual = (0.44 + 0.38 * m.intensity + 0.4 * m.drop + 0.2 * tune.strength) * calm;
+      // Every note gives a push, which would make for unsteady work if the stills were drawn at the same pace.
+      const speed = usual + 0.6 * tune.struck * calm;
       // Never fall further than what has been drawn.
       const [d, halvings] = deep + 0.05 >= length2(present) + HANDOVER[1] ? [present + 1, 2] : [present, Math.floor(deep + 0.05) + 1];
       const ready = find(d, halvings) >= 0 || halvings > lastStill(present);
       deep += m.dt * speed * (ready ? 1 : 0);
       turned += m.dt * (0.03 + 0.06 * m.intensity) * u.motion.value;
       // Spread each still over most of the time there is before it is needed.
-      draw(renderer, Math.max(m.dt, 1 / 120) * speed * 1.7);
+      draw(renderer, Math.max(m.dt, 1 / 120) * (usual * 1.7 + 0.45 * Math.min(1, m.lead * 2) * calm));
 
       const end = length2(present);
       if (deep >= end + HANDOVER[1]) {
@@ -288,6 +300,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       output.setSize(width, height);
     },
     dispose() {
+      tune.dispose();
       output.dispose();
       for (const still of stills) still.dispose();
       pathTexture.dispose();

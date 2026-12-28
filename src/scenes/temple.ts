@@ -1,10 +1,11 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, floor, fract, max, min, mix, mod, normalize, pow, reflect, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Break, Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, floor, fract, max, min, mix, mod, normalize, pow, reflect, sin, smoothstep, square, step, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
 
 /** How fast a beat's light runs down the halls, in units a second. */
 const PULSE = 2.6;
@@ -21,6 +22,7 @@ const TILES = 9;
  * light that runs down the hall, along the floor for low notes and up the walls to the vault for high ones.
  */
 export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const steps = quality === 'high' ? 84 : 52;
   const sizes = quality === 'high' ? 5 : 4;
   const scale = quality === 'high' ? 0.7 : 0.5;
@@ -109,15 +111,17 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const inTile = abs(fract(at.mul(TILES)).sub(0.5));
     const face = smoothstep(0.44, 0.36, max(inTile.x.mul(float(1).sub(abs(n.x))), max(inTile.y.mul(float(1).sub(abs(n.y))), inTile.z.mul(float(1).sub(abs(n.z))))));
     c.addAssign(cycle(u, pick.mul(5)).mul(panel).mul(face).mul(square(u.heardSoftly(fract(pick.mul(17)).mul(0.8), age))).mul(1.4));
+    // Every new note lights a few of them.
+    c.addAssign(singerColour(u).mul(panel).mul(face).mul(step(0.6, fract(pick.mul(41)))).mul(tune.justNow).mul(exp(travelled.mul(-0.6))));
     c.addAssign(u.palette(0.95).mul(pow(max(dot(reflect(ray, n), forward), 0), 18)).mul(open).mul(0.12));
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(2.6).add(0.12)); // deep shadows, bright edges
 
     // How far around the hall this is, from the middle of the floor at 0 to that of the vault at 1, on both sides alike.
     const around = atan(abs(at.x.mul(cos(lean)).add(at.y.mul(sin(lean)))), at.x.mul(sin(lean)).sub(at.y.mul(cos(lean)))).div(Math.PI);
-    const sung = u.sung(at.z.sub(eye.z).max(0).div(SONG)).toVar();
-    const off = abs(around.sub(sung.y.mul(0.76).add(0.12))).toVar();
-    const seam = exp(off.mul(-70)).mul(1.1).add(exp(off.mul(-9)).mul(line.mul(1.6).add(lamp.mul(0.16)))).mul(sung.x).mul(open);
-    c.addAssign(mix(turnHue(u.palette(0.72), 2.6), u.palette(1), exp(off.mul(-90)).mul(0.6)).mul(seam));
+    const sung = tune.at(at.z.sub(eye.z).max(0).div(SONG)).toVar();
+    const off = abs(around.sub(sung.y.mul(0.38).add(0.5))).toVar();
+    const seam = exp(off.mul(-85)).mul(tune.justNow.mul(0.3).add(1)).add(exp(off.mul(-12)).mul(line.mul(1.2).add(lamp.mul(0.05)))).mul(sung.x).mul(open);
+    c.addAssign(mix(singerColour(u), u.palette(1), exp(off.mul(-90)).mul(0.6)).mul(seam));
     c.mulAssign(mist);
 
     // The far end is a glow the music feeds.
@@ -130,8 +134,6 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const quad = new QuadMesh(draw);
   let z = 0;
   let wander = 0;
-  /** How far the tune is above or below the middle; 0 when nobody sings. */
-  let tune = 0;
   let frame = 0;
   let [columns, rows] = [2, 2];
   let first = true;
@@ -140,17 +142,17 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     name: 'temple',
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
+      tune.hear(m);
       const calm = u.motion.value;
-      z = (z + m.dt * (0.22 + 0.4 * m.intensity + 0.35 * m.drop) * (0.4 + 0.6 * calm)) % ROUND;
+      z = (z + m.dt * (0.22 + 0.4 * m.intensity + 0.35 * m.drop + 0.2 * tune.strength + 0.6 * tune.struck) * (0.4 + 0.6 * calm)) % ROUND;
       wander += m.dt * (0.14 + 0.2 * m.intensity) * calm;
-      tune += ((m.pitch - 0.45) * Math.min(1, m.lead * 1.6) - tune) * (1 - Math.exp(-m.dt * 8));
       const x = Math.sin(wander * 0.9) * 0.13;
       const y = Math.sin(wander * 0.63 + 1) * 0.1;
       eye.value.set(x, y, z);
       facing.value.set(Math.sin(wander * 0.71) * 0.42, Math.sin(wander * 0.47) * 0.26, 1);
       lean.value = Math.sin(wander * 0.4) * 0.8;
       turns.forEach((t, i) => {
-        const a = Math.sin(wander * (0.5 + i * 0.17) + i * 2) * (0.1 + 0.16 * i) + (0.05 * m.bass + tune * 0.22 * i) * calm;
+        const a = Math.sin(wander * (0.5 + i * 0.17) + i * 2) * (0.1 + 0.16 * i) + (0.05 * m.bass + tune.height * 0.05 * i) * calm;
         t.value.set(Math.sin(a), Math.cos(a));
       });
       wide.value += (1 + 0.12 * m.intensity + 0.3 * m.drop - wide.value) * (1 - Math.exp(-m.dt * 2));
@@ -165,6 +167,7 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
       pixel.value = 2 / 1.15 / rows;
     },
     dispose() {
+      tune.dispose();
       canvas.dispose();
       draw.dispose();
     },
