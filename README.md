@@ -64,6 +64,16 @@ more than about four seconds sounds like a fan to it.
 | Coral | Two chemicals growing coral, cells and mazes |
 | Aurora | Northern lights over water, for the quiet parts |
 
+| Trips | Poster colour, edge to edge |
+|---|---|
+| Marble | Marbled paper that is never finished: beats drop the paint, the tune holds the comb |
+| Gaze | An endless hyperbolic garden of eyes and flowers. All of them watch the same place, until the music drops |
+| Oils | A liquid light show: dyed oil and water between two plates of glass, pressed to the beat |
+| Mandala | Rings of petals open in the middle for ever and push the old ones out, each kind turning into the next |
+| Meadow | A walk that never arrives: a rainbow road between giant mushrooms, to a sun that is wide awake |
+| Cortex | What the brain draws by itself: honeycombs, spirals, cobwebs and tunnels, carved one behind another and melting |
+| Facet | Penrose's tiles as blocks that glide past each other on the beat, on a floor that curls up into a tunnel |
+
 ## Run it
 
 ```bash

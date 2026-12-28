@@ -17,10 +17,51 @@ export const PALETTES: Palette[] = [
   palette('Copper', '#02040d', '#0f2f86', '#3a78f0', '#ffa066', '#fff0dc'),
   palette('Moss', '#030704', '#17421f', '#5f9e22', '#e6e545', '#fffde0'),
   palette('Dusk', '#05050c', '#16405e', '#c4527c', '#ffb896', '#f4fbff'),
+  // Louder ones, after dance hall posters and ultraviolet lamps.
+  palette('Acid', '#08020f', '#5a12c8', '#ff2a8a', '#ffc21a', '#f4ffd0'),
+  palette('Blacklight', '#03010f', '#2b18c9', '#e021c9', '#3dffa2', '#f2ffe6'),
+  palette('Fillmore', '#0b0208', '#0d6b63', '#ff4a2b', '#ffc83d', '#fff3d0'),
+  palette('Paisley', '#0a0210', '#7a0f7c', '#1fa8a0', '#ffb03a', '#fff1dc'),
 ];
 
 export const luminance = ([r, g, b]: Rgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 export function blendPalettes(a: Palette, b: Palette, k: number): Rgb[] {
   return a.stops.map((stop, i) => stop.map((v, c) => (k >= 1 ? b.stops[i][c] : v + (b.stops[i][c] - v) * k)) as Rgb);
+}
+
+/** Where a colour lies round the colour wheel, 0..1. */
+export function hueOf([r, g, b]: Rgb): number {
+  const [high, low] = [Math.max(r, g, b), Math.min(r, g, b)];
+  if (high === low) return 0;
+  const by = high - low;
+  const at = high === r ? (g - b) / by : high === g ? 2 + (b - r) / by : 4 + (r - g) / by;
+  return (((at / 6) % 1) + 1) % 1;
+}
+
+const pure = (hue: number): Rgb => [0, 4, 2].map((from) => {
+  const at = (hue * 6 + from) % 6;
+  return Math.min(1, Math.max(0, Math.abs(at - 3) - 1));
+}) as Rgb;
+
+export const DYES = 5;
+
+/**
+ * Five loud, pure colours for posters and dyes, in order round the colour wheel: three from the palette, and two from the
+ * widest gap between them. Strong neighbours of about equal light seem to vibrate, which is what posters of the
+ * 1960s were after, so dark hues are lifted and pale ones held back.
+ */
+export function dyes(stops: Rgb[]): Rgb[] {
+  const own = [stops[1], stops[2], stops[3]].map(hueOf).sort((a, b) => a - b);
+  const gaps = own.map((h, i) => (i < 2 ? own[i + 1] : own[0] + 1) - h);
+  const widest = gaps.indexOf(Math.max(...gaps));
+  const added = [1, 2].map((i) => (own[widest] + (gaps[widest] * i) / 3) % 1);
+  return [...own, ...added].sort((a, b) => a - b).map((hue) => {
+    // Pure red flashes more dangerously than any other colour, so near red the rest is never quite missing.
+    const red = Math.max(0, 1 - 6 * Math.min(hue, 1 - hue));
+    const least = 0.015 + 0.15 * red;
+    const c = pure(hue).map((v) => least + (1 - least) * v) as Rgb;
+    const k = (0.22 / luminance(c)) ** 0.25;
+    return c.map((v) => v * k) as Rgb;
+  });
 }
