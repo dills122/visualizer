@@ -1,0 +1,57 @@
+# Tries the page in a real browser on every push, each part on a machine of its own, since they are slow to draw.
+name: Checks
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - ui-check desktop
+          - ui-check keyboardAndErrors
+          - ui-check phone
+          - ui-check mouseThenKeyboard
+          - ui-check brokenSound dropBeforeClick
+          - ui-check lostGraphics
+          - ui-check shortWindows
+          - ui-check trackList manyScenes
+          - ui-check ownFiles
+          - ui-check ownDrops
+          - ui-check changesOnDrop
+          - share-check
+          - mic-check
+          - player-check
+          - build-check
+    env:
+      CHECK: ${{ matrix.check }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          set -o pipefail
+          set -- $CHECK
+          node "tools/$1.mjs" "${@:2}" 2>&1 | tee check.log
+      # Shown with the commit, where it can be read without opening the log
+      - if: failure()
+        run: |
+          said=$(grep -vE '^(ok|\s*$)' check.log | tail -c 3000 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
+          echo "::error title=$CHECK::$said"

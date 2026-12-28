@@ -153,6 +153,8 @@ npx playwright install chromium
 
 `npm run check:ui -- phone desktop` runs only the named groups of page checks.
 
+Every push runs all browser checks on GitHub, each on a machine of its own (`.github/workflows/checks.yml`).
+
 ## Not tested yet
 
 Everything so far ran in Chromium on Linux, drawing without a graphics card. These are still open:
