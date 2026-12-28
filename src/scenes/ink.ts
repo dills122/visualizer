@@ -43,6 +43,8 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const pen = uniform(new Vector2());
   const penBefore = uniform(new Vector2());
   const press = uniform(0);
+  /** How far everything else steps back for the singer. Slow, so that gaps between words do not show. */
+  const heed = uniform(0);
   let sweep = 0;
   let written = false;
   let lastNote = 0;
@@ -91,7 +93,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     }
     const drawn = penBefore.sub(pen).toVar();
     const near = dot(p.sub(pen), drawn).div(dot(drawn, drawn).max(1e-8)).clamp(0, 1);
-    const nib = press.mul(0.016).add(0.006);
+    const nib = press.mul(0.03).add(0.008);
     const stroke = exp(square(length(p.sub(pen).sub(drawn.mul(near))).div(nib)).negate()).mul(press).mul(22).toVar();
     const splash = exp(square(length(p.sub(pen)).sub(u.note.oneMinus().mul(0.17)).div(0.009)).negate()).mul(u.note).mul(press).mul(16);
     stroke.addAssign(splash);
@@ -103,7 +105,8 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       thickness.add(added).min(3),
       mix(old.g, colour, share.clamp(0, 1)),
       old.b.mul(exp(u.dt.mul(-4.5))).add(added.mul(2)).min(4),
-      1,
+      // How much of it is the singer's own ink.
+      max(old.a.mul(exp(u.dt.mul(-0.9))), stroke.div(ink.add(1e-3)).mul(share.mul(6)).clamp(0, 1)),
     );
   })() as Node;
 
@@ -135,10 +138,16 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const q = at.sub(0.5).mul(vec2(u.aspect, 1));
     const smoke = swirl2(q.mul(0.9).add(swirl2(q.mul(0.7), u.clock.hand(0.05, SWIRL2_ROUND)).mul(0.6)), u.clock.hand(0.04, SWIRL2_ROUND));
     const haze = u.palette(length(smoke).mul(0.26).add(0.1)).mul(u.level.mul(0.22).add(0.1)).mul(float(1).sub(body));
-    return haze.add(u.palette(tone).mul(diffuse).mul(body.mul(1.15)))
+    const usual = haze.add(u.palette(tone).mul(diffuse).mul(body.mul(1.15)))
       .add(u.palette(fract(here.g.add(0.25)).mul(0.35).add(0.5)).mul(rim).mul(0.55))
       .add(u.palette(0.95).mul(gloss).mul(0.55))
-      .add(u.palette(0.7).mul(here.b).mul(0.45));
+      .add(u.palette(0.7).mul(here.b).mul(0.45)).toVar();
+    // The singer pours a colour of its own, as bright as any other ink, and the rest steps back while it does.
+    const bright = vec3(0.2126, 0.7152, 0.0722);
+    const turned = turnHue(usual, 2.1).toVar();
+    const own = turned.mul(dot(usual, bright).div(max(dot(turned, bright), 1e-3)).min(2)).mul(1.15);
+    const mine = smoothstep(0.12, 0.5, here.a);
+    return mix(usual.mul(heed.mul(-0.5).add(1)), own, mine);
   }) as Node;
 
   const light = new NodeMaterial();
@@ -195,6 +204,7 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       lastNote = m.note;
       if (struck || !written || press.value < 0.02) penBefore.value.copy(pen.value); // it was lifted in between
       written = true;
+      heed.value += (Math.min(1, m.lead * 1.4) - heed.value) * (1 - Math.exp(-m.dt / 0.6));
       press.value = Math.min(1, m.lead * 1.3) * (0.4 + 0.6 * u.motion.value);
 
       held.value = previous.texture;
