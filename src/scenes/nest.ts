@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, Vector2, type WebGPURenderer } from 'three/webgpu';
-import { Fn, Break, If, Loop, abs, atan, cos, dot, exp, float, length, log, max, min, mix, mod, select, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, Break, If, Loop, abs, atan, cos, dot, exp, float, length, log, max, min, mix, mod, select, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -12,10 +12,13 @@ const HOLE = 0.16;
 const WORLDS = 4;
 /** How far each world is turned from the last, in radians, and its colours too, in rounds. */
 const TWIST = 0.37;
+/** Seconds a sung note takes to fall through one world. */
+const SINK = 1.1;
 
 /**
  * Fractals in fractals in fractals. Every world is a ring of one kind of fractal; its cells hold Julia sets, whose
  * cells hold another pattern again; and in the middle of the ring is the next world. The fall never ends.
+ * What is sung falls into it like a call into a well: it turns every world by its pitch and lights the lace as it passes.
  */
 export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const rows = quality === 'high' ? 900 : 440;
@@ -39,7 +42,17 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const p = uv().sub(0.5).mul(vec2(u.aspect, 1)).mul(2 / Math.hypot(1, 16 / 9)).mul(float(HOLE).pow(fall)).toVar();
     const pixel = float(HOLE).pow(fall).div(u.resolution.y).mul(1.6).toVar();
     const level = float(passed).toVar();
-    p.assign(turn(p, spin));
+    const age = log(length(p).div(float(HOLE).pow(fall)).max(1e-4)).div(Math.log(HOLE)).max(0).mul(SINK).toVar();
+    // Averaged over a moment, or a leap in the tune would tear the picture.
+    const swirl = float(0).toVar();
+    for (let i = 0; i < 4; i++) {
+      const then = u.sung(age.add(i * 0.05)).toVar();
+      swirl.addAssign(then.y.sub(0.45).mul(then.x.mul(1.6).min(1)).mul(0.25));
+    }
+    const sung = u.sung(age).toVar();
+    // Where a syllable has just begun.
+    const onset = sung.x.sub(u.sung(age.add(0.09)).x).mul(3).clamp(0, 1).toVar();
+    p.assign(turn(p, float(spin).add(swirl.mul(1.5))));
     // Down through the worlds until this pixel is in the ring of one.
     Loop(WORLDS, () => {
       If(length(p).greaterThan(HOLE), () => { Break(); });
@@ -102,7 +115,9 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const dust = u.palette(0.9).mul(exp(star.mul(-26))).mul(smoothstep(0.35, 0.05, scale)).mul(u.high.mul(0.5).add(0.25));
 
     const body = u.palette(nearest.min(1).mul(0.5).add(0.05)).mul(0.2);
-    const lace = u.palette(0.8).mul(exp(cross.mul(-30))).mul(0.35);
+    const lace = u.palette(0.8).mul(exp(cross.mul(-30))).mul(0.35).toVar();
+    const singer = mix(turnHue(u.palette(0.72), 2.6), u.palette(0.95), sung.y.mul(0.7));
+    lace.addAssign(singer.mul(exp(cross.mul(-18))).mul(square(sung.x).mul(0.9).add(onset.mul(1.2))));
     const all = body.add(light).add(julia.mul(smoothstep(0.08, 0.5, nearest).mul(0.7).add(0.25))).add(lace).add(dust).toVar();
     // The gate to the next world, and the sound around it.
     const wave = u.waveLoop(angle.div(TAU).add(0.5)).mul(u.level.mul(0.7).add(0.3)).mul(0.1);
