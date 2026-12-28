@@ -29,7 +29,11 @@ export class Feedback {
   private spare: RenderTarget;
   private readonly source: Node;
   /** The picture as it stands. Sample it both to draw the next frame and to show this one. */
-  readonly picture = { sample: (at: Node): Node => healed(this.source.sample(at)) };
+  readonly picture = {
+    sample: (at: Node): Node => healed(this.source.sample(at)),
+    /** The same at full detail, for loops, vertex shaders and simulations, which cannot tell how close pixels lie. */
+    peek: (at: Node): Node => healed(this.source.sample(at).level(0)),
+  };
 
   constructor(options: ConstructorParameters<typeof RenderTarget>[2] = {}) {
     const make = () => pictureTarget({ wrapS: MirroredRepeatWrapping, wrapT: MirroredRepeatWrapping, ...options });

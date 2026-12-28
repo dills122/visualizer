@@ -1,7 +1,7 @@
 # Visualizer
 
 Music visuals for the browser, in the spirit of the ones that shipped with desktop players in the 2000s.
-Twenty scenes follow the tempo, the beat, the pitch and the shape of a song.
+Thirty-five scenes follow the tempo, the beat, the pitch and the shape of a song.
 
 **[Open it](https://dills122.github.io/visualizer/)**
 
@@ -62,7 +62,25 @@ more than about four seconds sounds like a fan to it.
 | Ferro | Ferrofluid spikes over hidden magnets |
 | Sand | Cymatics: sand gathering where a sounding plate stands still |
 | Coral | Two chemicals growing coral, cells and mazes |
+| Lava | A lava lamp: wax that heats, stretches, pinches off, rises and merges |
+| Soap | Bubbles with the true colours of thin film, on a film that flows |
+| Blaze | A row of burners, one for each pitch, with real fire and smoke |
+| Plasma | A plasma globe whose filaments reach for the kicks, and break out at a drop |
+| Magma | A lake of magma whose crust cracks to the bass and shatters at a drop |
+| Frost | A snow crystal that remembers the music it froze to, and shatters at a drop |
+| Mercury | Weightless liquid metal that takes one form after another and mirrors itself |
+| Slime | Three colonies of slime mould, spinning nets of veins that a drop blows apart |
 | Aurora | Northern lights over water, for the quiet parts |
+
+| Trips | Poster colour, edge to edge |
+|---|---|
+| Marble | Marbled paper that is never finished: beats drop the paint, the tune holds the comb |
+| Gaze | An endless hyperbolic garden of eyes and flowers. All of them watch the same place, until the music drops |
+| Oils | A liquid light show: dyed oil and water between two plates of glass, pressed to the beat |
+| Mandala | Rings of petals open in the middle for ever and push the old ones out, each kind turning into the next |
+| Meadow | A walk that never arrives: a rainbow road between giant mushrooms, to a sun that is wide awake |
+| Cortex | What the brain draws by itself: honeycombs, spirals, cobwebs and tunnels, carved one behind another and melting |
+| Facet | Penrose's tiles as blocks that glide past each other on the beat, on a floor that curls up into a tunnel |
 
 ## Run it
 
