@@ -42,6 +42,7 @@ export class Fluid {
   private readonly quads: { move: QuadMesh; ease: QuadMesh; settle: QuadMesh; carry: QuadMesh };
   private readonly cell = uniform(1 / 128);
   private readonly clear = uniform(1);
+  private shape = 0;
 
   constructor(private readonly o: FluidOptions) {
     const wrap = { wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping };
@@ -118,9 +119,11 @@ export class Fluid {
     this.clear.value = 1;
   }
 
-  /** `width` and `height` only matter for their proportion. */
+  /** Only the proportion matters: a picture drawn finer or coarser leaves the fluid as it is. */
   resize(width: number, height: number): void {
     const shape = width / height;
+    if (Math.abs(shape - this.shape) < 0.01) return;
+    this.shape = shape;
     const fit = (f: Feedback, rows: number) => f.fit(Math.round(rows * shape), rows, rows);
     fit(this.flow, this.o.rows);
     fit(this.pressure, this.o.rows);
