@@ -47,6 +47,7 @@ more than about four seconds sounds like a fan to it.
 | Ensemble | Synaesthesia: every tone is a star, as high as it sounds, where its instrument stands between the speakers. The singer is a bird, with a feather for each overtone |
 | Undertow | The first iTunes visualizer and its kin: smoke drawn along by one current after another, and a voice that pulls it in from the edges |
 | Alembic | Windows Media Player's Alchemy: a melting picture folded into kaleidoscopes, where every sung syllable opens as a flower |
+| Rails | The coasters people drew with AVS: a ride on rails that are laid at the horizon, out of the tune being sung |
 
 | Fractals | |
 |---|---|
