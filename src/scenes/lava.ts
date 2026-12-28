@@ -1,5 +1,5 @@
-import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RGBAFormat, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, cross, dot, exp, float, max, mix, normalize, pow, reflect, sin, smoothstep, sqrt, square, texture3D, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RGBAFormat, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { Break, Fn, If, Loop, abs, cross, dot, exp, float, length, max, mix, normalize, pow, reflect, sin, smoothstep, sqrt, square, texture3D, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -34,6 +34,9 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const seed = uniform(0);
   const hue = uniform(0);
   const surge = uniform(0);
+  /** The singer's blob, where it is and how large, and how brightly the light in it burns. */
+  const singer = uniform(new Vector4(0, -1, 0, 0));
+  const burning = uniform(0);
 
   const size = vec3(Block.half.x * 2, Block.half.y * 2, Block.half.z * 2);
   const look = (p: Node): Node => (texture3D(solid, vec3(p).div(size).add(0.5)) as Node).level(0);
@@ -112,6 +115,7 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       });
       const lamp = u.heardSoftly(0.07, 0.03).mul(0.45).add(0.5).add(surge.mul(0.2)).toVar();
       const climb = q.y.add(1).mul(0.5).clamp(0, 1).toVar();
+      const inner = turnHue(u.palette(0.9), 0.3).toVar();
 
       // The far wall, for whatever the ray did not run into.
       const drift = swirl2(vec2(q.x, q.y).mul(0.8), u.clock.hand(0.05, SWIRL2_ROUND)).x.mul(0.05).toVar();
@@ -143,9 +147,14 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
         // Each blob carries the sound that was playing when the light set out from the floor.
         const voice = u.heardSoftly(sin(q.x.mul(1.7).add(q.y).add(u.clock.angle(0.1))).mul(0.3).add(0.35), age);
         c.addAssign(turnHue(u.palette(tone.add(0.12)), hue.mul(-0.5)).mul(square(voice)).mul(square(warm)).mul(0.4));
-        // The singer's wax shines by itself, in a colour the lamp does not have.
-        const own = turnHue(u.palette(float(0.6).add(n.y.mul(-0.1)).add(rings.mul(0.08))), 1.9).mul(facingEye.mul(0.75).add(0.35)).mul(u.lead.mul(0.5).add(0.6));
-        c.assign(mix(c, own, sung.mul(0.94)));
+        // The singer's wax is like the rest, but a light burns inside it: brightest where one looks deepest into it.
+        // That light also falls on whatever wax is near.
+        const toward = singer.xyz.sub(q).toVar();
+        const away = length(toward).toVar();
+        const falls = dot(n, toward.div(max(away, 0.02))).mul(0.5).add(0.5);
+        c.addAssign(inner.mul(falls).mul(exp(away.sub(singer.w).max(0).mul(-4.5))).mul(burning).mul(0.8));
+        const own = mix(u.palette(0.62), inner, square(facingEye)).mul(square(facingEye).mul(1.05).add(0.35)).mul(burning.mul(0.6).add(0.55));
+        c.assign(mix(c, own, sung.mul(0.92)));
         const rim = pow(dot(n, way.negate()).max(0).oneMinus().max(0), 3).toVar();
         c.addAssign(u.palette(0.62).mul(rim).mul(under.mul(0.5).add(0.12)).mul(lamp));
         const bounced = reflect(way, n).toVar();
@@ -155,6 +164,10 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       });
       const haze = turnHue(u.palette(float(0.36).sub(lifted.div(max(glow, 1e-3)).mul(0.12))), hue.mul(0.6)).mul(glow).mul(lamp);
       seen.assign(seen.mul(exp(t.mul(-0.35))).add(haze.mul(0.95)));
+      // The liquid round the singer glows with it, unless wax stands in between.
+      const beside = dot(singer.xyz.sub(at), way).clamp(0, t).toVar();
+      const off = length(at.add(way.mul(beside)).sub(singer.xyz)).sub(singer.w).max(0);
+      seen.addAssign(inner.mul(exp(off.mul(-6.5))).mul(burning).mul(0.2));
       // The bulb under the floor.
       seen.addAssign(u.palette(0.9).mul(exp(q.y.add(1.02).max(0).mul(-7))).mul(lamp).mul(0.5));
       seen.mulAssign(pow(facing.oneMinus().max(0), 2.2).mul(0.75).oneMinus());
@@ -218,6 +231,10 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
         bead.y += 0.24 * m.dt;
         bead.r *= Math.exp(-m.dt / 0.9);
       }
+      singer.value.set(voice.x, voice.y, voice.z, voice.r);
+      // Each note is a pulse of that light, which swells and sinks and never jumps.
+      const wanted = loudness * (0.62 + 0.5 * m.note * calm);
+      burning.value += (wanted - burning.value) * (1 - Math.exp(-m.dt / 0.12));
       block.fill(wax, (x, z) => {
         const lean = 0.05 * Math.sin(x * 2.3 + time * 0.31) * Math.cos(z * 3 - time * 0.23 + x);
         const hot = Math.max(0, hotness(x + 0.12 * Math.sin(z * 3 + time), wax.time));
