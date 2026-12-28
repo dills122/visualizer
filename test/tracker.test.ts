@@ -240,6 +240,12 @@ describe('heard time', () => {
   test('allows for output latency', () => {
     expect(heardTime({ currentTime: 10, baseLatency: 0.01, outputLatency: 0.2 })).toBeCloseTo(9.8);
   });
+  test('allows for sound from elsewhere arriving late', () => {
+    // It is audible 0.03 s after being made and gets here after 0.07 s, so what is heard now has yet to arrive.
+    expect(heardTime({ currentTime: 10, baseLatency: 0.01, outputLatency: 0.03 }, 0.07)).toBeCloseTo(10.04);
+    expect(heardTime({ currentTime: 10, baseLatency: 0.01, outputLatency: 0.2 }, 0.07)).toBeCloseTo(9.87);
+  });
+
   test('falls back to base latency where output latency is missing', () => {
     expect(heardTime({ currentTime: 10, baseLatency: 0.01 })).toBeCloseTo(9.99);
     expect(heardTime({ currentTime: 10, baseLatency: 0.01, outputLatency: 0 })).toBeCloseTo(9.99);

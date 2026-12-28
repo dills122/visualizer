@@ -12,7 +12,8 @@ class AnalyzerProcessor extends AudioWorkletProcessor {
 
   constructor() {
     super();
-    this.port.onmessage = (e: MessageEvent<'reset' | 'hold' | 'release'>) => this.analyzer[e.data]();
+    this.port.onmessage = (e: MessageEvent<'reset' | 'hold' | 'release' | 'follow' | 'unfollow'>) => this.analyzer[e.data]();
+    this.analyzer.onChange = (what, time) => this.port.postMessage({ what, time });
   }
 
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {

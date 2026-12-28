@@ -224,9 +224,12 @@ export class MusicTracker {
   }
 }
 
-/** The stream time now reaching the listener, allowing for wireless headphones and the like. */
-export function heardTime(ctx: { currentTime: number; baseLatency: number; outputLatency?: number }): number {
-  return ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+/**
+ * The stream time now reaching the listener, allowing for wireless headphones and the like.
+ * `late` is how long sound from elsewhere takes to get here, on its way past the speakers.
+ */
+export function heardTime(ctx: { currentTime: number; baseLatency: number; outputLatency?: number }, late = 0): number {
+  return ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) + late;
 }
 
 function emptyState(): MusicState {

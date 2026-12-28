@@ -49,12 +49,17 @@ export async function serve() {
   return { url: server.resolvedUrls.local[0], close: () => server.close() };
 }
 
-/** `strict` keeps the browser's rule that sound may only start from a click. */
-export const launch = ({ strict = false } = {}) => chromium.launch({
+/**
+ * `strict` keeps the browser's rule that sound may only start from a click. `shares` is the title of the tab to
+ * pick whenever a page asks to share one, which takes the full browser: the lighter one cannot share.
+ */
+export const launch = ({ strict = false, shares = '' } = {}) => chromium.launch({
+  ...(shares && { channel: 'chromium', ignoreDefaultArgs: ['--mute-audio'] }),
   // Without the Vulkan flags, software WebGPU crashes when it presents to a canvas.
   args: [
     '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan',
     '--use-vulkan=swiftshader', '--use-angle=swiftshader', ...(strict ? [] : ['--autoplay-policy=no-user-gesture-required']),
+    ...(shares ? [`--auto-select-tab-capture-source-by-title=${shares}`] : []),
   ],
 });
 
