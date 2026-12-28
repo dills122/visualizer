@@ -14,7 +14,7 @@ const PARTS = 3;
 const GATHER = 0.22;
 /** Seconds of the tune along an arm of the singer's fire, and the share of the points that it may take. */
 const TUNE = 1.7;
-const SINGERS = 0.07;
+const SINGERS = 0.13;
 /** How far the tune turns each part of the recipe. */
 const SWAY = [0.1, -0.16, 0.2];
 
@@ -102,7 +102,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const along = chance(s * 10 + 8).toVar();
         const sung = tune.at(along.mul(TUNE)).toVar();
         If(chance(s * 10 + 9).lessThan(sung.x), () => {
-          const across = chance(s * 10 + 10).sub(chance(s * 10 + 11)).mul(sung.x.mul(0.05).add(0.004)).mul(along.add(0.3));
+          const across = chance(s * 10 + 10).sub(chance(s * 10 + 11)).mul(sung.x.mul(0.03).add(0.004)).mul(along.add(0.3));
           const arm = floor(chance(s * 10 + 12).mul(arms)).mul(TAU).div(arms);
           const a = sung.y.mul(0.9).mul(along.mul(1.4).min(1)).add(whip).add(arm);
           const out = along.mul(1.25).add(0.03);
@@ -163,7 +163,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
     colour.assign(mix(colour, singerColour(u), sung.min(1)));
     const burn = u.palette(0.97).mul(pow(max(light, 0), 4)).mul(0.8);
     const back = u.palette(smoothstep(0.8, 0, length(at.sub(0.5).mul(vec2(u.aspect, 1)))).mul(0.12)).mul(0.5);
-    return vec4(back.add(colour.mul(pow(max(light, 0), 1.35)).mul(u.level.mul(0.35).add(1.3))).add(burn), 1);
+    return vec4(back.add(colour.mul(pow(max(light, 0), 1.35)).mul(u.level.mul(0.35).add(1.3)).mul(sung.min(1).mul(0.5).add(1))).add(burn), 1);
   })() as Node;
   const showQuad = new QuadMesh(show);
 
