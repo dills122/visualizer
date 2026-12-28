@@ -44,6 +44,7 @@ more than about four seconds sounds like a fan to it.
 | Scope | AVS superscopes: the sound wound around globes, tunnels and knots |
 | Range | Windows Media Player's bars, as a landscape that remembers |
 | Magnet | Magnetosphere, once the iTunes visualizer: charged dust and field lines |
+| Ensemble | Synaesthesia: every tone is a star, as high as it sounds, where its instrument stands between the speakers. The singer is a bird, with a feather for each overtone |
 
 | Fractals | |
 |---|---|

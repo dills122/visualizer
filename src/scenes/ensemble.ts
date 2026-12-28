@@ -51,10 +51,15 @@ export const createEnsemble: SceneFactory = ({ uniforms: u, quality }): Scene =>
   const tint = (width: Node, height: Node): Node => u.dye(float(width).mul(0.42).add(float(height).mul(0.16)).add(u.flow.turns(0.012)));
 
   const here = vec2(bird.x.mul(u.aspect).mul(0.46), bird.y.mul(0.5));
+  /** While someone sings, the band steps back. */
+  const band = mix(float(1), 0.5, bird.z);
   const plumage = mix(u.dye(u.pitch.mul(0.9).add(0.1)), u.palette(1), 0.35);
 
   /** The angle at which a feather leaves the body, from the topmost at 0 to the lowest at 1. A syllable raises them. */
   const raised = (through: Node): Node => mix(float(1.2), -0.75, through).add(bird.w.mul(mix(float(0.3), 0.95, through)));
+
+  /** The ring that a syllable sends out, at so far from the singer. */
+  const called = (range: Node): Node => exp(square(range.sub(since.mul(0.75)).mul(30)).negate()).mul(exp(since.mul(-2.2))).mul(bird.z);
 
   // The picture so far, on its way.
   const old = new NodeMaterial();
@@ -65,22 +70,28 @@ export const createEnsemble: SceneFactory = ({ uniforms: u, quality }): Scene =>
     const ripple = sin(far.mul(34).sub(u.clock.angle(7))).mul(u.bass.mul(0.8).add(0.2));
     const out = p.sub(here).toVar();
     const range = length(out).toVar();
-    const ring = exp(square(range.sub(since.mul(0.75)).mul(30)).negate()).mul(exp(since.mul(-2.2))).mul(bird.z).toVar();
+    const ring = called(range).toVar();
     const away = p.mul(0.34).mul(stars)
       .add(vec2(waver.mul(0.035), float(-0.3)).mul(fire).mul(u.level.mul(0.7).add(0.5)))
       .add(p.div(far.add(0.05)).mul(ripple).mul(water).mul(0.075))
       .add(vec2(jolt.mul(0.35), 0))
       .sub(p.mul(u.kick).mul(0.5))
-      .sub(out.div(range.add(0.05)).mul(ring).mul(0.5));
+      .sub(out.div(range.add(0.05)).mul(ring).mul(0.7))
+      // The wings leave their likeness behind, which spreads out into the room.
+      .sub(out.mul(exp(range.mul(-2.5))).mul(bird.z).mul(bird.w.mul(2.6).add(0.8)));
     const from = p.add(away.mul(u.dt).mul(u.motion)).div(vec2(u.aspect, 1)).add(0.5);
     const before = trails.picture.sample(from).rgb;
     const stay = exp(u.dt.mul(stars.mul(-2.3).add(fire.mul(-2.9)).add(water.mul(-1.9))));
     return vec4(before.mul(stay).sub(u.dt.mul(0.02)).max(0)
-      .add(texture(now.texture).sample(uv()).rgb.mul(6).add(plumage.mul(ring).mul(0.8)).mul(u.dt)), 1);
+      .add(texture(now.texture).sample(uv()).rgb.mul(6).add(plumage.mul(ring).mul(0.35)).mul(u.dt)), 1);
   })() as Node;
   const oldQuad = new QuadMesh(old);
   const both = new NodeMaterial();
-  both.fragmentNode = vec4(trails.picture.sample(uv()).rgb.add(texture(now.texture).sample(uv()).rgb), 1);
+  both.fragmentNode = Fn(() => {
+    const range = length(uv().sub(0.5).mul(vec2(u.aspect, 1)).sub(here));
+    const aura = exp(square(range).mul(-6)).mul(bird.w.mul(0.24).add(0.03)).add(exp(range.mul(-2.5)).mul(bird.w.mul(0.12).add(0.02))).mul(bird.z).add(called(range).mul(0.2));
+    return vec4(trails.picture.sample(uv()).rgb.add(texture(now.texture).sample(uv()).rgb).add(plumage.mul(aura)), 1);
+  })() as Node;
   const bothQuad = new QuadMesh(both);
 
   const flat = () => new SpriteNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending });
@@ -102,7 +113,7 @@ export const createEnsemble: SceneFactory = ({ uniforms: u, quality }): Scene =>
   const star = exp(steps.mul(-13)).mul(1.5).add(points.mul(0.55)).mul(edge);
   const mist = exp(square(length(at)).mul(-5)).mul(0.22).mul(edge);
   const shine = mix(star, mist, smoothstep(0.05, 0.6, wide)).mul(pow(loud, 1.5));
-  lamps.colorNode = vec4(mix(tint(varying(mine.w), varying(height)), u.palette(1), exp(steps.mul(-26)).mul(0.7)).mul(shine).mul(0.62), 1);
+  lamps.colorNode = vec4(mix(tint(varying(mine.w), varying(height)), u.palette(1), exp(steps.mul(-26)).mul(0.7)).mul(shine).mul(band).mul(0.62), 1);
   const lampSprites = new Sprite(lamps);
   lampSprites.count = TONES;
   lampSprites.frustumCulled = false;
@@ -121,10 +132,10 @@ export const createEnsemble: SceneFactory = ({ uniforms: u, quality }): Scene =>
     const speed = pow(chance(4), 2.5).mul(from.z.mul(0.32).add(0.03)).mul(u.kick.mul(0.5).add(u.snare.mul(1.4)).add(0.8));
     // Some of them belong to the singer. They fall from the wings, most of all at the start of a syllable.
     const hers = chance(7).lessThan(bird.z.mul(0.15));
-    const shed = chance(2).lessThan(bird.z.mul(bird.w.mul(4).add(0.35)).mul(u.dt)).and(fresh.lessThan(0.5));
+    const shed = chance(2).lessThan(bird.z.mul(bird.w.mul(5).add(0.15)).mul(u.dt)).and(fresh.lessThan(0.5));
     const wing = select(chance(8).lessThan(0.5), -1, 1);
     const fan = raised(chance(5)).sub(chance(3).mul(0.6));
-    const fallen = vec4(here.add(vec2(cos(fan).mul(wing), sin(fan)).mul(pow(chance(3), 0.6)).mul(bird.z).mul(0.36)), vec2(cos(fan).mul(wing).mul(0.05), chance(4).mul(-0.09)));
+    const fallen = vec4(here.add(vec2(cos(fan).mul(wing), sin(fan)).mul(pow(chance(3), 0.6)).mul(bird.z).mul(0.47)), vec2(cos(fan).mul(wing).mul(0.05), chance(4).mul(-0.09)));
     const start = stage(from).add(vec2(cos(turn), sin(turn)).mul(chance(5)).mul(vec2(from.w.mul(0.16).add(0.006), from.w.mul(0.03).add(0.006))));
     const p = body.xy;
     const swirl = vec2(sin(p.y.mul(6).add(u.clock.angle(0.7))), cos(p.x.mul(6).sub(u.clock.angle(0.6)))).mul(0.05);
@@ -147,7 +158,7 @@ export const createEnsemble: SceneFactory = ({ uniforms: u, quality }): Scene =>
   const grain = max(float(0.0042), float(1.6).div(u.resolution.y));
   sparks.positionNode = vec3(select(alive, body.xy, vec2(9)), 0);
   sparks.scaleNode = vec2(grain.mul(left.mul(0.7).add(0.5)));
-  const spark = varying(select(life.z.lessThan(0), plumage, tint(life.z, life.w)).mul(square(left)).mul(quality === 'high' ? 0.5 : 0.8));
+  const spark = varying(select(life.z.lessThan(0), plumage, tint(life.z, life.w).mul(band)).mul(square(left)).mul(quality === 'high' ? 0.5 : 0.8));
   sparks.colorNode = vec4(spark.mul(smoothstep(1, 0.2, length(at))), 1);
   const sparkSprites = new Sprite(sparks);
   sparkSprites.count = count;
@@ -162,7 +173,7 @@ export const createEnsemble: SceneFactory = ({ uniforms: u, quality }): Scene =>
       const { side, which } = feather(copy);
       const through = which.div(FEATHERS - 1);
       const angle = raised(through).sub(t.mul(mix(float(0.95), 0.25, through)));
-      const long = overtone(which, t.mul(0.09)).mul(0.22).add(0.22).mul(bird.z).mul(mix(float(1.25), 0.75, through));
+      const long = overtone(which, t.mul(0.09)).mul(0.3).add(0.29).mul(bird.z).mul(mix(float(1.25), 0.75, through));
       const tremble = u.wave(t.mul(0.5).add(which.mul(0.05))).mul(0.012).mul(t);
       return here.add(vec2(cos(angle).mul(side).add(lean.mul(t).mul(0.35)), sin(angle).add(tremble.div(max(long, 0.02)))).mul(t).mul(long));
     },
@@ -205,9 +216,9 @@ export const createEnsemble: SceneFactory = ({ uniforms: u, quality }): Scene =>
       const sings = Math.min(1, m.lead * 1.5);
       const before = b.x;
       b.x += (Math.max(-0.8, Math.min(0.8, seats.singer)) - b.x) * glide(0.35);
-      b.y += (heightOnStage(amongTones(m.pitch)) - b.y) * glide(0.09);
+      b.y += (heightOnStage(amongTones(m.pitch)) * 1.25 + 0.12 - b.y) * glide(0.09);
       b.z += (sings - b.z) * glide(sings > b.z ? 0.1 : 0.35);
-      b.w += (beat - b.w) * glide(0.05);
+      b.w += (beat - b.w) * glide(0.03);
       lean.value += ((m.dt > 0 ? (before - b.x) / m.dt : 0) - lean.value) * glide(0.2);
 
       renderer.compute(move);
