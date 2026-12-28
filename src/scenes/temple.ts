@@ -8,6 +8,10 @@ import type { Scene, SceneFactory } from './scene';
 
 /** How fast a beat's light runs down the halls, in units a second. */
 const PULSE = 2.6;
+/** The halls repeat every two units and their colours every hundred, so after this far the way can start again unseen. */
+const ROUND = 200;
+/** Panels in one unit of wall. */
+const TILES = 9;
 
 /**
  * Halls cut from halls cut from halls: a sponge with a third taken out of every cube, forever. Each smaller size of
@@ -95,10 +99,11 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const voice = u.heardSoftly(level.mul(0.75).add(0.05), age).toVar();
     c.addAssign(turnHue(u.palette(0.82), level.mul(1.4).sub(0.5)).mul(line).mul(square(voice).mul(2.1).add(0.07)));
     // Panels in the great halls light up with the notes that passed them.
-    const tile = floor(at.mul(9)).toVar();
+    const tile = floor(at.mul(TILES)).toVar();
+    tile.z.assign(floor(mod(tile.z.add(0.5), ROUND * TILES))); // from the middle of a tile, so rounding cannot pick its neighbour
     const pick = fract(sin(dot(tile, vec3(12.9, 78.2, 37.7))).mul(4375.5));
     const panel = smoothstep(0.75, 0.8, pick).mul(level.lessThan(0.1).select(1, 0));
-    const inTile = abs(fract(at.mul(9)).sub(0.5));
+    const inTile = abs(fract(at.mul(TILES)).sub(0.5));
     const face = smoothstep(0.44, 0.36, max(inTile.x.mul(float(1).sub(abs(n.x))), max(inTile.y.mul(float(1).sub(abs(n.y))), inTile.z.mul(float(1).sub(abs(n.z))))));
     c.addAssign(cycle(u, pick.mul(5)).mul(panel).mul(face).mul(square(u.heardSoftly(fract(pick.mul(17)).mul(0.8), age))).mul(1.4));
     c.addAssign(u.palette(0.95).mul(pow(max(dot(reflect(ray, n), forward), 0), 18)).mul(open).mul(0.12));
@@ -124,8 +129,7 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
-      // The halls repeat every two units, so the way can be as long as it likes.
-      z = (z + m.dt * (0.22 + 0.4 * m.intensity + 0.35 * m.drop) * (0.4 + 0.6 * calm)) % 200;
+      z = (z + m.dt * (0.22 + 0.4 * m.intensity + 0.35 * m.drop) * (0.4 + 0.6 * calm)) % ROUND;
       wander += m.dt * (0.14 + 0.2 * m.intensity) * calm;
       const x = Math.sin(wander * 0.9) * 0.13;
       const y = Math.sin(wander * 0.63 + 1) * 0.1;
