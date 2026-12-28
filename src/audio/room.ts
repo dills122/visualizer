@@ -1,6 +1,7 @@
 import { PowerSpectrum } from './fft';
 
-const SIZE = 2048;
+/** Seconds of sound that are looked at in one go. */
+const PIECE = 0.046;
 const BANDS = 16;
 const LOW_HZ = 150;
 const HIGH_HZ = 8000;
@@ -9,7 +10,7 @@ const SMOOTH = 0.05;
 const SPAN = 1.5;
 /**
  * How far the bands swing, in dB, once something is heard, and below which nothing is. Fans and traffic measure 1.0 to
- * 1.3 at any level, since all noise ripples alike. Music measures 1.5 even when it is only 5 dB above them.
+ * 1.4 at any level, since all noise ripples alike. Music measures 1.5 even when it is only 5 dB above them.
  */
 const STIRRING = 1.45;
 const STILL = 1.35;
@@ -29,8 +30,8 @@ export class Room {
   /** Whether it has gone on for long enough to be music. */
   music = false;
 
-  private readonly spectrum = new PowerSpectrum(SIZE);
-  private readonly ring = new Float32Array(SIZE);
+  private readonly spectrum: PowerSpectrum;
+  private readonly piece: Float32Array;
   private readonly edges: number[];
   private readonly smooth = new Float32Array(BANDS);
   private readonly blend: number;
@@ -43,9 +44,12 @@ export class Room {
   private centred = 0;
 
   constructor(sampleRate: number) {
-    this.edges = Array.from({ length: BANDS + 1 }, (_, i) => Math.round((LOW_HZ * (HIGH_HZ / LOW_HZ) ** (i / BANDS) * SIZE) / sampleRate));
-    this.blend = 1 - Math.exp(-SIZE / sampleRate / SMOOTH);
-    this.span = Math.round((SPAN * sampleRate) / SIZE);
+    const size = 2 ** Math.round(Math.log2(PIECE * sampleRate));
+    this.spectrum = new PowerSpectrum(size);
+    this.piece = new Float32Array(size);
+    this.edges = Array.from({ length: BANDS + 1 }, (_, i) => Math.round((LOW_HZ * (HIGH_HZ / LOW_HZ) ** (i / BANDS) * size) / sampleRate));
+    this.blend = 1 - Math.exp(-size / sampleRate / SMOOTH);
+    this.span = Math.round((SPAN * sampleRate) / size);
   }
 
   /** Listens to a block that starts at `time`, and returns it as loud as a file and without any offset from zero. */
@@ -54,9 +58,12 @@ export class Room {
     for (let i = 0; i < mono.length; i++) {
       this.centred = mono[i] - this.before + 0.997 * this.centred;
       this.before = mono[i];
-      this.ring[this.count % SIZE] = this.centred;
+      this.piece[this.count++] = this.centred;
       out[i] = GAIN * this.centred;
-      if (++this.count % SIZE === 0) this.judge(this.swing(), time);
+      if (this.count === this.piece.length) {
+        this.count = 0;
+        this.judge(this.swing(), time);
+      }
     }
     return out;
   }
@@ -78,7 +85,7 @@ export class Room {
 
   /** How far the average band has strayed from its own average lately, in dB. */
   private swing(): number {
-    const power = this.spectrum.compute(this.ring, 0);
+    const power = this.spectrum.compute(this.piece, 0);
     this.recent.push(Array.from(this.smooth, (_, b) => {
       let sum = 0;
       for (let k = this.edges[b]; k < this.edges[b + 1]; k++) sum += power[k];

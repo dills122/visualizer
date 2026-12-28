@@ -9,8 +9,8 @@ const still = (seconds: number) => new Float32Array(Math.round(seconds * RATE));
 const bpm = (f: FeatureFrame) => 60 / f.beat.period;
 
 /** Listens the way the page does through a microphone. */
-function listening() {
-  const live = new LiveAnalyzer(RATE);
+function listening(rate = RATE) {
+  const live = new LiveAnalyzer(rate);
   const frames: FeatureFrame[] = [];
   const told: [string, number][] = [];
   live.onChange = (what, time) => told.push([what, time]);
@@ -19,7 +19,7 @@ function listening() {
   const feed = (samples: Float32Array) => {
     for (let i = 0; i + BLOCK <= samples.length; i += BLOCK) {
       frames.push(...live.process(samples.slice(i, i + BLOCK), clock));
-      clock += BLOCK / RATE;
+      clock += BLOCK / rate;
     }
   };
   return { live, frames, told, feed, what: () => told.map(([what]) => what) };
@@ -30,7 +30,13 @@ describe('telling music from the noise of a room', () => {
     const s = listening();
     s.feed(roomNoise(40, db));
     expect(s.told).toEqual([]);
-    expect(s.frames.length).toBeLessThan(86);
+    expect(s.frames).toEqual([]);
+  });
+
+  test.each([16000, 48000, 96000])('nor whatever the microphone or the sound card is set to (%i Hz)', (rate) => {
+    const s = listening(rate);
+    s.feed(roomNoise(120, -60));
+    expect(s.frames).toEqual([]);
   });
 
   test('nor is a microphone that is switched off', () => {

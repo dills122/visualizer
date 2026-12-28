@@ -17,13 +17,14 @@ sharing the entire screen with its sound lets it follow a music app as well.
 
 ## Or from the room, through the microphone
 
-In every current browser, on phones too, choose “use the microphone” and put the device where it can hear the music. Anything
-plugged into the computer works as well, such as an audio interface or a mixer: with several inputs, the page lists them
-under the title.
+This needs no particular browser, and is offered on phones too. Choose “use the microphone” and put the device where it can
+hear the music. Anything plugged into the computer works as well, such as an audio interface or a mixer: with several inputs,
+the page lists them under the title.
 
 The page says so for as long as the microphone is on, and the stop button turns it off. It records nothing, sends nothing,
-and never plays back what it hears. It waits through the noise of a quiet room until there is something to follow. It
-cannot tell talk from music, and takes one chord held for more than about four seconds for the noise of a fan.
+and never plays back what it hears. It waits through the noise of a quiet room until there is something to follow. It cannot
+tell talk from music, though talk has no beat for it to find, and hides that of the music if it is louder. One chord held for
+more than about four seconds sounds like a fan to it.
 
 ## The scenes
 
