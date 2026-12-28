@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, floor, fract, max, min, mix, mod, normalize, pow, reflect, sin, smoothstep, square, step, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Break, Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, floor, fract, max, min, mix, mod, normalize, pow, reflect, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -111,8 +111,6 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const inTile = abs(fract(at.mul(TILES)).sub(0.5));
     const face = smoothstep(0.44, 0.36, max(inTile.x.mul(float(1).sub(abs(n.x))), max(inTile.y.mul(float(1).sub(abs(n.y))), inTile.z.mul(float(1).sub(abs(n.z))))));
     c.addAssign(cycle(u, pick.mul(5)).mul(panel).mul(face).mul(square(u.heardSoftly(fract(pick.mul(17)).mul(0.8), age))).mul(1.4));
-    // Every new note lights a few of them.
-    c.addAssign(singerColour(u).mul(panel).mul(face).mul(step(0.6, fract(pick.mul(41)))).mul(tune.justNow).mul(exp(travelled.mul(-0.6))));
     c.addAssign(u.palette(0.95).mul(pow(max(dot(reflect(ray, n), forward), 0), 18)).mul(open).mul(0.12));
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(2.6).add(0.12)); // deep shadows, bright edges
 
@@ -144,7 +142,7 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       tune.hear(m);
       const calm = u.motion.value;
-      z = (z + m.dt * (0.22 + 0.4 * m.intensity + 0.35 * m.drop + 0.2 * tune.strength + 0.6 * tune.struck) * (0.4 + 0.6 * calm)) % ROUND;
+      z = (z + m.dt * (0.22 + 0.4 * m.intensity + 0.35 * m.drop + 0.1 * tune.strength + 0.3 * tune.struck) * (0.4 + 0.6 * calm)) % ROUND;
       wander += m.dt * (0.14 + 0.2 * m.intensity) * calm;
       const x = Math.sin(wander * 0.9) * 0.13;
       const y = Math.sin(wander * 0.63 + 1) * 0.1;
@@ -152,7 +150,7 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
       facing.value.set(Math.sin(wander * 0.71) * 0.42, Math.sin(wander * 0.47) * 0.26, 1);
       lean.value = Math.sin(wander * 0.4) * 0.8;
       turns.forEach((t, i) => {
-        const a = Math.sin(wander * (0.5 + i * 0.17) + i * 2) * (0.1 + 0.16 * i) + (0.05 * m.bass + tune.height * 0.05 * i) * calm;
+        const a = Math.sin(wander * (0.5 + i * 0.17) + i * 2) * (0.1 + 0.16 * i) + (0.05 * m.bass + tune.height * 0.03 * i) * calm;
         t.value.set(Math.sin(a), Math.cos(a));
       });
       wide.value += (1 + 0.12 * m.intensity + 0.3 * m.drop - wide.value) * (1 - Math.exp(-m.dt * 2));
