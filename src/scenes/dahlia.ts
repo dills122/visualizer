@@ -48,23 +48,23 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const voice = u.heardSoftly(chance.mul(0.7).add(0.2), out.mul(0.6));
   const swing = kick.mul(0.22);
 
-  // The singer is a ring of petals that stand up and change colour: near the heart for a high tune, out at the rim for
+  // The singer is a ring of petals that lift a little and change colour: near the heart for a high tune, out at the rim for
   // a low one, and broader the more strongly it is sung. Each note sends a thinner ring outward from there.
   const sungAt = uniform(0.5);
   const sungBy = uniform(0);
   /** Where the ring let go by the last note has got to, and how much of it is left. */
   const shed = uniform(new Vector2(2, 0));
-  const singing = exp(square(out.sub(sungAt).div(sungBy.mul(0.05).add(0.035).mul(sungAt.mul(-0.55).add(1.15)))).negate()).mul(sungBy)
-    .add(exp(square(out.sub(shed.x).div(0.03)).negate()).mul(shed.y)).min(1.2);
+  const raised = exp(square(out.sub(sungAt).div(sungBy.mul(0.05).add(0.035).mul(sungAt.mul(-0.55).add(1.15)))).negate()).mul(sungBy);
+  const singing = raised.add(exp(square(out.sub(shed.x).div(0.03)).negate()).mul(shed.y)).min(1.2);
 
   const radial = vec3(cos(angle), 0, sin(angle));
   const sideways = vec3(sin(angle).negate(), 0, cos(angle));
   // From a closed bud at the heart to flat petals at the rim.
-  const lift = mix(2.7, 0.08, smoothstep(0, 1, pow(out, mix(2.4, 0.58, open)))).add(swing.mul(out.add(0.25)).mul(u.motion)).add(singing.mul(u.motion).mul(0.95));
+  const lift = mix(2.7, 0.08, smoothstep(0, 1, pow(out, mix(2.4, 0.58, open)))).add(swing.mul(out.add(0.25)).mul(u.motion)).add(raised.mul(u.motion).mul(0.2));
   const alongDirection = radial.mul(cos(lift)).add(vec3(0, 1, 0).mul(sin(lift)));
   const faceDirection = vec3(0, 1, 0).mul(cos(lift)).sub(radial.mul(sin(lift)));
   const base = radial.mul(out.mul(RADIUS)).add(vec3(0, 1, 0).mul(float(1).sub(out.mul(out)).mul(DOME)));
-  const size = mix(0.4, 1.35, smoothstep(0, 0.7, out)).mul(kick.mul(0.08).add(voice.mul(0.06)).add(0.92)).mul(smoothstep(0, 0.02, age)).mul(singing.mul(0.22).add(1));
+  const size = mix(0.4, 1.35, smoothstep(0, 0.7, out)).mul(kick.mul(0.08).add(voice.mul(0.06)).add(0.92)).mul(smoothstep(0, 0.02, age)).mul(raised.mul(0.14).add(1));
 
   const petal = (s: Node, t: Node): Node => {
     // Broad toward the end, then rounding quickly to a small point.
@@ -122,8 +122,12 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const tip = smoothstep(0.35, 1, vAlong);
     colour.addAssign(u.palette(0.74).mul(pow(vKick, 3)).mul(tip).mul(u.intensity.mul(0.9).add(0.25)));
     colour.addAssign(u.palette(0.9).mul(pow(vVoice, 4)).mul(pow(vAlong, 5)).mul(1.4));
-    const song = turnHue(u.palette(vAlong.mul(0.4).add(0.46)), 1.9).mul(pow(vAlong, 1.6)).mul(diffuse.mul(0.75).add(0.2)).toVar();
-    return mix(colour.mul(u.intensity.mul(0.45).add(0.55)), song, smoothstep(0.05, 0.6, vSinging).mul(0.92));
+    // The singer's petals change their hue and not their brightness: a ring that lit up as it moved would flash.
+    const usual = colour.mul(u.intensity.mul(0.45).add(0.55)).toVar();
+    const light = vec3(0.2126, 0.7152, 0.0722);
+    const turned = turnHue(usual, 2.1).toVar();
+    const song = turned.mul(dot(usual, light).div(max(dot(turned, light), 1e-3)).min(2)).toVar();
+    return mix(usual, song, smoothstep(0.05, 0.6, vSinging).mul(0.92));
   })();
 
   const mesh = new InstancedMesh(petalGrid(6, 9), material, count);
@@ -158,13 +162,13 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       started = true;
 
       const calm = u.motion.value;
-      const follow = 1 - Math.exp(-m.dt / 0.09);
-      sungAt.value += (0.8 - 0.62 * m.pitch - sungAt.value) * follow;
+      const follow = 1 - Math.exp(-m.dt / 0.4);
+      sungAt.value += (0.64 - 0.47 * m.pitch - sungAt.value) * follow;
       sungBy.value += (Math.min(1, m.lead * 1.35) - sungBy.value) * follow;
       since += m.dt;
-      if (m.note > lastNote + 0.2 && since > 0.15) {
+      if (m.note > lastNote + 0.2 && since > 0.45) {
         since = 0;
-        shed.value.set(sungAt.value, Math.min(1, m.lead * 1.35));
+        shed.value.set(sungAt.value, 0.6 * Math.min(1, m.lead * 1.35));
       }
       lastNote = m.note;
       shed.value.x = Math.min(2, shed.value.x + m.dt * 0.7);
