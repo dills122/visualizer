@@ -18,6 +18,10 @@ const TUNE = 1.7;
 const SINGERS = 0.13;
 /** How far the tune turns each part of the recipe. */
 const SWAY = [0.2, -0.3, 0.38];
+/** How far it moves the balance between the two bends of each part. */
+const LEAN = 0.3;
+/** Seconds a note takes from the middle of the fire to its edge, or thereabouts. */
+const OUTWARDS = 0.5;
 
 /** Ways to bend the plane, from Scott Draves's list. `coin` is 0 or 1 at random. */
 const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
@@ -39,6 +43,8 @@ const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
  * Fractal flames, the pictures of Electric Sheep: hundreds of thousands of points, each thrown over and over
  * through one of three bends of the plane chosen by chance. Where they land most often burns brightest.
  * What is sung is a whip of fire from the middle, that swings with the pitch. The bends then copy it like all else.
+ * The whole fire follows it: low and high notes have their own colours and their own balance of the bends. It gathers
+ * around whoever sings, and opens with every syllable.
  */
 export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
@@ -63,6 +69,10 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** Where the whip points, and how many there are. */
   const whip = uniform(0);
   const arms = uniform(2);
+  /** What is sung now, -1 for low to 1 for high, which turns every colour of the fire. */
+  const tint = uniform(0);
+  /** How far whoever sings has hold of the fire. */
+  const hold = uniform(0);
 
   const bend = Fn(([kind, point, coin]: Node[]) => {
     const p = vec2(point).toVar();
@@ -120,7 +130,13 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const dots = new NodeMaterial();
   const landed = states.toAttribute();
   dots.vertexNode = Fn(() => {
-    const p = landed.xy;
+    // Whoever sings gathers the fire around the middle and twists it with the pitch. Every syllable opens it again.
+    // All of this runs outwards, so that the last few notes are in the fire at once.
+    const far = length(landed.xy);
+    const sung = tune.at(far.mul(OUTWARDS).min(2));
+    const wrung = sung.y.mul(sung.x).mul(hold).mul(far.mul(1.6).min(1)).mul(0.8);
+    const wide = float(1).sub(sung.x.mul(hold).mul(0.24)).add(sung.w.mul(hold).mul(0.5));
+    const p = vec2(landed.x.mul(cos(wrung)).sub(landed.y.mul(sin(wrung))), landed.x.mul(sin(wrung)).add(landed.y.mul(cos(wrung)))).mul(wide);
     const spun = vec2(p.x.mul(cos(turn)).sub(p.y.mul(sin(turn))), p.x.mul(sin(turn)).add(p.y.mul(cos(turn)))).mul(zoom);
     const corner = positionGeometry.xy.mul(1.25).div(vec2(u.resolution)).mul(2);
     return vec4(spun.div(vec2(u.aspect, 1)).add(corner), 0, 1);
@@ -159,10 +175,14 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const much = here.x.div(usual);
     const light = log(much.mul(2.2).add(1)).div(Math.log(140)).toVar();
     const c = here.y.div(max(here.x, 1e-4)).toVar();
-    const hue = c.mul(0.62).add(0.3);
+    const hue = c.mul(0.62).add(0.3).add(tint.mul(0.12)).clamp(0, 1);
     const sung = here.z.div(max(here.x, 1e-4)).toVar();
-    const colour = turnHue(u.palette(hue), c.sub(0.5).mul(1.1).add(sin(u.flow.angle(0.1)).mul(0.25))).toVar();
+    const colour = turnHue(u.palette(hue), tint.mul(0.9).add(c.sub(0.5).mul(1.1)).add(sin(u.flow.angle(0.1)).mul(0.25))).toVar();
     colour.assign(mix(colour, singerColour(u), sung.min(1)));
+    // Every syllable runs out through the fire as a wave of heat, from one filament to the next.
+    const outwards = length(at.sub(0.5).mul(vec2(u.aspect, 1))).mul(2).div(zoom).mul(0.25);
+    const heat = tune.at(outwards.add(c.mul(0.45)).min(2)).w.toVar();
+    colour.assign(mix(colour, u.palette(1), heat.mul(0.2)).mul(heat.mul(0.75).add(1)));
     const burn = u.palette(0.97).mul(pow(max(light, 0), 4)).mul(0.8);
     const back = u.palette(smoothstep(0.8, 0, length(at.sub(0.5).mul(vec2(u.aspect, 1)))).mul(0.12)).mul(0.5);
     return vec4(back.add(colour.mul(pow(max(light, 0), 1.35)).mul(u.level.mul(0.35).add(1.3)).mul(sung.min(1).mul(0.5).add(1))).add(burn), 1);
@@ -193,6 +213,8 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       tune.hear(m);
       spin += m.dt * (0.1 + 0.32 * m.intensity + 0.6 * m.drop + 0.4 * tune.strength) * u.motion.value;
       const heard = [m.bass, m.mid, m.high];
+      tint.value = tune.height * tune.sure;
+      hold.value = tune.sure * u.motion.value;
       whip.value = (-spin * 0.2) % TAU;
       arms.value = Math.max(2, now.fold);
       parts.forEach((part, i) => {
@@ -202,8 +224,9 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const grow = 1 + (0.05 * m.beatPulse + 0.12 * tune.struck) * u.motion.value;
         const [s, t] = [Math.sin(swing) * grow, Math.cos(swing) * grow];
         part.move.value.set(a * t + b * s, b * t - a * s, c, d * t + e * s, e * t - d * s, f, 0, 0, 1);
-        const [, , , , , , fromA, fromB, share] = old.parts[i];
-        const [, , , , , , toA, toB, share2] = now.parts[i];
+        const [, , , , , , fromA, fromB, was] = old.parts[i];
+        const [, , , , , , toA, toB, is] = now.parts[i];
+        const [share, share2] = [was, is].map((one) => Math.min(1, Math.max(0, one + tune.height * tune.sure * LEAN * (i % 2 ? -1 : 1) * u.motion.value)));
         part.bends.value.set(toA, toB, fromA, fromB);
         part.shares.value.set(share2 * k, (1 - share2) * k, share * (1 - k), (1 - share) * (1 - k));
       });
