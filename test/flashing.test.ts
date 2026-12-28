@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ACROSS, DOWN, flashingArea, type LightFrame } from '../tools/flashing';
+import { ACROSS, DOWN, flashingArea, redFlashingArea, type LightFrame, type RedFrame } from '../tools/flashing';
 
 /** Five seconds at 30 fps; `light` gives the luminance of a cell at a time. */
 const film = (light: (t: number, x: number, y: number) => number): LightFrame[] =>
@@ -40,5 +40,41 @@ describe('measuring flashes', () => {
   test('scattered points that twinkle in their own time are allowed', () => {
     const random = (x: number, y: number) => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
     expect(flashingArea(film((t, x, y) => (random(x, y) < 0.3 ? pulse(t + random(y, x) * 3, 3.5 + random(x + 7, y)) : 0.1)))).toBeLessThan(LIMIT);
+  });
+});
+
+describe('measuring red flashes, which are riskier than others', () => {
+  type Rgb = [number, number, number];
+  /** `colour` gives the light of a cell at a time, from 0 to 1. */
+  const redFilm = (colour: (t: number, x: number) => Rgb): RedFrame[] =>
+    Array.from({ length: 150 }, (_, i) => [i / 30, Array.from({ length: ACROSS * DOWN }, (_, c) => colour(i / 30, c % ACROSS))]);
+  const swing = (t: number, hz: number, a: Rgb, b: Rgb): Rgb => {
+    const k = 0.5 + 0.5 * Math.sin(t * hz * 2 * Math.PI);
+    return [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as Rgb;
+  };
+  const RED: Rgb = [0.4, 0.01, 0.01];
+
+  test('pure red that comes and goes four times a second fails, though its light hardly changes', () => {
+    const blue: Rgb = [0, 0.04, 0.9];
+    expect(flashingArea(redFilm((t) => swing(t, 4, RED, blue)).map(([t, cells]) => [t, cells.map(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b)]))).toBe(0);
+    expect(redFlashingArea(redFilm((t) => swing(t, 4, RED, blue)))).toBe(1);
+  });
+
+  test('twice a second is allowed', () => {
+    expect(redFlashingArea(redFilm((t) => swing(t, 2, RED, [0, 0, 0])))).toBe(0);
+  });
+
+  test('orange, pink and other mixtures are not that red', () => {
+    for (const colour of [[0.8, 0.3, 0.02], [0.8, 0.1, 0.35], [0.5, 0.5, 0.5]] as Rgb[]) {
+      expect(redFlashingArea(redFilm((t) => swing(t, 5, colour, [0, 0, 0])))).toBe(0);
+    }
+  });
+
+  test('a red that only trembles is allowed', () => {
+    expect(redFlashingArea(redFilm((t) => swing(t, 5, RED, [0.36, 0.01, 0.01])))).toBe(0);
+  });
+
+  test('a small patch is allowed', () => {
+    expect(redFlashingArea(redFilm((t, x) => (x < 2 ? swing(t, 5, RED, [0, 0, 0]) : [0, 0, 0])))).toBeLessThan(LIMIT);
   });
 });

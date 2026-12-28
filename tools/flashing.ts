@@ -1,6 +1,7 @@
 // Measures flashing the way WCAG 2.3.1 describes it: a flash is a rise and a fall of 10% or more in relative
 // luminance where the darker side is below 0.8. More than three a second are allowed only if the area flashing
 // at the same time stays under a quarter of any 10 degrees of view, about a third of the screen each way.
+// The same goes for saturated red coming or going, at any brightness: it takes less of that to set off a seizure.
 
 export const ACROSS = 48;
 export const DOWN = 27;
@@ -10,10 +11,32 @@ const TOGETHER = 0.1;
 
 /** A time, and the luminance of every cell of the picture, row by row. */
 export type LightFrame = [time: number, cells: number[]];
+/** A time, and how much red, green and blue light every cell gives, from 0 to 1. */
+export type RedFrame = [time: number, cells: [r: number, g: number, b: number][]];
+
+interface Turn { t: number; way: 1 | -1 }
 
 /** The largest share of any part of the view that flashes together more than three times in a second. */
 export function flashingArea(film: LightFrame[]): number {
-  const cells = Array.from({ length: ACROSS * DOWN }, (_, c) => turns(film, c));
+  return worstArea(film, Array.from({ length: ACROSS * DOWN }, (_, c) =>
+    turns(film.map(([t, cells]) => [t, cells[c]]), 0.1, (from, to) => Math.min(from, to) < 0.8)));
+}
+
+/** The same for saturated red alone. */
+export function redFlashingArea(film: RedFrame[]): number {
+  return worstArea(film, Array.from({ length: ACROSS * DOWN }, (_, c) => {
+    const pure = new Map<number, boolean>(); // whether a cell was saturated while it was this red
+    const reds = film.map(([t, cells]): [number, number] => {
+      const [r, g, b] = cells[c];
+      const red = Math.max(0, r - g - b);
+      pure.set(red, r >= 0.8 * (r + g + b) && r > 0);
+      return [t, red];
+    });
+    return turns(reds, 20 / 320, (from, to) => pure.get(from)! || pure.get(to)!);
+  }));
+}
+
+function worstArea(film: [time: number, ...unknown[]][], cells: Turn[][]): number {
   let worst = 0;
   for (let y = 0; y + HIGH <= DOWN; y += 3) {
     for (let x = 0; x + WIDE <= ACROSS; x += 4) {
@@ -25,21 +48,20 @@ export function flashingArea(film: LightFrame[]): number {
   return worst;
 }
 
-/** When one cell finished a rise (+1) or a fall (-1). */
-function turns(film: LightFrame[], cell: number): { t: number; way: 1 | -1 }[] {
-  const at: { t: number; way: 1 | -1 }[] = [];
+/** When one cell finished a rise (+1) or a fall (-1) of at least `step`, where such a change `counts`. */
+function turns(values: [time: number, value: number][], step: number, counts: (from: number, to: number) => boolean): Turn[] {
+  const at: Turn[] = [];
   let low = Infinity;
   let high = -Infinity;
   let way = 0;
-  for (const [t, cells] of film) {
-    const v = cells[cell];
+  for (const [t, v] of values) {
     low = Math.min(low, v);
     high = Math.max(high, v);
-    if (way !== -1 && high - v >= 0.1 && v < 0.8) {
+    if (way !== -1 && high - v >= step && counts(high, v)) {
       at.push({ t, way: -1 });
       way = -1;
       low = v;
-    } else if (way !== 1 && v - low >= 0.1 && low < 0.8) {
+    } else if (way !== 1 && v - low >= step && counts(low, v)) {
       at.push({ t, way: 1 });
       way = 1;
       high = v;
@@ -50,7 +72,7 @@ function turns(film: LightFrame[], cell: number): { t: number; way: 1 | -1 }[] {
   return at;
 }
 
-function areaOver(film: LightFrame[], view: { t: number; way: 1 | -1 }[][], atLeast: number): number {
+function areaOver(film: [time: number, ...unknown[]][], view: Turn[][], atLeast: number): number {
   const share = (t: number, way: 1 | -1) =>
     view.filter((cell) => cell.some((e) => e.way === way && e.t <= t && e.t > t - TOGETHER)).length / view.length;
   const moments = film.map(([t]) => ({ t, up: share(t, 1), down: share(t, -1) }));
