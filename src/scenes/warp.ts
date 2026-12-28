@@ -168,7 +168,7 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const sung = u.sung(t.mul(1.5));
       return vec2(singer.sub(t.mul(0.8)), height(sung.y).add(sin(t.mul(16).sub(time.angle(7))).mul(sung.x).mul(0.008)));
     },
-    width: (t) => u.sung(t.mul(1.5)).x.mul(t.oneMinus()).mul(0.022).add(0.002),
+    width: (t) => u.sung(t.mul(1.5)).x.mul(t.oneMinus()).mul(held(u, t.mul(1.5))).mul(0.022).add(0.002),
     light: (t) => {
       const sung = u.sung(t.mul(1.5));
       return voiceColour(sung.y).mul(smoothstep(0.08, 0.5, sung.x)).mul(t.oneMinus()).mul(held(u, t.mul(1.5))).mul(ticks.min(2)).mul(0.6);

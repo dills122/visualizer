@@ -130,7 +130,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const sung = u.sung(t.mul(1.8));
       return vec2(starX.sub(t.mul(0.62)), heightAt(sung.y).mul(0.33).add(sin(t.mul(11).add(u.flow.angle(2))).mul(0.012).mul(t)));
     },
-    width: (t) => u.sung(t.mul(1.8)).x.mul(t.oneMinus()).mul(0.009).add(0.0015),
+    width: (t) => u.sung(t.mul(1.8)).x.mul(t.oneMinus()).mul(held(u, t.mul(1.8))).mul(0.009).add(0.0015),
     light: (t) => {
       const sung = u.sung(t.mul(1.8));
       return u.dye(sung.y.mul(0.9).add(0.1)).mul(smoothstep(0.08, 0.5, sung.x)).mul(square(t.oneMinus())).mul(held(u, t.mul(1.8))).mul(0.6);
