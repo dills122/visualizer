@@ -5,7 +5,7 @@ import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { SWIRL3_ROUND, swirl3 } from '../render/noise';
 import type { Node } from '../render/tsl';
-import { half, melt, type Grid } from './pieces';
+import { HALF, melt, type Grid } from './pieces';
 import { FORMS, Quicksilver, ROOM } from './quicksilver';
 import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
@@ -199,7 +199,7 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
         form: (m.phrase * 2 + Math.floor(m.phraseBeat / 16)) % FORMS, pace: (0.7 + 0.5 * m.intensity) * (0.5 + 0.5 * calm),
       });
       much.fill(0);
-      melt(metal, grid, (at, more) => { much[at] += more; });
+      melt(metal, grid, much);
       // The singer is a drop of another metal, in front of the silver: as high as the tune, as large as it is loud. A small one leaves it
       // with each note.
       const quick = 1 - Math.exp(-m.dt / 0.08);
@@ -236,7 +236,10 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
           if (k > 0) much[(c * grid.up + b) * grid.across + a] += k * k * 0.8;
         }
       }
-      for (let i = 0; i < much.length; i++) packed[i] = half(much[i] * 0.5);
+      for (let i = 0; i < much.length; i++) {
+        const thick = much[i] * 2048;
+        packed[i] = HALF[thick > 4096 ? 4096 : thick | 0];
+      }
       solid.needsUpdate = true;
       const scattered = Math.min(1, metal.loose * 1.7);
       skin.value += (SKIN + (BEADS - SKIN) * scattered - skin.value) * (1 - Math.exp(-m.dt / 0.12));
@@ -248,7 +251,7 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
       eye.value.set(Math.sin(Math.sin(orbit) * 0.5) * far, 0.35 * Math.sin(orbit * 0.7) + 0.12, Math.cos(Math.sin(orbit) * 0.5) * far);
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.5) / columns, (((frame * 3) % 8) / 8 - 0.5) / rows);
-      fresh.value = first ? 1 : afterglow(m.dt, 0.055);
+      fresh.value = first ? 1 : afterglow(m.dt, 0.085);
       first = false;
       canvas.advance(renderer, () => quad.render(renderer));
     },

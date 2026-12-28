@@ -24,6 +24,8 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const magnets = Array.from({ length: MAGNETS }, () => uniform(new Vector3()));
   /** A magnet of the singer's own: where it is, and how tall a spire it draws up. */
   const singer = uniform(new Vector3());
+  /** How slender it is: a low note draws up a broad hill, a high one a needle. */
+  const sharp = uniform(8);
   /** Seconds since the last note, and how strong it was. */
   const noted = uniform(new Vector2(9, 0));
   const lattice = uniform(new Vector2(1, 0));
@@ -49,7 +51,7 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // The voice draws up one smooth spire, ringed like something turned on a lathe, and each note runs out from it.
     const from = p.sub(singer.xy).toVar();
     const off = length(from).toVar();
-    const cone = exp(off.mul(off).mul(-13)).mul(0.72).add(exp(off.mul(-3.4)).mul(0.28)).mul(singer.z).toVar();
+    const cone = exp(off.mul(off).mul(sharp.negate())).mul(0.72).add(exp(off.mul(-3.4)).mul(0.28)).mul(singer.z).toVar();
     const ring = exp(square(off.sub(noted.x.mul(1.9)).div(0.085)).negate()).mul(noted.y).mul(exp(noted.x.mul(-1.7))).mul(0.24);
     return all.div(all.max(0).div(TOP).add(1)).add(cone).add(ring);
   });
@@ -141,7 +143,8 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
       });
       // In front of the others, where it can be seen; quick enough to follow a tune.
       const side = orbit + 0.55 + 0.3 * Math.sin(wander * 0.5);
-      const tall = Math.min(SPIRE, m.lead * (0.16 + 0.95 * m.pitch + 0.34 * m.note)) * (0.4 + 0.6 * calm);
+      const tall = Math.min(SPIRE, m.lead * (0.5 + 0.7 * m.pitch + 0.25 * m.note)) * (0.4 + 0.6 * calm);
+      sharp.value += (3.6 + 12 * m.pitch - sharp.value) * (1 - Math.exp(-m.dt / 0.1));
       singer.value.set(Math.sin(side) * 1.35, Math.cos(side) * 1.35, singer.value.z + (tall - singer.value.z) * (1 - Math.exp(-m.dt / 0.045)));
       noted.value.x = Math.min(9, noted.value.x + m.dt);
       if (m.note > lastNote + 0.2 && noted.value.x > 0.15) noted.value.set(0, m.lead * calm);

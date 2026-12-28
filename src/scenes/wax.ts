@@ -1,4 +1,4 @@
-import { CROWDED, Pieces, half, melt } from './pieces';
+import { CROWDED, HALF, Pieces, half, melt } from './pieces';
 
 /** Half the size of the lamp each way. Seen from above it is an oval. */
 export const TANK = { wide: 2.15, high: 1, deep: 0.62 };
@@ -169,8 +169,8 @@ export class Block {
   private readonly song: Float32Array;
   /** The layer in which the pool ends, for each upright line through the block. Its own glow is where the light starts. */
   private readonly shore: Uint8Array;
-  private beam: Float32Array;
-  private spread: Float32Array;
+  private readonly beam: Float32Array;
+  private readonly spread: Float32Array;
 
   constructor(cell: number) {
     this.across = Math.round((Block.half.x * 2) / cell);
@@ -195,13 +195,9 @@ export class Block {
   }
 
   private pour(from: Wax): void {
-    const { wax, heat } = this;
-    wax.fill(0);
-    heat.fill(0);
-    melt(from, { across: this.across, up: this.up, deep: this.deep, half: Block.half }, (cell, much, i) => {
-      wax[cell] += much;
-      heat[cell] += much * Math.min(1, Math.max(0, from.warm[i]));
-    });
+    this.wax.fill(0);
+    this.heat.fill(0);
+    melt(from, { across: this.across, up: this.up, deep: this.deep, half: Block.half }, this.wax, from.warm, this.heat);
   }
 
   /** Adds the singer's wax, which keeps a mark of its own, so that it can be told from the rest wherever they melt together. */
@@ -258,30 +254,46 @@ export class Block {
     }
   }
 
-  /** Carries the light up through the lamp a layer at a time, a little wider in each. */
+  /** Carries the light up through the lamp a layer at a time, a little wider in each. Plainly written, for speed. */
   private shine(): void {
-    const { across, up, deep, wax, heat, song, data } = this;
+    const { across, up, deep, wax, heat, song, shore, data } = this;
+    const table = HALF;
     const blocked = (7 * Block.half.y * 2) / up;
-    this.beam.fill(1);
+    let { beam, spread } = this;
+    beam.fill(1);
     for (let b = 0; b < up; b++) {
-      const { beam, spread } = this;
       for (let c = 0; c < deep; c++) {
+        const line = c * across;
+        const before = c > 0 ? line - across : line;
+        const after = c < deep - 1 ? line + across : line;
+        const row = (c * up + b) * across;
         for (let a = 0; a < across; a++) {
-          const here = c * across + a;
-          const cell = (c * up + b) * across + a;
-          const near = beam[c * across + Math.max(0, a - 1)] + beam[c * across + Math.min(across - 1, a + 1)]
-            + beam[Math.max(0, c - 1) * across + a] + beam[Math.min(deep - 1, c + 1) * across + a];
-          const light = b <= this.shore[here] ? 1 : beam[here] * 0.6 + near * 0.1;
+          const here = line + a;
+          const cell = row + a;
           const much = wax[cell];
-          spread[here] = light * (1 - Math.min(0.9, b <= this.shore[here] ? 0 : Math.max(0, much - 0.15) * blocked)) + (1 - light) * 0.012;
+          let light = 1;
+          let past = 1;
+          if (b > shore[here]) {
+            const near = beam[a > 0 ? here - 1 : here] + beam[a < across - 1 ? here + 1 : here] + beam[before + a] + beam[after + a];
+            light = beam[here] * 0.6 + near * 0.1;
+            const stopped = much > 0.15 ? (much - 0.15) * blocked : 0;
+            past = light * (1 - (stopped > 0.9 ? 0.9 : stopped)) + (1 - light) * 0.012;
+          }
+          spread[here] = past;
           const o = cell * 4;
-          data[o] = half(much * 0.5);
-          data[o + 1] = half(much > 1e-4 ? heat[cell] / much : 0.5);
-          data[o + 2] = half(light);
-          data[o + 3] = half(song[cell] / Math.max(much, 0.02));
+          // Half floats, looked up: none of these is ever below zero.
+          const thick = much * 2048;
+          data[o] = table[thick > 4096 ? 4096 : thick | 0];
+          const warm = much > 1e-4 ? (heat[cell] / much) * 4096 : 2048;
+          data[o + 1] = table[warm > 4096 ? 4096 : warm < 0 ? 0 : warm | 0];
+          data[o + 2] = table[light > 1 ? 4096 : (light * 4096) | 0];
+          const own = song[cell];
+          data[o + 3] = own === 0 ? 0 : table[own >= much ? 4096 : ((own / much) * 4096) | 0];
         }
       }
-      [this.beam, this.spread] = [spread, beam];
+      const swap = beam;
+      beam = spread;
+      spread = swap;
     }
   }
 }
