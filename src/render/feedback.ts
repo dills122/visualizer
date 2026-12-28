@@ -1,5 +1,5 @@
 import { HalfFloatType, LinearFilter, MirroredRepeatWrapping, RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { Fn, float, floatBitsToUint, select, texture, vec4 } from './tsl';
+import { Fn, float, floatBitsToUint, select, texture, vec2, vec4 } from './tsl';
 import type { Node } from './tsl';
 
 export function pictureTarget(options: ConstructorParameters<typeof RenderTarget>[2] = {}): RenderTarget {
@@ -33,6 +33,12 @@ export class Feedback {
     sample: (at: Node): Node => healed(this.source.sample(at)),
     /** The same at full detail, for loops, vertex shaders and simulations, which cannot tell how close pixels lie. */
     peek: (at: Node): Node => healed(this.source.sample(at).level(0)),
+    /** The mean of four places around, `reach` away to either side and up and down: a small blur, or a smear along one of the two. */
+    soft: (at: Node, reach: Node): Node => {
+      const [x, y] = [vec2(reach).x, vec2(reach).y];
+      const four = [[1, 0.4], [-0.4, 1], [-1, -0.4], [0.4, -1]].map(([i, j]) => this.source.sample(vec2(at).add(vec2(x.mul(i), y.mul(j)))) as Node);
+      return healed(four.reduce((sum, one) => sum.add(one)).mul(0.25));
+    },
   };
 
   constructor(options: ConstructorParameters<typeof RenderTarget>[2] = {}) {

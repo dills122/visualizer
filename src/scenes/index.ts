@@ -1,4 +1,5 @@
 import type { Listing } from '../director';
+import { createAlembic } from './alembic';
 import { createAurora } from './aurora';
 import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
@@ -6,6 +7,7 @@ import { createCoral } from './coral';
 import { createCortex } from './cortex';
 import { createDahlia } from './dahlia';
 import { createDive } from './dive';
+import { createEnsemble } from './ensemble';
 import { createFacet } from './facet';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
@@ -37,6 +39,7 @@ import { createSlime } from './slime';
 import { createSoap } from './soap';
 import { createSwarm } from './swarm';
 import { createTemple } from './temple';
+import { createUndertow } from './undertow';
 import { createWarp } from './warp';
 
 export interface Entry extends Listing {
@@ -66,6 +69,9 @@ export const SCENES: readonly Entry[] = [
   { name: 'scope', group: 'Classics', make: createScope },
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'magnet', group: 'Classics', make: createMagnet },
+  { name: 'ensemble', group: 'Classics', make: createEnsemble },
+  { name: 'undertow', group: 'Classics', make: createUndertow },
+  { name: 'alembic', group: 'Classics', make: createAlembic },
   { name: 'rails', group: 'Classics', make: createRails },
   { name: 'platter', group: 'Classics', make: createPlatter },
   { name: 'marionette', group: 'Classics', make: createMarionette },

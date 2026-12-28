@@ -1,10 +1,11 @@
-import { SPECTRUM_BINS, WAVE_POINTS, type FeatureFrame } from '../audio/types';
+import { SPECTRUM_BINS, TONES, TONE_PARTS, WAVE_POINTS, type FeatureFrame } from '../audio/types';
 import { FlashLimiter } from './flash';
 
 const MAX_STEP = 1 / 20;
 /** Seconds by which a drop may be late and still be shown. */
 const LATE_DROP = 1.5;
 const PHRASE_BEATS = 32;
+const NO_TONES = new Float32Array(TONES * TONE_PARTS);
 /** Seconds a new tempo takes to become exact enough to count by. */
 const SETTLE = 5;
 
@@ -48,6 +49,8 @@ export interface MusicState {
   spectrum: Float32Array;
   /** The sound itself, -1..1. */
   waveform: Float32Array;
+  /** The tones that stand out, and where, as `FeatureFrame` has them. These jump about: nothing here is smoothed. */
+  tones: Float32Array;
 }
 
 export class MusicTracker {
@@ -170,6 +173,7 @@ export class MusicTracker {
     s.intensity = follow(s.intensity, f?.intensity ?? 0, 0.25, 0.6);
     for (let i = 0; i < SPECTRUM_BINS; i++) s.spectrum[i] = follow(s.spectrum[i], f?.spectrum[i] ?? 0, 0.012, 0.16);
     for (let i = 0; i < WAVE_POINTS; i++) s.waveform[i] = follow(s.waveform[i], f?.waveform[i] ?? 0, 0.012, 0.012);
+    s.tones.set(f?.tones ?? NO_TONES);
     // Held for a moment, so one missing kick does not dim the beat.
     this.quietFor = (f?.level ?? 0) > 0.04 ? 0 : this.quietFor + step;
     this.presence = follow(this.presence, this.quietFor < 0.7 ? 1 : 0, 0.05, 0.3);
@@ -267,5 +271,6 @@ function emptyState(): MusicState {
     time: 0, dt: 0, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0, snare: 0, lead: 0, note: 0, pitch: 0.4,
     beatPulse: 0, beatPhase: 0, beatCount: 0, phrase: 0, phraseBeat: 0, bpm: 0, locked: false,
     flow: 0, intensity: 0, drop: 0, flash: 0, spectrum: new Float32Array(SPECTRUM_BINS), waveform: new Float32Array(WAVE_POINTS),
+    tones: new Float32Array(TONES * TONE_PARTS),
   };
 }

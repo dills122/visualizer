@@ -8,7 +8,7 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 160, height: 90 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall')) errors.push(m.text()); });
+page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver Message (OpenGL, Performance')) errors.push(m.text()); });
 await page.route('**/__blank', (r) => r.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }));
 await page.goto(`${server.url}__blank`);
 

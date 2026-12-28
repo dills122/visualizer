@@ -169,7 +169,7 @@ export class Player extends EventTarget {
 
   private async attach({ ctx, analysed }: Graph): Promise<AudioWorkletNode> {
     await ctx.audioWorklet.addModule(workletUrl);
-    const analyzer = new AudioWorkletNode(ctx, 'analyzer');
+    const analyzer = new AudioWorkletNode(ctx, 'analyzer', { channelCount: 2, channelCountMode: 'explicit' }); // whatever comes in, as two sides
     analyzer.port.onmessage = (e: MessageEvent<Report>) => this.hear(e.data);
     analysed.connect(analyzer).connect(ctx.destination); // the analyzer outputs silence; connecting it keeps it running
     if (this.source) analyzer.port.postMessage(this.source.room ? 'listen' : 'follow');

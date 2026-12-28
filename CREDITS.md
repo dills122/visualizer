@@ -27,6 +27,10 @@ The scenes were written for this project, on ideas other people worked out and s
 - Phosphor: [Geiss](https://github.com/geissomatik/geiss) by Ryan Geiss.
 - Scope: superscopes from [Advanced Visualization Studio](https://github.com/grandchild/vis_avs) by Nullsoft.
 - Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group.
+- Ensemble: Synaesthesia by Paul Francis Harrison, for showing where each sound stands. Only the idea, none of its code.
+- Undertow: after G-Force by Andy O'Meara, which was also the first iTunes visualizer, Ambience and Battery in Windows Media
+  Player, Geiss by Ryan Geiss, and Cthugha by Kevin Burfitt.
+- Alembic: after Alchemy in Windows Media Player, with the mirrors of David Brewster's kaleidoscope.
 - Rails: after the presets “Neon Coaster” and “Tokyo Bullet” for Advanced Visualization Studio, and the game Audiosurf
   by Dylan Fitterer, where a song becomes a road.
 - Platter: SoundScope, the picture show hidden in the CD player of Sony's first PlayStation, and Atari's Video Music of 1976
