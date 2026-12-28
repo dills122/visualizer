@@ -1,5 +1,5 @@
-import { DoubleSide, DynamicDrawUsage, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NodeMaterial, PerspectiveCamera, QuadMesh, RenderTarget, Scene as Graph, type WebGPURenderer } from 'three/webgpu';
-import { Fn, atan, attribute, cos, exp, float, floor, fract, length, max, min, mix, positionGeometry, screenUV, sin, smoothstep, square, texture, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
+import { DoubleSide, DynamicDrawUsage, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NodeMaterial, PerspectiveCamera, QuadMesh, RenderTarget, Scene as Graph, Vector2, type WebGPURenderer } from 'three/webgpu';
+import { Fn, atan, attribute, cos, dot, exp, float, floor, fract, length, max, min, mix, positionGeometry, screenUV, sin, smoothstep, square, texture, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
@@ -27,6 +27,8 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const far = quality === 'high' ? 27 : 20;
   const most = quality === 'high' ? 1500 : 1100;
   const curl = uniform(0.01);
+  /** How far the wave of the last kick has run, and how high it still is. */
+  const struck = uniform(new Vector2(60, 0));
   const time = uniform(0);
 
   const geometry = blockShape();
@@ -56,9 +58,9 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   // The singer raises the blocks it touches, further to the right for higher notes, and turns them to gold. They sink
   // again slowly, so its tune stays standing for a while.
   const raised = fract(place.w).div(0.99);
-  // The kick heaves up a ring of blocks in front of the viewer.
-  const heave = u.kick.mul(u.motion).mul(exp(square(away.sub(5).div(2.6)).negate()));
-  const tall = heave.mul(1.1).add(smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.8).add(beat.mul(0.05)).add(0.3)).add(place.z));
+  // The kick is a wave that runs away through the floor. It lifts one ring of blocks after another, never all at once.
+  const heave = struck.y.mul(u.motion).mul(exp(square(away.sub(struck.x).div(1.5)).negate()));
+  const tall = heave.mul(0.8).add(smoothstep(0, 1, raised).mul(2.4).add(square(voice).mul(0.8).add(beat.mul(0.05)).add(0.3)).add(place.z));
 
   material.positionNode = Fn(() => {
     const at = vec2(positionGeometry.x, positionGeometry.y).sub(0.5).mul(0.955).add(0.5).toVar();
@@ -99,7 +101,10 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const wall = u.dye(hue.add(0.2).add(floor(lift.mul(high).mul(3.5)).mul(0.2))).mul(shade).mul(rungs.mul(0.25).add(0.75)).mul(lift.mul(0.55).add(0.45));
     const paint = mix(wall, top, smoothstep(0.5, 0.4, which)).toVar();
     const gilded = gold(within).mul(mix(square(shade).mul(lift.mul(0.6).add(0.4)), float(1.05), smoothstep(0.5, 0.4, which)));
-    paint.assign(mix(paint, gilded, gilt.mul(0.9)));
+    // As bright as the block was, more or less: a voice gilds many of them at once.
+    const light = vec3(0.2126, 0.7152, 0.0722);
+    const near = gilded.mul(dot(paint, light).add(0.05).div(dot(gilded, light).add(0.02)).clamp(0.55, 1.4));
+    paint.assign(mix(paint, near, gilt.mul(0.9)));
     paint.mulAssign(max(paint.r, max(paint.g, paint.b)).mul(1.3).add(0.42)); // deeper darks, brighter lights
     const night = u.dye(0.6).mul(0.06);
     return mix(night, paint, exp(square(distance.div(far * 0.62)).negate()));
@@ -133,6 +138,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const notes = new Notes();
   const snares = new Snares();
   let reach = 1.5;
+  let lastKick = 0;
   let ahead = 0;
   let shifted = 0;
   let due = 0;
@@ -157,6 +163,9 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       ahead += m.dt * (0.2 + 0.24 * m.intensity + 0.08 * m.level + 0.8 * m.drop) * calm;
       wander = (wander + m.dt * (0.18 + 0.2 * m.intensity) * calm) % (Math.PI * 200);
       time.value = wander;
+      if (m.kick > lastKick + 0.25 && struck.value.x > 7) struck.value.set(1.5, m.kick);
+      else struck.value.set(Math.min(60, struck.value.x + m.dt * 21), struck.value.y * Math.exp(-m.dt * 2.2));
+      lastKick = m.kick;
       // A new note strikes a wider patch than one that is held.
       reach = notes.begins(m) ? 2.6 : 1.5 + (reach - 1.5) * Math.exp(-m.dt * 5);
       const voice = Math.min(1, m.lead * 1.5);

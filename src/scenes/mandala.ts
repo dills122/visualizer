@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, atan, cos, exp, float, floor, fract, int, length, log, max, min, mix, pow, sin, smoothstep, step, uniform, uniformArray, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, abs, atan, cos, dot, exp, float, floor, fract, int, length, log, max, min, mix, pow, sin, smoothstep, step, uniform, uniformArray, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { kicked } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
@@ -111,7 +111,10 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
       const gem = u.dye(k.x.add(2.5).mul(0.2)).mul(beat.mul(1.1).add(0.35)).mul(smoothstep(0.3, 0, jewel).mul(0.8).add(0.5));
       paint.assign(mix(paint, u.palette(0.05), smoothstep(0.31, 0.29, jewel)));
       paint.assign(mix(paint, gem, smoothstep(0.24, 0.22, jewel)));
-      const gilt = gold(smoothstep(0, 1, within)).mul(0.95).mul(vein.mul(0.3).oneMinus());
+      // Gold as bright as what it lies over, since a voice changes its petals many times a second.
+      const metal = gold(smoothstep(0, 1, within)).toVar();
+      const light = vec3(0.2126, 0.7152, 0.0722);
+      const gilt = metal.mul(dot(paint, light).div(dot(metal, light)).clamp(0.6, 1.25)).mul(vein.mul(0.3).oneMinus());
       paint.assign(mix(paint, gilt, chosen.mul(1.25).add(gust.mul(0.35)).min(0.9).mul(jewel.greaterThan(0.31).select(1, 0.2))));
       // Lit from the middle: a petal is bright at the tip and dark where it goes under the next ring.
       paint.mulAssign(h.mul(0.8).add(0.36)).mulAssign(beat.mul(0.22).add(0.86));
@@ -167,7 +170,7 @@ export const createMandala: SceneFactory = ({ uniforms: u, quality }): Scene => 
       growth.value += m.dt * (0.22 + 0.4 * m.level + 0.28 * m.intensity + 2.6 * m.drop) * calm;
       // A new note opens a new ring in the middle, quickly but not at once.
       since.value = notes.begins(m) ? 0 : Math.min(9, since.value + m.dt);
-      if (since.value === 0) pushed += 0.24 * calm;
+      if (since.value === 0) pushed += 0.14 * calm;
       const push = pushed * (1 - Math.exp(-m.dt * 7));
       pushed -= push;
       growth.value += push;
