@@ -52,6 +52,12 @@ export const createSilk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const sent = uniform(new Vector2(HEAD, 0));
   const kind = float(instanceIndex);
   const isSung = kind.greaterThan(SUNG - 0.5);
+  const LIGHT = vec3(0.2126, 0.7152, 0.0722);
+  /** A colour, always equally bright. */
+  const evenly = (colour: Node): Node => {
+    const c = colour.add(0.015).toVar();
+    return c.mul(float(0.35).div(dot(c, LIGHT))).min(1.4);
+  };
   /** One value for each ribbon. */
   const each = (...values: number[]): Node => select(kind.lessThan(0.5), values[0], select(kind.lessThan(1.5), values[1], values[2]));
   const turnBy = (rate: number): Node => u.clock.angle(rate);
@@ -86,7 +92,7 @@ export const createSilk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       .add(sin(bend.mul(2.3).add(x.mul(0.9)).sub(turnBy(0.37))).mul(0.095))
       .add(sin(bend.mul(4.7).sub(x.mul(1.6)).add(turnBy(0.43))).mul(0.034)).mul(breath.mul(1.3).add(0.75));
     // A snare runs through the threads as a shiver.
-    const shiver = sin(x.mul(9).add(t.mul(3))).mul(u.snare).mul(u.motion).mul(0.012);
+    const shiver = sin(x.mul(9).add(t.mul(3))).mul(u.snare).mul(u.motion).mul(0.006);
     const [c, k] = [cos(roll), sin(roll)];
     const off = deep.add(shiver).toVar();
     const over = t.mul(wide).toVar();
@@ -133,7 +139,8 @@ export const createSilk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const cloth = mix(shot, warp, smoothstep(0.1, 0.9, facing)).toVar();
     const strong = smoothstep(0, 0.4, vTune.x).mul(smoothstep(SUNG - 0.6, SUNG - 0.4, vKind)).toVar();
     // The singer's ribbon takes the singer's colour wherever it was sung, and gleams more there.
-    const voice = u.dye(hue).add(0.02);
+    // It is as light as any other, or a change of colour would be a flash.
+    const voice = evenly(u.dye(hue)).toVar();
     cloth.assign(mix(cloth, voice, strong.mul(0.85)));
     const lit = pow(dot(n, key).abs(), 1.7).mul(0.85).add(0.07).toVar();
     // Seen edge-on there is more cloth in the way.
@@ -142,8 +149,8 @@ export const createSilk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const weave = sin(vPlace.y.mul(420)).mul(sin(vPlace.x.mul(900))).mul(0.03).add(1);
     const colour = cloth.mul(lit).mul(dense.mul(1.15).add(0.1)).mul(weave).toVar();
     colour.addAssign(cloth.mul(1.15).add(0.07).mul(sheen).mul(dense.mul(0.6).add(0.4)).mul(strong.mul(0.45).add(0.85)));
-    const passing = exp(square(vPlace.x.mul(LONG).sub(sent.x).add(vPlace.y.mul(0.35)).div(0.55)).negate()).mul(sent.y).mul(smoothstep(SUNG - 0.6, SUNG - 0.4, vKind));
-    colour.addAssign(voice.add(0.12).mul(passing).mul(dense).mul(sheen.add(0.25)).mul(1.1));
+    const passing = exp(square(vPlace.x.mul(LONG).sub(sent.x).add(vPlace.y.mul(0.35)).div(0.95)).negate()).mul(sent.y).mul(smoothstep(SUNG - 0.6, SUNG - 0.4, vKind));
+    colour.addAssign(voice.add(0.12).mul(passing).mul(dense).mul(sheen.add(0.25)).mul(0.4));
     // The others step back while somebody sings.
     colour.mulAssign(select(vKind.greaterThan(SUNG - 0.5), 1, sings.mul(-0.42).add(1)));
     colour.addAssign(cloth.mul(hem).mul(0.35));
@@ -190,16 +197,14 @@ export const createSilk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const wall = u.palette(p.y.div(shine).clamp(0, 1).mul(0.17).add(0.04)).mul(glow.mul(0.3).add(0.12)).mul(p.y.div(shine).clamp(0, 1).mul(0.9).add(0.35)).toVar();
     const low = vec2(p.x.add(sin(p.y.mul(150)).mul(0.0015)), p.y);
     const soft = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((i) => mirror.picture.sample(low.add(vec2(0, down.max(0).mul(0.013 * i)))).rgb).reduce((a, b) => a.add(b)).div(6);
-    const light = vec3(0.2126, 0.7152, 0.0722);
-    const voice = u.dye(hue).add(0.03).toVar();
-    wall.assign(mix(wall, voice.mul(dot(wall, light).div(dot(voice, light))), sings.mul(0.75)));
+    wall.assign(mix(wall, evenly(u.dye(hue)).mul(dot(wall, LIGHT).div(0.35)), sings.mul(0.75)));
     const floor = u.palette(0.14).mul(glow.mul(0.22).add(0.06)).mul(down.max(0).mul(0.8).oneMinus()).add(soft.mul(0.45).mul(exp(down.max(0).mul(-1.5))));
     return vec4(mix(wall, floor, smoothstep(-0.03, 0.03, down)), 1);
   })() as Node;
   const back = new QuadMesh(draw);
 
   const notes = new Notes();
-  const [strength, height] = [new Spring(7), new Spring(8)];
+  const [strength, height] = [new Spring(3.5), new Spring(4.6)];
 
   return {
     name: 'silk',
@@ -207,7 +212,7 @@ export const createSilk: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       const strong = Math.min(1, m.lead * 1.5);
       sings.value += (strong - sings.value) * (1 - Math.exp(-m.dt * (strong > sings.value ? 6 : 1.5)));
-      hue.value += (m.pitch * 0.9 + 0.1 - hue.value) * (1 - Math.exp(-m.dt * 2.5));
+      hue.value += (m.pitch * 0.9 + 0.1 - hue.value) * (1 - Math.exp(-m.dt * 0.9));
       if (notes.begins(m)) sent.value.set(HEAD + 1, strong);
       else sent.value.set(Math.max(-9, sent.value.x - m.dt * 5.5), sent.value.y * Math.exp(-m.dt * 1.1));
       // Nears its limits softly, so that no note leaves the picture.

@@ -1,8 +1,8 @@
 import { AdditiveBlending, HalfFloatType, NodeMaterial, PerspectiveCamera, QuadMesh, Scene as Graph, Sprite, SpriteNodeMaterial, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, atan, cameraViewMatrix, cos, dot, exp, float, floor, fract, hash, instanceIndex, instancedArray, length, max, min, mix, mod, pow, select, sin, smoothstep, sqrt, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, abs, atan, cameraViewMatrix, cos, dot, exp, float, floor, fract, hash, instanceIndex, instancedArray, length, max, min, mix, mod, pow, select, sin, smoothstep, sqrt, square, texture, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
-import { Feedback } from '../render/feedback';
+import { Feedback, afterglow, pictureTarget } from '../render/feedback';
 import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import { Past } from '../render/past';
 import type { Node } from '../render/tsl';
@@ -22,6 +22,8 @@ const LIFE = 4;
 const SHUTTER = 0.034;
 /** Seconds that the geyser gushes. */
 const GUSH = 1.1;
+/** Seconds over which a frame melts into those before. */
+const MELT = 0.075;
 const [PATTERN, SHAPE, LEAN, SINGER] = [0, 1, 2, 3].map((i) => RINGS.length + i);
 
 /**
@@ -299,6 +301,12 @@ export const createCascade: SceneFactory = ({ uniforms: u, quality }): Scene => 
     return vec4(mix(night, floorLight, horizon), 1);
   })() as Node;
   const drawQuad = new QuadMesh(draw);
+  // Single drops glitter. Each frame melts into the last few, which turns them into threads of water.
+  const sharp = pictureTarget();
+  const share = uniform(1);
+  const melt = new NodeMaterial();
+  melt.fragmentNode = Fn(() => vec4(mix(canvas.picture.sample(uv()).rgb, (texture(sharp.texture) as Node).sample(uv()).rgb.min(6), share), 1))() as Node;
+  const meltQuad = new QuadMesh(melt);
 
   const camera = new PerspectiveCamera(40, 1, 0.1, 60);
   const pressure = new Pressure();
@@ -373,18 +381,20 @@ export const createCascade: SceneFactory = ({ uniforms: u, quality }): Scene => 
           renderer.autoClear = clear;
         });
       }
+      share.value = first ? 1 : afterglow(m.dt, MELT);
       first = false;
       mirror.advance(renderer, () => {
         side.value = -1;
         renderer.render(graph, camera);
         side.value = 1;
       });
-      canvas.advance(renderer, () => {
-        drawQuad.render(renderer);
-        renderer.autoClear = false;
-        renderer.render(graph, camera);
-        renderer.autoClear = clear;
-      });
+      renderer.setRenderTarget(sharp);
+      drawQuad.render(renderer);
+      renderer.autoClear = false;
+      renderer.render(graph, camera);
+      renderer.autoClear = clear;
+      renderer.setRenderTarget(null);
+      canvas.advance(renderer, () => meltQuad.render(renderer));
     },
     restart() {
       first = true;
@@ -392,12 +402,13 @@ export const createCascade: SceneFactory = ({ uniforms: u, quality }): Scene => 
     },
     resize(width: number, height: number) {
       canvas.fit(width, height, height);
+      sharp.setSize(width, height);
       mirror.fit(width, height, Math.round(height * 0.5));
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     },
     dispose() {
-      for (const held of [canvas, mirror, pool, past, draw, ripple, mist, veil, cloud, jets, singer, geyser]) held.dispose();
+      for (const held of [canvas, sharp, melt, mirror, pool, past, draw, ripple, mist, veil, cloud, jets, singer, geyser]) held.dispose();
       jets.drawn.geometry.dispose(); // which all of them share
     },
   };
