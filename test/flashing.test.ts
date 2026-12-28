@@ -60,6 +60,20 @@ describe('measuring red flashes, which are riskier than others', () => {
     expect(redFlashingArea(redFilm((t) => swing(t, 4, RED, blue)))).toBe(1);
   });
 
+  test('pure red counts too where it grows orange before it is cut off', () => {
+    const pulse: Rgb[] = [[0.1, 0, 0], [0.2, 0.065, 0], [0, 0, 0], [0, 0, 0]];
+    expect(redFlashingArea(redFilm((t) => pulse[Math.floor(((t * 5) % 1) * 4)]))).toBe(1);
+  });
+
+  test('pure red counts however bright it is, unlike white', () => {
+    expect(redFlashingArea(redFilm((t) => swing(t, 5, [1, 0, 0], [0.85, 0, 0])))).toBe(1);
+    expect(flashingArea(redFilm((t) => swing(t, 5, [1, 1, 1], [0.85, 0.85, 0.85])).map(([t, cells]) => [t, cells.map(([r]) => r)]))).toBe(0);
+  });
+
+  test('a red whose hue wavers round the limit is allowed', () => {
+    expect(redFlashingArea(redFilm((t) => swing(t, 5, [0.6, 0.065, 0.065], [0.6, 0.085, 0.085])))).toBe(0);
+  });
+
   test('twice a second is allowed', () => {
     expect(redFlashingArea(redFilm((t) => swing(t, 2, RED, [0, 0, 0])))).toBe(0);
   });
