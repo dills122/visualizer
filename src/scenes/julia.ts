@@ -11,7 +11,7 @@ const TAU = Math.PI * 2;
 /** How far out a point must get to count as gone. Large, so that the picture inside each cell is whole. */
 const ESCAPE = 12;
 /** Seconds of the tune that go once around the ring. */
-const TUNE = 2.4;
+const ONCE = 2.4;
 
 /** Places along the edge of the Mandelbrot set where the Julia set is at its most ornate: turn, and how far outside. */
 const PLACES: [turn: number, out: number][] = [
@@ -53,20 +53,20 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       nearest.assign(min(nearest, r));
       If(n.lessThan(14), () => {
         // The ring of sound, as seen from here.
-        const t = atan(z.y, z.x).div(TAU).add(0.5);
+        const t = atan(z.y, z.x).div(TAU).add(0.5).toVar();
         const away = abs(r.sub(u.waveLoop(t).mul(0.2).mul(u.level.mul(0.6).add(0.5)).add(0.62)));
-        const wide = slope.mul(pixel).mul(1.2).add(0.011);
+        const wide = slope.mul(pixel).mul(1.2).add(0.011).toVar();
         const line = exp(away.div(wide).mul(away.div(wide)).negate()).mul(float(0.011).div(wide).clamp(0, 1));
         sound.addAssign(cycle(u, n.mul(0.11).add(t).add(u.flow.turns(0.05))).mul(line).mul(exp(n.mul(-0.16))));
-      });
-      If(n.lessThan(9), () => {
-        // The thread is drawn at one place on the ring and carried around it from there.
-        const age = fract(atan(z.y, z.x).div(TAU).add(0.25)).toVar();
-        const sung = tune.at(age.mul(TUNE)).toVar();
-        const away = abs(r.sub(sung.y.mul(0.34).add(0.62)));
-        const core = slope.mul(pixel).mul(1.2).add(sung.x.mul(0.018).add(0.004)).add(tune.justNow.mul(exp(age.mul(-9))).mul(0.03)).toVar();
-        const line = exp(square(away.div(core)).negate()).add(exp(away.div(core).mul(-0.9)).mul(0.22)).mul(float(0.026).div(core).clamp(0, 1));
-        thread.addAssign(line.mul(sung.x).mul(age.oneMinus()).mul(exp(n.mul(-0.2))));
+        If(n.lessThan(7), () => {
+          // The thread is drawn at one place on the ring and carried around it from there.
+          const age = fract(t.sub(0.25)).toVar();
+          const sung = tune.at(age.mul(ONCE)).toVar();
+          const off = abs(r.sub(sung.y.mul(0.34).add(0.62)));
+          const core = wide.add(sung.x.mul(0.018).sub(0.007)).add(tune.justNow.mul(exp(age.mul(-9))).mul(0.03)).toVar();
+          const bright = exp(square(off.div(core)).negate()).add(exp(off.div(core).mul(-0.9)).mul(0.22)).mul(float(0.026).div(core).clamp(0, 1));
+          thread.addAssign(bright.mul(sung.x).mul(age.oneMinus()).mul(exp(n.mul(-0.2))));
+        });
       });
       If(r.greaterThan(ESCAPE), () => { gone.assign(1); Break(); });
       n.addAssign(1);
