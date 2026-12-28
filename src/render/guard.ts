@@ -12,8 +12,6 @@ const REACH = [8, 4] as const;
 const TOGETHER = 0.1;
 /** The share of ten degrees of view that may flash as often as it likes. The limit is a quarter. */
 const SHARE = 0.18;
-/** The share that changes, together with what begins to, from which another flash is taken to be coming. */
-const WARN = 0.25;
 /** Seven changes, which are more than three flashes, take at least this long. The limit is one second. */
 const SPAN = 1.02;
 /** What is a change, of all light and of pure red, and how much of one shows that it has begun: a bit under the limits. */
@@ -97,7 +95,7 @@ export class Guard {
   private readonly fresh = uniform(1);
   /** How much light of each kind every cell gives, and whether its red is pure. */
   private readonly light = new Tiles(1);
-  /** For each cell and kind: the most or least light since it last turned; whether that was up; how long ago it turned; 1 if it begins to turn back, and 2 more if red was pure at that most or least. */
+  /** For each cell and kind: the most or least light since it last turned; whether that was up; how long ago it turned; 1 if it begins to turn back, and 2 more if red was pure at any time since. */
   private readonly cells = new Tiles(2);
   /** For ten degrees around each cell: how long ago the last six changes were, newest first; whether the last was up; and whether it is held. Two pictures for each kind. */
   private readonly views = new Tiles(4);
@@ -195,14 +193,14 @@ export class Guard {
     const wasUp = last.y.greaterThan(0.5).toVar();
     const far = select(wasUp, max(last.x, v), min(last.x, v)).toVar();
     const back = select(wasUp, far.sub(v), v.sub(far)).toVar();
-    // Purity only says whether a change of red counts, which it does if the red is pure before or after. Were red weighed
+    // Purity only says whether a change of red counts, which it does if the red is pure at any time in it. Were red weighed
     // by its purity, one that wavers a little in hue would seem to come and go.
     const pureNow = both.z.greaterThan(0.5).toVar();
-    const pureFar = select(abs(far.sub(v)).lessThan(1e-6), pureNow, last.w.greaterThan(1.5)).toVar();
-    const counts = min(far, v).lessThan(0.8).and(kind.lessThan(0.5).or(pureNow).or(pureFar)).toVar();
+    const pure = pureNow.or(last.w.greaterThan(1.5)).toVar();
+    const counts = min(far, v).lessThan(0.8).and(kind.lessThan(0.5).or(pure)).toVar();
     const turned = back.greaterThanEqual(mix(float(STEP[0]), STEP[1], kind)).and(counts).toVar();
     const begins = turned.not().and(back.greaterThan(mix(float(BEGUN[0]), BEGUN[1], kind))).and(counts);
-    const flags = select(begins, 1, 0).add(select(select(turned, pureNow, pureFar), 2, 0));
+    const flags = select(begins, 1, 0).add(select(select(turned, pureNow, pure), 2, 0));
     const state = vec4(select(turned, v, far), select(turned, float(1).sub(last.y), last.y), select(turned, 0, min(last.z.add(this.dt), 9)), flags);
     return select(this.fresh.greaterThan(0.5), vec4(v, 0, 9, select(pureNow, 2, 0)), state);
   }
@@ -236,7 +234,7 @@ export class Guard {
     const b = min(older.xy.add(this.dt), 9).toVar();
     // One more change would be the seventh, or the sixth, after which the seventh comes even if the picture lingers.
     const enough = min(b.y, b.x.add(mix(float(SLOWLY[0]), SLOWLY[1], kind))).lessThan(SPAN);
-    const held = select(enough.and(changed.or(share.y.greaterThanEqual(WARN)).or(older.w.greaterThan(0.5))), 1, 0);
+    const held = select(enough.and(share.y.greaterThanEqual(SHARE).or(older.w.greaterThan(0.5))), 1, 0);
     const four = select(changed, vec4(0, a.xyz), a).toVar();
     const two = select(changed, vec2(a.w, b.x), b).toVar();
     const isUp = select(changed, float(1).sub(older.z), older.z).toVar();
