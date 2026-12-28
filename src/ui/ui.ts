@@ -80,8 +80,7 @@ export class Ui {
       </header>
       <section class="library" aria-labelledby="pick">
         <div class="lead">
-          <h2 id="pick">Pick a track</h2><span class="ways"></span>
-          <p class="hint"></p>
+          <h2 id="pick">Pick a track</h2><span class="ways"></span><span class="hint"></span>
         </div>
         <ol></ol>
       </section>
@@ -130,7 +129,7 @@ export class Ui {
       button.addEventListener('click', go);
       return [i === ways.length - 1 ? ', or ' : ', ', button];
     }));
-    this.$('.hint').textContent = hint;
+    this.$('.hint').textContent = hint && `. ${hint}`;
 
     const list = this.$('ol');
     tracks.forEach((track, i) => {

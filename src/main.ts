@@ -26,8 +26,8 @@ let elsewhere: Elsewhere | null = null;
 const hears = sharing(window as unknown as Parameters<typeof sharing>[0]);
 const ways: Way[] = hears === 'yes' ? [{ text: 'follow another tab', go: () => void followTab() }] : [];
 const hint = {
-  yes: 'To follow another tab, start the music there first, on YouTube or anywhere else. Then choose that tab, with its sound on.',
-  'other browser': 'Chrome and Edge on a computer can also follow the music in another tab, such as YouTube.',
+  yes: 'For another tab, such as YouTube, start the music there first, then share that tab with its sound.',
+  'other browser': 'Chrome and Edge on a computer can also follow another tab, such as YouTube.',
   no: '',
 }[hears];
 
