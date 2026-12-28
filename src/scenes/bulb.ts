@@ -151,7 +151,7 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
       grown += m.dt * (0.05 + 0.09 * m.intensity + 0.1 * tune.strength + 0.35 * tune.struck) * calm;
       const wanted = 6.4 + 2.4 * Math.sin(grown * 1.3) + (0.3 * m.bass + 1.2 * m.drop) * calm;
       budding += (wanted - budding) * (1 - Math.exp(-m.dt * 3));
-      power.value = budding + (tune.height * 0.9 + tune.struck * 0.4) * calm;
+      power.value = budding + (tune.height * 1.3 + tune.struck * 0.6) * calm;
       // The snare makes the buds twitch sideways.
       snares.strikes(m);
       roll.value.set(Math.sin(grown * 2.1) * 0.7 + 0.12 * snares.jolt * calm, (grown * 1.6) % (Math.PI * 2));

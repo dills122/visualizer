@@ -23,7 +23,7 @@ const HANDOVER = [1, 1.8];
 const SETTLED = 3.6;
 const STILLS = 6;
 /** Seconds a sung note takes from the middle of the view to its upper edge. */
-const RISE = 1.6;
+const RISE = 1.1;
 
 /** A square picture of the set, each half as wide as the one before. */
 interface Still { dive: number; halvings: number }
@@ -149,7 +149,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     c.assign(mix(c, inner, land));
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(1.5).add(0.42)); // deeper darks
 
-    const height = sung.y.mul(0.3).add(0.5);
+    const height = sung.y.mul(0.4).add(0.5);
     // How fast a value changes across the screen, which tells how far off the contour is in heights of the view.
     const steep = (of: Node): Node => sqrt(dot(dFdx(of), dFdx(of)).add(dot(dFdy(of), dFdy(of)))).mul(u.resolution.y).max(1e-3).toVar();
     const leaping = steep(vec2(height, 0));
@@ -157,9 +157,9 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const off = mix(outside, abs(ring.sub(height)).div(max(steep(vec2(ring, 0)).min(6), leaping)), land).toVar();
     // Near the shore the bands are too narrow to hold a line each.
     const room = pow(seen.z, 1 / 0.3).mul(400);
-    const thread = exp(square(off.div(sung.x.mul(0.004).add(0.0012).add(tune.justNow.mul(0.002)))).negate()).add(exp(off.mul(-60)).mul(0.1))
-      .mul(sung.x).mul(square(sung.z)).mul(max(square(pure).mul(smoothstep(10, 34, room)), smoothstep(0.6, 1, land))).toVar();
-    c.addAssign(mix(singerColour(u), u.palette(1), square(thread).min(1)).mul(thread).mul(1.1));
+    const thread = exp(square(off.div(sung.x.mul(0.005).add(0.0012).add(tune.justNow.mul(0.004)))).negate()).add(exp(off.mul(-50)).mul(0.2))
+      .mul(sung.x).mul(square(sung.z)).mul(max(square(pure).mul(smoothstep(4, 16, room)), smoothstep(0.6, 1, land))).toVar();
+    c.addAssign(mix(singerColour(u), u.palette(1), square(thread).min(1)).mul(thread).mul(1.3));
     return vec4(c, 1);
   })() as Node;
   const showQuad = new QuadMesh(show);
@@ -256,14 +256,17 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
         whole--;
         draw(renderer, 1);
       }
-      const speed = (0.44 + 0.38 * m.intensity + 0.4 * m.drop) * (0.35 + 0.65 * u.motion.value);
+      const calm = 0.35 + 0.65 * u.motion.value;
+      const usual = (0.44 + 0.38 * m.intensity + 0.4 * m.drop) * calm;
+      // Every note gives a push. The stills keep to a steadier pace, or frames would take turns at being slow.
+      const speed = usual + 0.4 * tune.struck * calm;
       // Never fall further than what has been drawn.
       const [d, halvings] = deep + 0.05 >= length2(present) + HANDOVER[1] ? [present + 1, 2] : [present, Math.floor(deep + 0.05) + 1];
       const ready = find(d, halvings) >= 0 || halvings > lastStill(present);
       deep += m.dt * speed * (ready ? 1 : 0);
       turned += m.dt * (0.03 + 0.06 * m.intensity) * u.motion.value;
       // Spread each still over most of the time there is before it is needed.
-      draw(renderer, Math.max(m.dt, 1 / 120) * speed * 1.7);
+      draw(renderer, Math.max(m.dt, 1 / 120) * (usual * 1.7 + 0.35 * Math.min(1, m.lead * 2) * calm));
 
       const end = length2(present);
       if (deep >= end + HANDOVER[1]) {
