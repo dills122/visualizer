@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Tune, singerColour } from './tune';
 
@@ -25,6 +26,7 @@ const PLACES: [turn: number, out: number][] = [
  */
 export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
+  const snares = new Snares();
   const rows = quality === 'high' ? 900 : 480;
   const steps = quality === 'high' ? 72 : 44;
   const canvas = new Feedback();
@@ -121,7 +123,9 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const follow = m.dt > 0 ? 1 - Math.exp(-m.dt * 7) : 1;
       c.value.x += (x - c.value.x) * (fresh.value >= 1 ? 1 : follow);
       c.value.y += (y - c.value.y) * (fresh.value >= 1 ? 1 : follow);
-      spin.value = Math.sin(wander * 0.6) * 0.9 + tune.height * 0.22 * u.motion.value;
+      // The snare knocks the ring round which it all turns to one side.
+      snares.strikes(m);
+      spin.value = Math.sin(wander * 0.6) * 0.9 + (tune.height * 0.22 + snares.jolt * 0.05) * u.motion.value;
       zoom.value = 2.45 - 0.5 * Math.sin(wander * 0.9) - 0.1 * m.intensity - 0.12 * tune.struck * u.motion.value;
       depth.value = 0.85;
       fresh.value = Math.max(fresh.value >= 1 ? 1 : 0, afterglow(m.dt, 0.07));

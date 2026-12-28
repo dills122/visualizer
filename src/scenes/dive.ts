@@ -6,6 +6,7 @@ import { cycle } from '../render/colour';
 import { pictureTarget } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { PLACES, diveTo, orbit, type Dive } from './mandelbrot';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Tune, singerColour } from './tune';
 
@@ -35,6 +36,7 @@ interface Still { dive: number; halvings: number }
  */
 export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
+  const snares = new Snares();
   const size = quality === 'high' ? 1152 : 640;
   const output = pictureTarget();
   const stills = Array.from({ length: STILLS }, () => {
@@ -275,12 +277,15 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const slide = Math.min(1, Math.max(0, (deep - HANDOVER[1]) / (SETTLED - HANDOVER[1])));
       const left = 1 - slide * slide * (3 - 2 * slide);
       const [x, y] = dive(present).target;
-      aim(0, present, deep, turned, (x0 - x) * left, (y0 - y) * left);
+      // The snare knocks the view askew, and it swings back.
+      snares.strikes(m);
+      const askew = turned + 0.03 * snares.jolt * u.motion.value;
+      aim(0, present, deep, askew, (x0 - x) * left, (y0 - y) * left);
       const over = deep - end;
       next.value = Math.min(1, Math.max(0, (over - HANDOVER[0]) / (HANDOVER[1] - HANDOVER[0])));
       if (next.value > 0) {
         const [nx, ny] = dive(present + 1).target;
-        aim(3, present + 1, over, turned - dive(present).turn, x - nx, y - ny);
+        aim(3, present + 1, over, askew - dive(present).turn, x - nx, y - ny);
       } else {
         for (const layer of layers.slice(3)) layer.there.value = 0;
       }
