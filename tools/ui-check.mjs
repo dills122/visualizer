@@ -209,13 +209,18 @@ async function lostGraphics() {
   const page = await open(640, 360);
   const lose = () => page.evaluate(() => { const c = document.querySelector('#stage'); c.dataset.lost = '1'; c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); });
   const picture = async () => (await page.locator('#stage').screenshot()).toString('base64');
-  await page.waitForTimeout(12000);
+  const replacement = () => until(() => page.evaluate(() => !document.querySelector('#stage').dataset.lost), 10000);
+  await page.waitForTimeout(11000);
   await lose();
-  const replaced = await until(() => page.evaluate(() => !document.querySelector('#stage').dataset.lost), 10000);
+  const replaced = await replacement();
   await page.waitForTimeout(4000);
   const first = await picture();
   await page.waitForTimeout(1500);
   check('the picture comes back after the graphics are lost', replaced && (await picture()) !== first);
+  await page.waitForTimeout(9000); // a loss soon after a restart counts as one that will keep happening
+  await lose();
+  await replacement();
+  await page.waitForTimeout(1500);
   await lose();
   check('and says so if that keeps happening', await until(async () => (await text(page, '.notice')).includes('Reload the page')), await text(page, '.notice'));
   await page.close();
@@ -223,7 +228,9 @@ async function lostGraphics() {
 
 const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics };
 const chosen = process.argv.slice(2);
-await Promise.all(Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run()));
+const runs = Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run);
+// Three pages drawn without a graphics card are all that most machines can take at once.
+while (runs.length) await Promise.all(runs.splice(0, 3).map((run) => run()));
 check('no page errors', errors.length === 0, [...new Set(errors)].join('; ').slice(0, 600));
 await browser.close();
 await server.close();

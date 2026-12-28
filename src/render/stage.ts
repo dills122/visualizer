@@ -34,7 +34,7 @@ export class Stage {
     const report = renderer.onDeviceLost;
     renderer.onDeviceLost = (info) => {
       report.call(renderer, info); // also stops the renderer from drawing
-      opts.onLost?.(info);
+      opts.onLost?.(new Error(`${info.api} Device Lost: ${info.message}`));
     };
     await renderer.init();
     return new Stage(renderer, opts);
