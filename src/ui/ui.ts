@@ -9,6 +9,8 @@ import { parseCredits } from './credits';
 import { icons } from './icons';
 
 const HIDE_AFTER = 3000;
+/** Twenty names take longer to read. */
+const HIDE_LIST_AFTER = 9000;
 
 export interface UiActions {
   pick(index: number): void;
@@ -264,6 +266,6 @@ export class Ui {
     this.hideTimer = window.setTimeout(() => {
       const inUse = this.root.querySelector(':focus-visible') !== null;
       if (this.state?.playing && !this.libraryOpen && !this.creditsOpen && !inUse) document.body.classList.add('hushed');
-    }, HIDE_AFTER);
+    }, document.body.classList.contains('scenes-open') ? HIDE_LIST_AFTER : HIDE_AFTER);
   }
 }

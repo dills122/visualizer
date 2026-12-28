@@ -242,6 +242,25 @@ async function lostGraphics() {
   await page.close();
 }
 
+/** Phones held sideways and small windows. */
+async function shortWindows() {
+  for (const [width, height] of [[844, 390], [667, 375], [960, 560], [1280, 640]]) {
+    const page = await open(width, height);
+    await page.locator('.library ol button').nth(1).click();
+    await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause', 20000);
+    await page.keyboard.press('s');
+    await page.waitForTimeout(500);
+    const hidden = await page.evaluate(() => [...document.querySelectorAll('.picker button')].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return [r.top + 4, r.bottom - 4].some((y) => document.elementFromPoint(r.left + r.width / 2, y) !== b);
+    }).map((b) => b.textContent));
+    await page.screenshot({ path: `shots/ui-short-${width}.png` });
+    check(`every scene can be seen and picked at ${width} by ${height}`, hidden.length === 0, hidden.join());
+    check(`nothing runs off the side at ${width} by ${height}`, (await overflow(page)).length === 0, (await overflow(page)).join());
+    await page.close();
+  }
+}
+
 /** Runs alone: with other pages drawing, a machine without a graphics card can fall seconds behind and miss the drop. */
 async function changesOnDrop() {
   const page = await open(390, 844);
@@ -254,11 +273,13 @@ async function changesOnDrop() {
   await page.close();
 }
 
-const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, changesOnDrop };
+const all = { desktop, keyboardAndErrors, phone, mouseThenKeyboard, brokenSound, lostGraphics, shortWindows, changesOnDrop };
 const chosen = process.argv.slice(2);
 const runs = Object.entries(all).filter(([name]) => !chosen.length || chosen.includes(name)).map(([, run]) => run);
 // Three pages drawn without a graphics card are all that most machines can take at once.
+const alone = runs.at(-1) === changesOnDrop ? [runs.pop()] : [];
 while (runs.length) await Promise.all(runs.splice(0, 3).map((run) => run()));
+for (const run of alone) await run();
 check('no page errors', errors.length === 0, [...new Set(errors)].join('; ').slice(0, 600));
 await browser.close();
 await server.close();
