@@ -1,7 +1,7 @@
 import { AdditiveBlending, NodeMaterial, OrthographicCamera, QuadMesh, Scene as Graph, Sprite, SpriteNodeMaterial, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, exp, float, fract, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sin, smoothstep, square, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { tameRed, turnHue } from '../render/colour';
+import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Fluid } from '../render/fluid';
 import { swirl2 } from '../render/noise';
@@ -127,7 +127,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // A flame is brightest in its skin, where it meets the air, and clearer inside.
     const skin = exp(square(heat.sub(0.16).div(0.09)).negate()).toVar();
     const tone = smoothstep(-0.25, 1.25, heat).mul(0.8).add(0.1).add(skin.mul(0.06)).min(0.86);
-    const c = turnHue(u.palette(tone), pitch.sub(0.2).mul(0.55)).mul(pow(heat, 1.3).mul(0.66).div(heat.mul(0.45).add(1)).add(skin.mul(0.15))).toVar();
+    const c = turnHue(u.palette(tone), pitch.sub(0.2).mul(0.55)).mul(pow(heat, 1.45).mul(u.drop.mul(1.1).add(0.8)).div(heat.mul(0.35).add(1)).add(skin.mul(0.15))).toVar();
     // Smoke, rounded by its own slope and lit from the fire below it.
     const side = fire.dye.picture.sample(at.add(px.mul(3))).g.sub(fire.dye.picture.sample(at.sub(px.mul(3))).g);
     const under = fire.dye.picture.sample(at.add(vec2(0, 0.035))).g.sub(f.g).negate().mul(2.2).add(0.45).clamp(0, 1.3);
@@ -162,7 +162,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     light.assign(mix(light, u.palette(mouth.mul(0.6).add(0.12)).mul(mouth.mul(1.1).add(0.12)), pipe));
     // The afterglow moves along with the fire, or anything quick would leave a row of copies behind.
     const carried = fire.flow.picture.sample(place).xy.mul(u.dt).div(vec2(u.aspect, 1)).mul(vec2(1, select(above, line, 0)));
-    return vec4(mix(canvas.picture.sample(at.sub(carried)).rgb, tameRed(light.clamp(0, 8)), fresh), 1);
+    return vec4(mix(canvas.picture.sample(at.sub(carried)).rgb, light.clamp(0, 8), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
 
