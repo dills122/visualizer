@@ -77,6 +77,8 @@ const result = await page.evaluate(async ({ o, width, height }) => {
   }
   const fps = Number(o.fps);
   const watched = o.flash || o.held;
+  // A scene comes on at once here. The guard takes that for a change, and holds on to it for a while.
+  const settles = o.held ? 3 : 1;
   const labels = watched ? [] : o.at.split(',');
   const moments = watched ? [from + Number(o.seconds)] : labels.map((a) => names[a] ?? Number(a)).sort((a, b) => a - b);
   const shots = [];
@@ -88,11 +90,11 @@ const result = await page.evaluate(async ({ o, width, height }) => {
   tracker.add(frames);
   for (let t = 0; t <= moments.at(-1) + 1e-6; t += 1 / fps) {
     const m = tracker.update(t, 1 / fps);
-    const warming = watched ? t >= from - 1 : moments.some((x) => t >= x - Number(o.warm) && t <= x + 1e-6);
+    const warming = watched ? t >= from - settles : moments.some((x) => t >= x - Number(o.warm) && t <= x + 1e-6);
     if (!warming) continue;
     stage.render(m);
     rendered++;
-    if (o.flash && t >= from) { // the first second is for the scene to settle
+    if (o.flash && t >= from) { // before that, the scene settles
       whole.drawImage(canvas, 0, 0);
       light.push([t, cellLight(whole.getImageData(0, 0, width, height).data, width, height)]);
     }
