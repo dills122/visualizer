@@ -148,8 +148,8 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
       const jag = (n: number, tall: number): Node => abs(fract(t.mul(n).add(crack.w.mul(0.37 * n))).mul(2).sub(1)).sub(0.5).mul(tall);
       return vec2(t.sub(0.5).mul(u.aspect).mul(1.04), crack.x.add(t.sub(0.5).mul(u.aspect).mul(crack.y)).add(jag(7, 0.07)).add(jag(19, 0.035)));
     },
-    width: () => float(0.0028),
-    light: () => vec3(1, 0, 0).mul(crack.z.mul(crack.z)).mul(ticks.min(2)).mul(0.45),
+    width: () => float(0.004),
+    light: () => vec3(1, 0, 0).mul(crack.z.mul(crack.z)).mul(ticks.min(2)).mul(0.65),
   });
 
   /** Brightness to colour. Each table is one of the ways Geiss's palettes ran. */

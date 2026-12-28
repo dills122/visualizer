@@ -152,7 +152,10 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const filaments = new Trace({
     uniforms: u, points: POINTS - 1, copies: lines,
     place: (t, line) => {
-      const shake = abs(fract(t.mul(11)).mul(2).sub(1)).sub(0.5).mul(plucked).mul(t.min(0.2)).mul(0.17);
+      // Each line shakes in its own time. One that has reached a magnet has all the rest of its points there in one
+      // heap, which must lie still, or it would be drawn as a bright bar.
+      const goes = smoothstep(0.01, 0.06, length(along(t.add(0.04), line).xyz.sub(along(t.sub(0.04), line).xyz)));
+      const shake = abs(fract(t.mul(11).add(line.mul(0.37))).mul(2).sub(1)).sub(0.5).mul(plucked).mul(smoothstep(0.05, 0.3, t)).mul(goes).mul(0.036);
       return onScreen(t, line).xy.add(vec2(shake, shake.mul(0.6)));
     },
     width: (t, line) => float(0.0062).div(max(onScreen(t, line).z, 0.3)),
