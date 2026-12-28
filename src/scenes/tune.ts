@@ -33,6 +33,8 @@ export class Tune {
   private lead = 0;
   private pitch = 0;
   private going = 0;
+  /** Like `struck`, but dying away row by row, and the wave that it sets off. */
+  private syllable = 0;
   private wave = 0;
   /** Seconds since the last syllable. */
   private quiet = 9;
@@ -79,14 +81,15 @@ export class Tune {
       }
     }
     this.quiet += m.dt;
-    if (this.notes.begins(m)) [this.struck, this.quiet] = [1, 0];
+    const begins = this.notes.begins(m);
+    if (begins) [this.syllable, this.quiet] = [1, 0];
     // Moved on row by row, or a leap would have stairs in it when frames are slow.
     for (this.pending += m.dt * ROWS_PER_SECOND; this.pending >= 1; this.pending -= 1) {
       this.line = follow(this.line, this.goal, 0.04, 1 / ROWS_PER_SECOND);
       // It outlasts the breath between two syllables.
       this.strength = follow(this.strength, m.lead, m.lead > this.strength ? 0.03 : 0.4, 1 / ROWS_PER_SECOND);
-      this.struck *= Math.exp(-1 / ROWS_PER_SECOND / 0.2);
-      this.wave = follow(this.wave, Math.min(1, this.struck * this.strength * 2), 0.035, 1 / ROWS_PER_SECOND);
+      this.syllable *= Math.exp(-1 / ROWS_PER_SECOND / 0.2);
+      this.wave = follow(this.wave, Math.min(1, this.syllable * this.strength * 2), 0.035, 1 / ROWS_PER_SECOND);
       const row = (++this.written % ROWS) * 4;
       this.rows[row] = DataUtils.toHalfFloat(this.strength);
       this.rows[row + 1] = DataUtils.toHalfFloat(this.line);
@@ -96,6 +99,7 @@ export class Tune {
     }
     this.head.value = (this.written % ROWS) + this.pending;
     this.height = follow(this.height, this.line * Math.min(1, this.strength * 1.6), 0.07);
+    this.struck = begins ? 1 : this.struck * Math.exp(-m.dt / 0.2);
     this.justNow.value = this.struck;
     const enough = Math.min(1, Math.max(0, (this.strength - 0.25) / 0.25));
     this.sure = follow(this.sure, enough * Math.min(1, Math.max(0, (2.4 - this.quiet) / 1.2)), 0.12);
