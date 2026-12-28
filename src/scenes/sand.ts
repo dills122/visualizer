@@ -204,6 +204,7 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
       settle.dispose();
       mesh.geometry.dispose();
       for (const material of [dots, fade, show]) material.dispose();
+      grains.value.dispose();
     },
   };
 };

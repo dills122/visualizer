@@ -128,6 +128,7 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
       material.dispose();
       mesh.geometry.dispose();
       mesh.dispose();
+      graph.backgroundNode?.dispose(); // three.js does not free this with the rest
     },
   };
 };

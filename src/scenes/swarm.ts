@@ -167,7 +167,11 @@ export const createSwarm: SceneFactory = ({ uniforms: u, quality }): Scene => {
     dispose() {
       target.dispose();
       material.dispose();
+      move.dispose();
       sprite.geometry.dispose();
+      // three.js does not free these with the rest.
+      for (const held of [positions, velocities]) held.value.dispose();
+      graph.backgroundNode?.dispose();
     },
   };
 };

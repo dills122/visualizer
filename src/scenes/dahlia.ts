@@ -165,6 +165,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       material.dispose();
       mesh.geometry.dispose();
       mesh.dispose();
+      graph.backgroundNode?.dispose(); // three.js does not free this with the rest
       heart.geometry.dispose();
       (heart.material as MeshBasicNodeMaterial).dispose();
     },

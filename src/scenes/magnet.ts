@@ -189,6 +189,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       cloud.geometry.dispose();
       filaments.dispose();
       map.dispose();
+      for (const held of [positions, velocities]) held.value.dispose(); // three.js does not free these with the rest
     },
   };
 };

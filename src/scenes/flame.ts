@@ -208,6 +208,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       throwPoints.dispose();
       mesh.geometry.dispose();
       for (const material of [dots, fade, show]) material.dispose();
+      states.value.dispose();
     },
   };
 };
