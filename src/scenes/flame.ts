@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, pictureTarget } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import { GENOMES, type Genome } from './genomes';
 import type { Scene, SceneFactory } from './scene';
 import { Tune, singerColour } from './tune';
@@ -16,7 +17,7 @@ const GATHER = 0.22;
 const TUNE = 1.7;
 const SINGERS = 0.13;
 /** How far the tune turns each part of the recipe. */
-const SWAY = [0.1, -0.16, 0.2];
+const SWAY = [0.2, -0.3, 0.38];
 
 /** Ways to bend the plane, from Scott Draves's list. `coin` is 0 or 1 at random. */
 const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
@@ -41,6 +42,7 @@ const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
  */
 export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
+  const snares = new Snares();
   const count = quality === 'high' ? 320_000 : 80_000;
   const steps = quality === 'high' ? 2 : 1;
   const states = instancedArray(count, 'vec4'); // x, y, colour, how lately it was on the whip
@@ -188,16 +190,16 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       morph.value = Math.min(1, morph.value + m.dt / 3.2);
       const k = morph.value ** 2 * (3 - 2 * morph.value);
-      spin += m.dt * (0.1 + 0.32 * m.intensity + 0.6 * m.drop) * u.motion.value;
-      const heard = [m.bass, m.mid, m.high];
       tune.hear(m);
+      spin += m.dt * (0.1 + 0.32 * m.intensity + 0.6 * m.drop + 0.4 * tune.strength) * u.motion.value;
+      const heard = [m.bass, m.mid, m.high];
       whip.value = (-spin * 0.2) % TAU;
       arms.value = Math.max(2, now.fold);
       parts.forEach((part, i) => {
         // The two recipes are mixed number by number, so one grows out of the other.
         const [a, b, c, d, e, f] = Array.from({ length: 6 }, (_, j) => old.parts[i][j] + (now.parts[i][j] - old.parts[i][j]) * k);
         const swing = Math.sin(spin * (0.7 + i * 0.23) + i * 2) * 0.55 + ((heard[i] - 0.4) * 0.16 + tune.height * SWAY[i]) * u.motion.value;
-        const grow = 1 + (0.05 * m.beatPulse + 0.05 * tune.struck) * u.motion.value;
+        const grow = 1 + (0.05 * m.beatPulse + 0.12 * tune.struck) * u.motion.value;
         const [s, t] = [Math.sin(swing) * grow, Math.cos(swing) * grow];
         part.move.value.set(a * t + b * s, b * t - a * s, c, d * t + e * s, e * t - d * s, f, 0, 0, 1);
         const [, , , , , , fromA, fromB, share] = old.parts[i];
@@ -210,7 +212,9 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // One frame lands `count` points, and what is kept of all before adds up to 1 / (1 - keep) frames.
       usual.value = (count * 1.56) / pixels / (1 - keep.value + 1e-3);
       zoom.value = (0.64 + 0.05 * Math.sin(spin * 0.5)) * (1 + 0.03 * m.kick * u.motion.value);
-      turn.value = (spin * 0.12) % TAU;
+      // The snare knocks the whole fire sideways.
+      snares.strikes(m);
+      turn.value = (spin * 0.12 + 0.05 * snares.jolt * u.motion.value) % TAU;
 
       renderer.compute(throwPoints);
       fresh.value = 0;

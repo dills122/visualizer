@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { Feedback, afterglow } from '../render/feedback';
 import { Trace } from '../render/trace';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Tune, singerColour } from './tune';
 
@@ -29,6 +30,7 @@ const pathY = (z: number) => Math.cos(z * WINDING[1]) * 0.4;
  */
 export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
+  const snares = new Snares();
   const steps = quality === 'high' ? 72 : 48;
   const scale = quality === 'high' ? 0.75 : 0.55;
   const canvas = new Feedback();
@@ -178,7 +180,9 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
       eye.value.set(pathX(z), pathY(z), along);
       ahead.value.set(pathX(z + 0.9), pathY(z + 0.9), along + 0.9);
       banking += m.dt * (0.05 + 0.1 * m.intensity) * calm;
-      roll.value = Math.sin(banking) * 0.9 + (pathX(z + 0.6) - pathX(z)) * 0.8;
+      // The snare knocks whoever flies here off balance.
+      snares.strikes(m);
+      roll.value = Math.sin(banking) * 0.9 + (pathX(z + 0.6) - pathX(z)) * 0.8 + 0.06 * snares.jolt * calm;
       const ease = 1 - Math.exp(-m.dt / 1.2);
       tightness.value += (1.27 - 0.1 * m.intensity - tightness.value) * ease;
       clearance.value += (0.2 + 0.12 * m.intensity + 0.22 * m.drop - clearance.value) * ease;
