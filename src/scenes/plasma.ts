@@ -73,7 +73,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     place: (t, copy) => flat(spot(t, copy)),
     width: (t, copy) => {
       const s = along(t, copy);
-      return end.element(main(copy).toInt()).w.mul(0.0024).add(0.0009).mul(glass.mul(1.6).add(0.35)).mul(select(twig(copy).lessThan(0.5), 1, 0.55)).mul(mix(1.35, 0.75, s)).mul(solo(main(copy)).mul(0.9).add(1));
+      return end.element(main(copy).toInt()).w.mul(0.0024).add(0.0009).mul(glass.mul(1.6).add(0.35)).mul(select(twig(copy).lessThan(0.5), 1, 0.55)).mul(mix(1.35, 0.75, s)).mul(solo(main(copy)).mul(0.55).add(1));
     },
     light: (t, copy) => {
       const i = main(copy);
@@ -113,8 +113,8 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Each note rings the glass where the singer touches it.
     const rung = length(n.sub(end.element(0).xyz)).sub(noted.x.mul(1.5)).toVar();
     const pitched = turnHue(u.palette(0.72), 2.2).toVar();
-    colour.addAssign(pitched.mul(exp(square(rung.div(0.035)).negate())).mul(exp(noted.x.mul(-2.6))).mul(noted.y).mul(inside).mul(1.3));
-    colour.addAssign(pitched.mul(exp(length(n.sub(end.element(0).xyz)).mul(-6))).mul(sing).mul(inside).mul(0.75));
+    colour.addAssign(pitched.mul(exp(square(rung.div(0.035)).negate())).mul(exp(noted.x.mul(-2.6))).mul(noted.y).mul(inside).mul(0.5));
+    colour.addAssign(pitched.mul(exp(length(n.sub(end.element(0).xyz)).mul(-6))).mul(sing).mul(inside).mul(0.14));
 
     // The glass: clear in the middle, bright at the rim, with a window and a lamp in it.
     const rim = pow(r.min(1), 14).mul(inside);
@@ -166,13 +166,13 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
         trails[i].set(...arcs.trails[i], 0);
       });
       // The first filament is the singer's: it touches the glass as high as the tune, and burns as strongly as it is sung.
-      const quick = 1 - Math.exp(-m.dt / 0.07);
+      const quick = 1 - Math.exp(-m.dt / 0.17);
       const lead = Math.min(1, m.lead * 1.4) * (0.4 + 0.6 * calm);
       sing.value += (lead - sing.value) * quick;
       height += (m.pitch * 1.7 - 0.8 - height) * quick;
       const side = Math.sqrt(Math.max(0.05, 1 - height * height));
       const a = 0.75 * Math.sin(crawl.value * 0.13);
-      ends[0].set(Math.sin(a) * side, height, Math.cos(a) * side, sing.value * 1.5);
+      ends[0].set(Math.sin(a) * side, height, Math.cos(a) * side, sing.value * 0.8);
       trails[0].set(Math.sin(a * 0.6) * side, height * 0.55, Math.cos(a * 0.6) * side, 0);
       notes.hear(m);
       noted.value.set(notes.ago, notes.strength * calm);

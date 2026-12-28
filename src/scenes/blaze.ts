@@ -67,7 +67,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const lit = exp(square(own.x.add(swirl2(vec2(tall.mul(3), drift), drift.mul(2)).x.mul(0.02).mul(tall)).div(tall.oneMinus().max(0).mul(0.02).add(0.008))).negate())
         .mul(smoothstep(1.05, 0.9, tall)).mul(smoothstep(-0.05, 0.02, tall)).mul(voice.z).toVar();
       const puffed = exp(square(length(own.add(vec2(0, tip))).sub(voice.w.mul(0.38)).div(0.016)).negate()).mul(exp(voice.w.mul(-7))).mul(voice.z).toVar();
-      const song = lit.mul(11).add(puffed.mul(24)).toVar();
+      const song = lit.mul(7.5).add(puffed.mul(10)).toVar();
       const core = length(middle.add(vec2(0, 0.1))).toVar();
       burn.addAssign(smoothstep(0.23, 0.06, core).mul(ball).mul(9));
       // Fuel comes in gulps, not evenly, and each gulp is drawn out into a streak on its way up.
@@ -197,7 +197,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       ball.value = Math.exp(-((sinceDrop / 0.45) ** 2)) * (sinceDrop < 1.2 ? 1 : 0) * calm;
       notes.hear(m);
       const now = voice.value as Vector4;
-      const quick = 1 - Math.exp(-m.dt / 0.07);
+      const quick = 1 - Math.exp(-m.dt / 0.18);
       const lead = Math.min(1, m.lead * 1.4) * (0.4 + 0.6 * calm);
       now.set(0.5 + 0.2 * Math.sin(drift.value * 0.11), now.y + ((0.14 + 0.66 * m.pitch) * lead - now.y) * quick, now.z + (lead - now.z) * quick, notes.ago);
       seed.value = (seed.value + 1) % 997;

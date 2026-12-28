@@ -231,11 +231,11 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Sharp and warm on the inside, soft and blue without, as in the sky.
     const ring = exp(square(off.div(thin)).negate()).add(exp(off.max(0).mul(-24)).mul(smoothstep(-0.01, 0.004, off)).mul(0.36)).mul(halo.y);
     const hue = turnHue(u.palette(0.8), off.mul(16).clamp(-0.6, 1.4).add(1.3));
-    now.addAssign(hue.mul(ring).mul(1.15));
+    now.addAssign(hue.mul(ring).mul(0.8));
     const gone = halo.x.add(halo.z.mul(0.42));
-    now.addAssign(turnHue(u.palette(0.8), 1.9).mul(exp(square(r.sub(gone).div(0.008)).negate())).mul(exp(halo.z.mul(-3.6))).mul(halo.w).mul(0.8));
+    now.addAssign(turnHue(u.palette(0.8), 1.9).mul(exp(square(r.sub(gone).div(0.008)).negate())).mul(exp(halo.z.mul(-3.6))).mul(halo.w).mul(0.45));
     const sun = length(vec2(abs(p.x).sub(halo.x), p.y)).toVar();
-    now.addAssign(u.palette(0.95).mul(exp(sun.mul(-26))).mul(exp(halo.z.mul(-3.2))).mul(halo.w).mul(1.5));
+    now.addAssign(u.palette(0.95).mul(exp(sun.mul(-26))).mul(exp(halo.z.mul(-3.2))).mul(halo.w).mul(0.7));
     return vec4(mix(canvas.picture.sample(uv()).rgb, now.clamp(0, 8), fresh), 1);
   })() as Node;
   const showQuad = new QuadMesh(show);
@@ -285,7 +285,7 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       zoom.value += (wanted - zoom.value) * (1 - Math.exp(-m.dt / 0.15));
       notes.hear(m);
       const h = halo.value as Vector4;
-      const quick = 1 - Math.exp(-m.dt / 0.07);
+      const quick = 1 - Math.exp(-m.dt / 0.16);
       h.set(h.x + (0.13 + 0.33 * m.pitch - h.x) * quick, h.y + (Math.min(1, m.lead * 1.4) - h.y) * quick, notes.ago, notes.strength * calm);
       raw.advance(renderer, () => {
         backQuad.render(renderer);
