@@ -5,37 +5,8 @@ import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import { Trace } from '../render/trace';
 import type { Node } from '../render/tsl';
+import { COPIES, LINE, LINE_HALF, LINE_HEIGHT, PLANS, RING, ROOT, TAU, TRUNK, TRUNK_HEIGHT, moved, type Copy } from './plants';
 import type { Scene, SceneFactory } from './scene';
-
-const COPIES = 6;
-const TAU = Math.PI * 2;
-
-/** One smaller copy of the whole: how large, turned how far, and where its middle goes. `sway` is how far music turns it. */
-interface Copy { size: number; turn: number; x: number; y: number; sway: number }
-interface Plan { copies: Copy[]; seed: number }
-const ROOT = -0.42;
-/** A branch that grows from the top of a trunk reaching from the bottom of the picture to `top`. */
-const branch = (size: number, turn: number, top: number, sway: number): Copy => ({
-  size, turn, sway, x: Math.sin(turn) * ROOT * size, y: top - Math.cos(turn) * ROOT * size,
-});
-const around = (count: number, size: number, radius: number, sway: number, start = 0): Copy[] => Array.from({ length: count }, (_, i) => {
-  const a = start + (i / count) * TAU;
-  return { size, turn: a, x: Math.sin(a) * radius, y: Math.cos(a) * radius, sway };
-});
-
-const TRUNK = 0;
-const RING = 1;
-const LINE = 2;
-
-const PLANS: Plan[] = [
-  { seed: TRUNK, copies: [branch(0.72, 0.44, -0.16, 0.12), branch(0.7, -0.5, -0.16, -0.1), branch(0.42, 0.05, -0.05, 0.2)] },
-  { seed: RING, copies: [...around(6, 0.36, 0.31, 0.5)] },
-  { seed: LINE, copies: [{ size: 0.7, turn: 0.785, x: -0.2, y: 0.12, sway: 0.16 }, { size: 0.7, turn: -0.785, x: 0.2, y: 0.12, sway: -0.16 }] },
-  { seed: RING, copies: [{ size: 0.86, turn: 0.34, x: 0, y: 0, sway: 0.22 }, ...around(3, 0.3, 0.36, -0.8, 0.4)] },
-  { seed: TRUNK, copies: [{ ...branch(0.85, 0.07, -0.34, 0.07) }, branch(0.36, 1.05, -0.3, 0.14), branch(0.36, -1.0, -0.25, -0.14)] },
-  { seed: RING, copies: [...around(5, 0.4, 0.29, -0.5), { size: 0.4, turn: Math.PI, x: 0, y: 0, sway: 1 }] },
-  { seed: LINE, copies: [...around(3, 0.5, 0.25, 0.25)] },
-];
 
 /**
  * Each frame is made of several smaller copies of the frame before, with the live sound drawn over it. That rule
@@ -56,7 +27,8 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const grow = new NodeMaterial();
   grow.fragmentNode = Fn(() => {
-    const p = uv().sub(0.5).mul(vec2(u.aspect, 1)).toVar();
+    // Up is up here, as it is for the sound's line. Over a full screen, `uv` runs down.
+    const p = uv().sub(0.5).mul(vec2(u.aspect, -1)).toVar();
     const px = float(1).div(u.resolution.y);
     const all = vec3(0).toVar();
     back.forEach((b: Node, i) => {
@@ -66,7 +38,7 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const reach = length(b.xy).mul(px).mul(0.25);
       const seen = vec3(0).toVar();
       for (const [x, y] of [[1, 0.4], [-0.4, 1], [-1, -0.4], [0.4, -1]]) {
-        seen.addAssign(canvas.picture.sample(at.add(vec2(x, y).mul(reach)).div(vec2(u.aspect, 1)).add(0.5)).rgb.div(4));
+        seen.addAssign(canvas.picture.sample(at.add(vec2(x, y).mul(reach)).div(vec2(u.aspect, -1)).add(0.5)).rgb.div(4));
       }
       // The edge of the picture would show as a line in every copy.
       const edge = smoothstep(0.5, 0.44, abs(at.y)).mul(smoothstep(0.5, 0.44, abs(at.x.div(u.aspect))));
@@ -86,10 +58,10 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const shape = (which: Node, t: Node): Node => {
     const loud = u.level.mul(0.7).add(0.45);
     const w = u.wave(t).mul(loud);
-    const trunk = vec2(w.mul(0.035).mul(sin(t.mul(Math.PI))), t.mul(0.27).add(ROOT));
+    const trunk = vec2(w.mul(0.035).mul(sin(t.mul(Math.PI))), t.mul(TRUNK_HEIGHT).add(ROOT));
     const a = t.mul(TAU).add(u.flow.mul(0.08));
     const ring = vec2(sin(a), cos(a)).mul(u.waveLoop(t).mul(loud).mul(0.05).add(0.115));
-    const line = vec2(t.sub(0.5).mul(0.62), w.mul(0.07).mul(sin(t.mul(Math.PI))).sub(0.12));
+    const line = vec2(t.sub(0.5).mul(2 * LINE_HALF), w.mul(0.07).mul(sin(t.mul(Math.PI))).add(LINE_HEIGHT));
     const is = (n: number): Node => step(abs(which.sub(n)), 0.5);
     return trunk.mul(is(TRUNK)).add(ring.mul(is(RING))).add(line.mul(is(LINE)));
   };
@@ -141,15 +113,18 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
       morph.value = Math.min(1, morph.value + m.dt / 3);
       const k = morph.value ** 2 * (3 - 2 * morph.value);
       sway += m.dt * (0.25 + 0.75 * m.intensity) * u.motion.value;
-      const nothing: Copy = { size: 0.3, turn: 0, x: 0, y: 0, sway: 0 };
+      const nothing: Copy = { size: 0.3, turn: 0, x: 0, y: 0, sway: 0, holdX: 0, holdY: 0 };
       for (let i = 0; i < COPIES; i++) {
         const a = old.copies[i] ?? { ...(now.copies[i] ?? nothing), size: 0.12 };
         const b = now.copies[i] ?? { ...(old.copies[i] ?? nothing), size: 0.12 };
         const blend = (key: keyof Copy) => a[key] + (b[key] - a[key]) * k;
         const swing = blend('sway') * (Math.sin(sway * (0.6 + i * 0.13) + i) + 0.5 * (m.bass - 0.4) * u.motion.value);
-        const size = blend('size') * (1 + 0.025 * m.beatPulse * u.motion.value + 0.05 * m.drop * Math.sin(sway * 2));
-        const turn = blend('turn') + swing;
-        back[i].value.set(Math.cos(turn) / size, Math.sin(turn) / size, blend('x'), blend('y'));
+        const scale = 1 + 0.025 * m.beatPulse * u.motion.value + 0.05 * m.drop * Math.sin(sway * 2);
+        const between: Copy = {
+          size: blend('size'), turn: blend('turn'), x: blend('x'), y: blend('y'), sway: 0, holdX: blend('holdX'), holdY: blend('holdY'),
+        };
+        const { size, turn, x, y } = moved(between, swing, scale);
+        back[i].value.set(Math.cos(turn) / size, Math.sin(turn) / size, x, y);
         shares[i].value = ((old.copies[i] ? 1 - k : 0) + (now.copies[i] ? k : 0)) * size ** -0.12;
       }
       // One step down the copies each frame, so how much is lost must not depend on the frame rate.

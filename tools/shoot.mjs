@@ -1,8 +1,9 @@
-// Renders a scene at chosen moments of a synthetic song, stepping time by hand so the result
+// Renders a scene at chosen moments of a synthetic song, or of a bundled track, stepping time by hand so the result
 // does not depend on how fast this machine is.
 //   node tools/shoot.mjs --scene ink --at break,drop --backend webgpu [--size 640x360] [--warm 3]
+//   node tools/shoot.mjs --scene ink --track 7 --at 30,95
 //   node tools/shoot.mjs --scene ink --flash [--strobe 240 | --track 0 --from 36] [--calm]
-// The second form measures flashing instead, under a very fast beat or five seconds of a bundled track.
+// The last form measures flashing instead, under a very fast beat or five seconds of a bundled track.
 // --rehearse makes the scene ready in the background first, as the show does.
 // --calm is what people who ask their system for reduced motion get.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
     const [left, right] = [0, sound.numberOfChannels - 1].map((c) => sound.getChannelData(c));
     return left.map((v, i) => (v + right[i]) / 2);
   };
-  const samples = !o.flash ? song.samples : o.track ? await track() : signals.fourOnFloor(Number(o.strobe), 14);
+  const samples = o.track ? await track() : o.flash ? signals.fourOnFloor(Number(o.strobe), 14) : song.samples;
   const frames = new Analyzer(signals.RATE).push(samples);
   const from = o.track ? Number(o.from) : 9;
   const canvas = document.querySelector('canvas');
@@ -93,7 +94,7 @@ const result = await page.evaluate(async ({ o, width, height, across, down }) =>
 
 mkdirSync(o.out, { recursive: true });
 result.shots.forEach((url, i) => {
-  const file = `${o.out}/${o.scene}-${result.labels[i]}-${result.backend}.png`;
+  const file = `${o.out}/${o.scene}-${o.track ? `track${o.track}-` : ''}${result.labels[i]}-${result.backend}.png`;
   writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
   console.log(file);
 });
