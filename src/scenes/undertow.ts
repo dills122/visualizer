@@ -94,7 +94,7 @@ export const createUndertow = ({ uniforms: u, quality }: SceneContext, fixed: Fi
     past.addAssign(vec2(p.y.negate(), p.x).mul(knock.mul(exp(r.mul(-1.2))).mul(0.05).mul(ticks)));
     // The undertow. It is strongest at the height of the note.
     const level = exp(square(p.y.sub(height.mul(TALL)).div(0.4)).negate());
-    const pull = sings.mul(PULL).mul(u.motion.mul(0.7).add(0.3)).mul(level.mul(0.7).add(0.5)).mul(tune.justNow.mul(3.6).mul(u.motion).add(0.85)).mul(u.dt);
+    const pull = sings.mul(PULL).mul(u.motion.mul(0.7).add(0.3)).mul(level.mul(0.7).add(0.5)).mul(tune.justNow.mul(1.6).mul(u.motion).add(0.85)).mul(u.dt);
     past.addAssign(vec2(p.x.div(abs(p.x).add(0.25)), p.y.sub(height.mul(TALL * 0.4)).mul(0.5)).mul(pull));
 
     // High notes turn the water one way and deep ones the other.

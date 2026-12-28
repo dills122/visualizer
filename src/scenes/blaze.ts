@@ -40,7 +40,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const blast = p.sub(vec2(u.aspect.mul(0.5), 0.86));
       const burst = blast.div(length(blast).add(0.05)).mul(exp(length(blast).mul(-7))).mul(ball).mul(12);
       // A snare cuts across the flames: layers of air are pulled to the left and right, and tear them into steps.
-      const shear = vec2(sin(at.y.mul(34)).mul(u.snare).mul(dye.r.min(1).add(0.1)).mul(26), 0);
+      const shear = vec2(sin(at.y.mul(34)).mul(u.snare).mul(dye.r.min(1).add(0.1)).mul(18), 0);
       return vec2(0, lift).add(air).add(burst).add(shear).mul(u.motion.mul(0.5).add(0.5));
     },
     swell: ({ dye }) => dye.r.sub(0.5).max(0).mul(0.9),
@@ -162,8 +162,9 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const pipe = smoothstep(0.006, 0.003, abs(at.y.sub(line)));
     const mouth = pow(sin(x.mul(Math.PI * JETS)).abs(), 14);
     light.assign(mix(light, u.palette(mouth.mul(0.6).add(0.12)).mul(mouth.mul(1.1).add(0.12)), pipe));
-    // The afterglow moves along with the fire, or anything quick would leave a row of copies behind.
-    const carried = fire.flow.picture.sample(place).xy.mul(u.dt).div(vec2(u.aspect, 1)).mul(vec2(1, select(above, line, 0)));
+    // The afterglow moves along with the fire, or anything quick would leave a row of copies behind. But it lags a little,
+    // so that torn flames racing past one place melt together there and do not flicker.
+    const carried = fire.flow.picture.sample(place).xy.mul(0.55).mul(u.dt).div(vec2(u.aspect, 1)).mul(vec2(1, select(above, line, 0)));
     return vec4(mix(canvas.picture.sample(at.sub(carried)).rgb, light.clamp(0, 8), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
@@ -205,7 +206,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       seed.value = (seed.value + 1) % 997;
       fire.step(renderer);
       renderer.compute(settle);
-      fresh.value = first ? 1 : afterglow(m.dt, 0.17);
+      fresh.value = first ? 1 : afterglow(m.dt, 0.22);
       first = false;
       canvas.advance(renderer, () => {
         quad.render(renderer);

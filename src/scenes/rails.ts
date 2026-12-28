@@ -402,7 +402,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const { slope, open } = track.at(0);
       speed = pace(speed, slope, open ? wanted : Math.max(wanted, 15), m.dt);
       const gate = track.places.findIndex((p, i) => p.gate && track.distance(i) > 0.3);
-      const step = speed * (1 + 0.9 * surge * calm) * (m.locked && gate > 0 ? inStep(track.distance(gate), speed, m.beatPhase, m.bpm) : 1);
+      const step = speed * (1 + 0.5 * surge * calm) * (m.locked && gate > 0 ? inStep(track.distance(gate), speed, m.beatPhase, m.bpm) : 1);
       const country = Math.floor(m.phrase / 1);
       track.ride(step * m.dt, m.dt, {
         lead: Math.min(1, tune.strength * 1.5), height: tune.height, leap: leapNow(m), intensity: m.intensity, beat: gateNow(m),
@@ -442,7 +442,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       renderer.setRenderTarget(target);
       renderer.render(graph, camera);
       renderer.setRenderTarget(null);
-      fresh.value = begun ? afterglow(m.dt, 0.03) : 1;
+      fresh.value = begun ? afterglow(m.dt, 0.07) : 1;
       rush.value = m.dt * speed * 0.007 * calm;
       begun = true;
       canvas.advance(renderer, () => blurQuad.render(renderer));

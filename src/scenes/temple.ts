@@ -103,8 +103,10 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const c = stone.mul(sides.x.add(sides.y).add(sides.z)).mul(lamp.mul(0.5).add(0.2)).mul(pow(open, 1.8)).mul(0.62).toVar();
     // Every size of cut is lined with light, and hears its own pitch.
     const line = exp(found.z.mul(-30)).mul(smoothstep(4.5, 1, travelled).mul(0.8).add(0.2));
-    const voice = u.heardSoftly(level.mul(0.75).add(0.05), age).toVar();
-    c.addAssign(turnHue(u.palette(0.82), level.mul(1.4).sub(0.5)).mul(line).mul(square(voice).mul(2.1).add(0.07)));
+    // Heard over a third of a second more, since whole halls light up with it.
+    const heavy = (pitch: Node): Node => [0, 0.12, 0.24, 0.36].map((later) => u.heardSoftly(pitch, age.add(later))).reduce((a, b) => a.add(b)).div(4);
+    const voice = heavy(level.mul(0.75).add(0.05)).toVar();
+    c.addAssign(turnHue(u.palette(0.82), level.mul(1.4).sub(0.5)).mul(line).mul(square(voice).mul(1.5).add(0.2)));
     // Panels in the great halls light up with the notes that passed them.
     const tile = floor(at.mul(TILES)).toVar();
     tile.z.assign(floor(mod(tile.z.add(0.5), ROUND * TILES))); // from the middle of a tile, so rounding cannot pick its neighbour
@@ -112,7 +114,7 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const panel = smoothstep(0.75, 0.8, pick).mul(level.lessThan(0.1).select(1, 0));
     const inTile = abs(fract(at.mul(TILES)).sub(0.5));
     const face = smoothstep(0.44, 0.36, max(inTile.x.mul(float(1).sub(abs(n.x))), max(inTile.y.mul(float(1).sub(abs(n.y))), inTile.z.mul(float(1).sub(abs(n.z))))));
-    c.addAssign(cycle(u, pick.mul(5)).mul(panel).mul(face).mul(square(u.heardSoftly(fract(pick.mul(17)).mul(0.8), age))).mul(1.4));
+    c.addAssign(cycle(u, pick.mul(5)).mul(panel).mul(face).mul(square(heavy(fract(pick.mul(17)).mul(0.8)))).mul(1.6));
     // Every new note lights a few of them, softly, as many panels at once would flash.
     c.addAssign(singerColour(u).mul(panel).mul(face).mul(step(0.6, fract(pick.mul(41)))).mul(tune.justNow).mul(exp(travelled.mul(-0.6))).mul(0.4));
     c.addAssign(u.palette(0.95).mul(pow(max(dot(reflect(ray, n), forward), 0), 18)).mul(open).mul(0.12));
@@ -162,7 +164,7 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
       wide.value += (1 + 0.12 * m.intensity + 0.3 * m.drop - wide.value) * (1 - Math.exp(-m.dt * 2));
       frame = (frame + 1) % 8;
       jitter.value.set((((frame * 5) % 8) / 8 - 0.5) / columns, (((frame * 3) % 8) / 8 - 0.5) / rows);
-      fresh.value = first ? 1 : afterglow(m.dt, 0.06);
+      fresh.value = first ? 1 : afterglow(m.dt, 0.09);
       first = false;
       canvas.advance(renderer, () => quad.render(renderer));
     },
