@@ -1,13 +1,15 @@
-import { AdditiveBlending, DataTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, QuadMesh, RGBAFormat, Scene as Graph, Sprite, SpriteNodeMaterial, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cameraViewMatrix, floor, texture, cross, dot, exp, float, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sign, smoothstep, sqrt, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { AdditiveBlending, DataTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, QuadMesh, RGBAFormat, Scene as Graph, Sprite, SpriteNodeMaterial, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { Fn, abs, cameraViewMatrix, floor, texture, cross, dot, exp, float, hash, instanceIndex, instancedArray, length, max, min, mix, pow, select, sign, sin, smoothstep, sqrt, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback } from '../render/feedback';
 import { swirl3 } from '../render/noise';
 import { Trace } from '../render/trace';
+import { heightAt } from '../render/voice';
 import type { Node } from '../render/tsl';
 import { fieldLines, type Pole } from './field';
 import type { Scene, SceneFactory } from './scene';
+import { Notes, heightOf } from './singer';
 
 const POLES = 7;
 const REACH = 7;
@@ -28,6 +30,12 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const canvas = new Feedback();
   /** Where each magnet is, and how hard it pulls (or, below zero, pushes). */
   const poles = Array.from({ length: POLES }, () => uniform(new Vector4()));
+  /** The singer: a star that rises and sinks with the tune, and draws the dust along by as much as it sings. */
+  const star = uniform(new Vector4());
+  /** Seconds since its last note, for the shell of dust that a note throws off. */
+  const burst = uniform(9);
+  const starAt = uniform(new Vector3());
+  const starX = uniform(0.2);
   const fresh = uniform(1);
   const fade = uniform(0.9);
   const chance = (salt: number): Node => hash(instanceIndex.add(salt * 6151));
@@ -51,6 +59,13 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const axis = vec3(Math.sin(i * 2.4), Math.cos(i * 1.7), Math.sin(i * 1.1 + 1)).normalize();
       field.addAssign(vec3(axis.x, axis.y, axis.z).mul(near).mul(i % 2 ? 1 : -1));
     });
+    const toStar = star.xyz.sub(p).toVar();
+    const starFar = length(toStar).toVar();
+    // Most of the dust listens to the voice, and the rest keeps to the magnets.
+    const listens = smoothstep(0.2, 0.3, chance(8));
+    force.assign(mix(force, force.mul(0.25), star.w.mul(listens).min(1)));
+    force.addAssign(toStar.div(starFar.add(0.15)).mul(star.w).mul(listens).mul(24));
+    force.addAssign(cross(vec3(0.3, 1, 0.2), toStar).div(starFar.add(0.4)).mul(star.w).mul(listens).mul(9));
     const strength = length(force);
     force.mulAssign(min(float(26).div(max(strength, 0.001)), 1));
     const winding = cross(v, field).mul(1.3);
@@ -58,6 +73,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const drift = swirl3(p.mul(0.5), u.flow.mul(0.3)).mul(u.mid.mul(1.2).add(0.25));
     const home = p.mul(max(length(p).sub(2.4), 0).mul(-0.9));
     v.addAssign(force.add(winding).add(drift).add(home).div(mass).mul(u.dt).mul(u.motion.mul(0.6).add(0.4)));
+    v.subAssign(toStar.div(starFar.add(0.05)).mul(exp(starFar.mul(-1.6))).mul(exp(burst.mul(-14))).mul(u.dt).mul(u.motion).mul(420));
     v.mulAssign(exp(u.dt.mul(-0.85)));
     v.mulAssign(min(float(7).div(max(length(v), 0.001)), 1));
     p.addAssign(v.mul(u.dt));
@@ -73,7 +89,9 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   motes.scaleNode = vec2(size);
   const tint = turnHue(cycle(u, speed.mul(0.11).add(chance(6).mul(0.12)).add(u.flow.mul(0.02))), chance(7).sub(0.5).mul(0.8));
   const bright = float(quality === 'high' ? 0.07 : 0.14).mul(speed.mul(0.3).add(0.1)).mul(u.level.mul(0.5).add(0.6)).mul(smoothstep(0.5, 1.6, depth));
-  motes.colorNode = vec4(tint.mul(bright).mul(smoothstep(1, 0.4, length(uv().sub(0.5)).mul(2))), 1);
+  // Dust that has flocked to the singer takes on the colour of the note.
+  const near = exp(square(length(at.sub(star.xyz)).mul(0.9)).negate()).mul(star.w);
+  motes.colorNode = vec4(mix(tint, u.dye(u.pitch.mul(0.9).add(0.1)).mul(1.15), near).mul(bright).mul(smoothstep(1, 0.4, length(uv().sub(0.5)).mul(2))), 1);
   const cloud = new Sprite(motes);
   cloud.count = count;
   cloud.frustumCulled = false;
@@ -91,6 +109,29 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const magnets = new Sprite(suns);
   magnets.count = POLES;
   magnets.frustumCulled = false;
+
+  const flares = new SpriteNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending });
+  const voiceColour = u.dye(u.pitch.mul(0.9).add(0.1));
+  flares.positionNode = starAt;
+  flares.scaleNode = vec2(star.w.mul(1.6).add(exp(burst.mul(-4)).mul(1.8)).add(0.02));
+  const wide = across.sub(exp(burst.mul(-9)).oneMinus().mul(0.85)).div(0.06);
+  const shell = exp(square(wide).negate()).mul(exp(burst.mul(-5))).mul(0.45);
+  flares.colorNode = vec4(voiceColour.mul(exp(square(across.mul(8)).negate()).mul(0.9).add(pow(max(across.oneMinus(), 0), 3).mul(0.16)).mul(smoothstep(0.05, 0.5, star.w)).add(shell)), 1);
+  const flare = new Sprite(flares);
+  flare.frustumCulled = false;
+  // Behind the star, the tune it has just sung.
+  const wake = new Trace({
+    uniforms: u, points: 128,
+    place: (t) => {
+      const sung = u.sung(t.mul(1.8));
+      return vec2(starX.sub(t.mul(0.62)), heightAt(sung.y).mul(0.33).add(sin(t.mul(11).add(u.flow.mul(2))).mul(0.012).mul(t)));
+    },
+    width: (t) => u.sung(t.mul(1.8)).x.mul(t.oneMinus()).mul(0.02).add(0.0015),
+    light: (t) => {
+      const sung = u.sung(t.mul(1.8));
+      return u.dye(sung.y.mul(0.9).add(0.1)).mul(smoothstep(0.08, 0.5, sung.x)).mul(t.oneMinus()).mul(1.1);
+    },
+  });
 
   const lines = quality === 'high' ? 200 : 120;
   const traced = new Float32Array(lines * POINTS * 4);
@@ -119,7 +160,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   });
 
   const graph = new Graph();
-  graph.add(cloud, magnets);
+  graph.add(cloud, magnets, flare);
   const camera = new PerspectiveCamera(50, 1, 0.1, 60);
 
   const trail = new NodeMaterial();
@@ -130,6 +171,10 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const trailQuad = new QuadMesh(trail);
 
+  const notes = new Notes();
+  const side = new Vector3();
+  const up = new Vector3();
+  let sings = 0;
   let orbit = 0;
 
   return {
@@ -160,6 +205,14 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
       view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      // The star keeps to the plane through the middle that faces the camera, so that high notes are high on the screen.
+      sings += (Math.min(1, m.lead * 1.5) - sings) * (1 - Math.exp(-m.dt * (m.lead * 1.5 > sings ? 10 : 3)));
+      starX.value = 0.2 + 0.1 * Math.sin(orbit * 2.3);
+      camera.matrixWorld.extractBasis(side, up, new Vector3());
+      const tall = 2 * camera.position.length() * Math.tan((camera.fov * Math.PI) / 360);
+      starAt.value.copy(side).multiplyScalar(starX.value * tall).addScaledVector(up, heightOf(m.pitch) * 0.33 * tall);
+      star.value.set(starAt.value.x, starAt.value.y, starAt.value.z, sings);
+      burst.value = notes.begins(m) ? 0 : Math.min(9, burst.value + m.dt);
       fade.value = Math.exp(-m.dt * 9);
 
       renderer.compute(move);
@@ -170,6 +223,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
         renderer.render(graph, camera);
         renderer.autoClear = true;
         filaments.draw(renderer);
+        wake.draw(renderer);
       });
     },
     restart() {
@@ -185,6 +239,9 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       trail.dispose();
       motes.dispose();
       suns.dispose();
+      flares.dispose();
+      flare.geometry.dispose();
+      wake.dispose();
       move.dispose();
       cloud.geometry.dispose();
       filaments.dispose();
