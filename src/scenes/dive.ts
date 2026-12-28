@@ -1,7 +1,7 @@
 import { DataTexture, FloatType, Matrix3, Mesh, NearestFilter, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, RGFormat, Scene as Graph, Vector2, type WebGPURenderer } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, int, ivec2, length, log, max, min, mix, mod, positionGeometry, pow, sin, smoothstep, sqrt, square, texture, textureLoad, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { cycle } from '../render/colour';
+import { cycle, turnHue } from '../render/colour';
 import { pictureTarget } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { PLACES, diveTo, orbit, type Dive } from './mandelbrot';
@@ -17,6 +17,8 @@ const HANDOVER = [1, 1.8];
 /** After that the view slides over to the next place, until here. */
 const SETTLED = 3.6;
 const STILLS = 6;
+/** Seconds a sung note takes from the middle of the view to its upper edge. */
+const RISE = 1.1;
 
 /** A square picture of the set, each half as wide as the one before. */
 interface Still { dive: number; halvings: number }
@@ -25,6 +27,7 @@ interface Still { dive: number; halvings: number }
  * A fall into the Mandelbrot set. Every dive ends at a tiny copy of the whole set, where the next begins.
  * Drawing it takes too long for one frame, so stills are drawn ahead, a strip at a time, each at twice the
  * size of the last. What is shown is a blend of the nearest three, coloured afresh for every frame.
+ * What is sung comes up out of the deep as one glowing contour in every band, higher in the band for higher notes.
  */
 export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const size = quality === 'high' ? 1152 : 640;
@@ -136,6 +139,16 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       .mul(square(u.heardSoftly(ring.min(1).mul(0.8), ring.mul(0.7))).mul(0.75).add(exp(ring.mul(-5)).mul(0.1)).add(0.03));
     c.assign(mix(c, inner, land));
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(1.5).add(0.42)); // deeper darks
+
+    const sung = u.sung(length(p).mul(2 * RISE)).toVar();
+    const height = sung.y.mul(0.84).add(0.08);
+    // The steps to escape grow the faster the nearer the set is, which tells how wide the contour is here.
+    const far = pow(seen.z, 1 / 0.3).mul(400);
+    const outside = abs(fract(turn.mul(2)).sub(height)).mul(far).mul(26 * Math.LN2 / 4);
+    const off = mix(outside, abs(ring.sub(height)).mul(size * 0.4), land).div(size).toVar();
+    const thread = exp(square(off.div(sung.x.mul(0.006).add(0.0015))).negate()).add(exp(off.mul(-45)).mul(0.3))
+      .mul(sung.x).mul(max(square(pure), land)).toVar();
+    c.addAssign(mix(turnHue(u.palette(0.72), 2.6), u.palette(1), square(thread).min(1)).mul(thread).mul(1.3));
     return vec4(c, 1);
   })() as Node;
   const showQuad = new QuadMesh(show);
