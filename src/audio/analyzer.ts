@@ -3,6 +3,7 @@ import { PowerSpectrum } from './fft';
 import { SectionTracker } from './sections';
 import { TempoTracker } from './tempo';
 import type { FeatureFrame } from './types';
+import { WaveformCutter } from './waveform';
 
 const WINDOW = 2048;
 const HOP = 512;
@@ -12,6 +13,7 @@ export class Analyzer {
   private readonly spectrum = new PowerSpectrum(WINDOW);
   private readonly ring = new Float32Array(WINDOW);
   private bands!: BandAnalyzer;
+  private waveform!: WaveformCutter;
   private readonly tempo: TempoTracker;
   private readonly sections = new SectionTracker();
   private count = 0;
@@ -28,6 +30,7 @@ export class Analyzer {
     this.count = 0;
     this.startTime = startTime;
     this.bands = new BandAnalyzer(this.sampleRate / WINDOW, WINDOW / 2, this.sampleRate / HOP);
+    this.waveform = new WaveformCutter(this.sampleRate / HOP);
     this.tempo.reset();
     this.sections.reset();
   }
@@ -64,6 +67,7 @@ export class Analyzer {
       level: b.level, bass: b.bass, mid: b.mid, high: b.high,
       kick: beat.confidence > 0.35 ? b.kick : b.clearKick, hat: b.hat,
       spectrum: b.spectrum,
+      waveform: this.waveform.cut(this.ring, this.count % WINDOW),
       beat,
       intensity: section.intensity,
       drop: section.drop,

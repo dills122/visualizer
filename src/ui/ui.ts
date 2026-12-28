@@ -3,6 +3,7 @@ import './style.css';
 import credits from '../../CREDITS.md?raw';
 import fontLicense from '../../node_modules/@fontsource-variable/archivo/LICENSE?raw';
 import threeLicense from '../../node_modules/three/LICENSE?raw';
+import type { Listing } from '../director';
 import { licenseName, licenseUrl, type Track } from '../tracks';
 import { parseCredits } from './credits';
 import { icons } from './icons';
@@ -50,7 +51,8 @@ export class Ui {
   private state: UiState | null = null;
   private scrubbing = false;
 
-  constructor(private readonly root: HTMLElement, private readonly tracks: Track[], scenes: string[], actions: UiActions) {
+  constructor(private readonly root: HTMLElement, private readonly tracks: Track[], scenes: readonly Listing[], actions: UiActions) {
+    const groups = [...new Set(scenes.map((s) => s.group))];
     root.innerHTML = `
       <header>
         <h1>Visualizer</h1>
@@ -59,6 +61,13 @@ export class Ui {
       <section class="library" aria-labelledby="pick">
         <h2 id="pick">Pick a track</h2>
         <ol></ol>
+      </section>
+      <section class="picker" id="scenes" aria-label="Scenes">
+        ${groups.map((group, i) => `
+        <div role="group" aria-labelledby="group${i}">
+          <h2 id="group${i}">${group}</h2>
+          ${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s.name)}</button>`).join('')}
+        </div>`).join('')}
       </section>
       <p class="notice" role="status"></p>
       <section class="deck" aria-label="Player" hidden>
@@ -76,10 +85,8 @@ export class Ui {
           <button type="button" data-do="next" aria-label="Next track">${icons.next}</button>
         </div>
         <div class="options">
-          <div class="scenes" role="group" aria-label="Scene">
-            ${scenes.map((s) => `<button type="button" data-scene="${s}">${label(s)}</button>`).join('')}
-            <button type="button" data-do="auto" class="auto">Auto</button>
-          </div>
+          <button type="button" data-do="scenes" class="scene" aria-controls="scenes">${icons.scenes}<span></span></button>
+          <button type="button" data-do="auto" class="auto text">Auto</button>
           <label class="volume">${icons.volume}<input type="range" min="0" max="1" step="0.01" aria-label="Volume" /></label>
           <button type="button" data-do="library" class="text">Tracks</button>
           <button type="button" data-do="fullscreen" aria-label="Full screen">${icons.fullscreen}</button>
@@ -115,6 +122,7 @@ export class Ui {
     const does: Record<string, () => void> = {
       previous: () => actions.step(-1), next: () => actions.step(1), toggle: () => actions.toggle(),
       auto: () => actions.auto(), fullscreen: () => actions.fullscreen(), library: () => this.showLibrary(!this.libraryOpen),
+      scenes: () => this.showScenes(!this.scenesOpen),
       credits: () => this.dialog.showModal(), close: () => this.dialog.close(),
     };
     root.addEventListener('click', (e) => {
@@ -141,11 +149,16 @@ export class Ui {
     for (const name of ['pointermove', 'pointerdown', 'keydown', 'focusin'] as const) {
       window.addEventListener(name, () => this.wake());
     }
+    this.showScenes(false);
     this.showLibrary(true);
   }
 
   get libraryOpen(): boolean {
     return document.body.classList.contains('library-open');
+  }
+
+  get scenesOpen(): boolean {
+    return document.body.classList.contains('scenes-open');
   }
 
   get creditsOpen(): boolean {
@@ -161,6 +174,17 @@ export class Ui {
     document.body.classList.toggle('library-open', open);
     this.$('.library').inert = !open;
     this.$('[data-do="library"]').setAttribute('aria-expanded', String(open));
+    if (open) this.showScenes(false);
+    this.wake();
+  }
+
+  /** The list of scenes stays open while choosing, so several can be tried in a row. */
+  showScenes(open: boolean): void {
+    if (open && this.state?.track == null) return; // the button for it is not showing yet
+    document.body.classList.toggle('scenes-open', open);
+    this.$('.picker').inert = !open;
+    this.$('[data-do="scenes"]').setAttribute('aria-expanded', String(open));
+    if (open) this.showLibrary(false);
     this.wake();
   }
 
@@ -179,6 +203,7 @@ export class Ui {
       for (const b of this.root.querySelectorAll<HTMLElement>('[data-scene]')) {
         b.setAttribute('aria-pressed', String(b.dataset.scene === next.scene));
       }
+      this.$('.scene span').textContent = label(next.scene);
       this.$('.auto').setAttribute('aria-pressed', String(next.auto));
     }
     const seek = this.$('.seek') as HTMLInputElement;

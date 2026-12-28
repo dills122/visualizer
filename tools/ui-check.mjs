@@ -28,6 +28,7 @@ async function open(width, height, before = () => {}, from = browser) {
   return page;
 }
 const text = (page, selector) => page.locator(selector).first().textContent();
+const showing = (page) => text(page, '.scene span');
 const hushed = (page) => page.evaluate(() => document.body.classList.contains('hushed'));
 const until = async (test, ms = 5000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((f) => setTimeout(f, 60))) if (await test()) return true;
@@ -70,9 +71,22 @@ async function desktop() {
   check('Down lowers the volume', Math.abs((await volume()) - 0.9) < 0.02, await volume());
   await page.keyboard.press('ArrowUp');
   check('Up raises it', Math.abs((await volume()) - 0.95) < 0.02);
-  const pressed = () => page.locator('[data-scene][aria-pressed=true]').textContent();
+  const pressed = () => showing(page);
   await page.keyboard.press('3');
   check('3 chooses the third scene and stops automatic changes', await until(async () => (await pressed()) === 'Ink') && (await page.locator('.auto').getAttribute('aria-pressed')) === 'false');
+  await page.keyboard.press(']');
+  check('] goes to the next scene in the list', await until(async () => (await pressed()) !== 'Ink'));
+  await page.keyboard.press('[');
+  check('[ goes back', await until(async () => (await pressed()) === 'Ink'));
+  await page.keyboard.press('s');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'shots/ui-scenes.png' });
+  await page.locator('[data-scene=dahlia]').click();
+  check('S lists the scenes, and clicking one shows it', await until(async () => (await pressed()) === 'Dahlia'));
+  await page.locator('[data-scene=swarm]').click();
+  check('the list stays open to try another', await until(async () => (await pressed()) === 'Swarm') && await page.evaluate(() => document.body.classList.contains('scenes-open')));
+  await page.keyboard.press('Escape');
+  check('Escape closes the list', await page.evaluate(() => !document.body.classList.contains('scenes-open')));
   await page.keyboard.press('a');
   check('A turns automatic changes back on', (await page.locator('.auto').getAttribute('aria-pressed')) === 'true');
   await page.keyboard.press('p');
@@ -100,7 +114,7 @@ async function keyboardAndErrors() {
     reached.add(await page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim()));
     await page.keyboard.press('Tab');
   }
-  const wanted = ['Position', 'Previous track', 'Pause', 'Next track', 'Swarm', 'Passage', 'Auto', 'Volume', 'Tracks', 'Full screen'];
+  const wanted = ['Position', 'Previous track', 'Pause', 'Next track', 'Swarm', 'Auto', 'Volume', 'Tracks', 'Full screen'];
   check('Tab reaches every control', wanted.every((w) => reached.has(w)), wanted.filter((w) => !reached.has(w)).join());
   check('Tab skips the closed track list', !reached.has('Missing FileNobodyAmbient'));
 
@@ -123,9 +137,15 @@ async function phone() {
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'shots/ui-phone-playing.png' });
   check('nothing runs off the side at 390, playing', (await overflow(page)).length === 0, (await overflow(page)).join());
+  await page.mouse.move(200, 300); // the controls may have hidden by now
+  await page.locator('[data-do=scenes]').click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'shots/ui-phone-scenes.png' });
+  check('nothing runs off the side at 390, choosing a scene', (await overflow(page)).length === 0, (await overflow(page)).join());
+  await page.keyboard.press('Escape');
   // The test song drops at 30 seconds.
   await page.locator('.seek').evaluate((e) => { e.value = 12; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
-  const changed = await until(async () => (await page.locator('[data-scene][aria-pressed=true]').textContent()) !== 'Swarm', 30000);
+  const changed = await until(async () => (await showing(page)) !== 'Swarm', 30000);
   check('the scene changes by itself on the drop', changed, `at ${await text(page, '.time')}`);
   await page.close();
 }

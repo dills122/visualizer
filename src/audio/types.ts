@@ -1,4 +1,5 @@
 export const SPECTRUM_BINS = 64;
+export const WAVE_POINTS = 256;
 
 /** Beats fall at `anchor + n * period`. */
 export interface BeatGrid {
@@ -23,6 +24,8 @@ export interface FeatureFrame {
   hat: number;
   /** Log-spaced from 30 Hz to 16 kHz, 0..1. */
   spectrum: Float32Array;
+  /** About a fiftieth of a second of the sound itself, -1..1, scaled so that the loudest recent moment fills it. */
+  waveform: Float32Array;
   beat: BeatGrid;
   /** 0 in a breakdown, 1 at full tilt. */
   intensity: number;

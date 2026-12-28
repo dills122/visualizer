@@ -5,6 +5,8 @@ import { PALETTES, blendPalettes, type Palette, type Rgb } from './render/palett
 import { QualityGovernor } from './render/quality';
 import { Stage } from './render/stage';
 
+/** More than this and the largest screens run out of graphics memory; nobody can see the difference. */
+const MOST_PIXELS = 2560 * 1440;
 /** A picture that fails this soon after starting will not be helped by starting again. */
 const TOO_SOON = 10_000;
 
@@ -12,7 +14,6 @@ export interface ShowOptions {
   player: Player;
   tracker: MusicTracker;
   director: Director;
-  scenes: string[];
   forceWebGL: boolean;
   reducedMotion: boolean;
   onScene: (accent: string) => void;
@@ -42,7 +43,7 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
   const governor = new QualityGovernor({ min: 0.45, max: 1 });
   let scale = 1;
   const fit = () => {
-    const ratio = Math.min(devicePixelRatio || 1, 2);
+    const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight)));
     stage.resize(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio), scale);
   };
   fit();
@@ -50,8 +51,6 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
   stage.setPalette(fade.now());
   stage.setScene(director.scene, 0);
 
-  // Build the other scenes while the page is idle, so the first change does not stutter.
-  const waiting = o.scenes.filter((n) => n !== director.scene);
   let last = performance.now();
   let frames = 0;
   let settling = 1500; // building scenes makes for slow frames that say nothing about the scenes themselves
@@ -70,8 +69,11 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
     stage.render(music);
 
     frames++;
-    if (waiting.length > 0) {
-      if (frames % 12 === 0) stage.prepare(waiting.shift()!, music);
+    // Whatever may come next is built ahead of time, so the change to it does not stutter.
+    const missing = director.auto && frames % 12 === 0 ? director.upcoming.find((name) => !stage.isReady(name)) : undefined;
+    if (missing) {
+      stage.prepare(missing, music);
+      settling = 1000;
     } else if ((settling -= ms) < 0) {
       const wanted = governor.frame(ms);
       if (wanted !== scale) {

@@ -9,15 +9,14 @@ import { Ui } from './ui/ui';
 
 const params = new URLSearchParams(location.search);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const sceneNames = Object.keys(SCENES);
 
 const player = new Player();
 const tracker = new MusicTracker({ reducedMotion });
-const director = new Director(sceneNames);
+const director = new Director(SCENES);
 const awake = new Awake(navigator.wakeLock, document);
 let current: number | null = null;
 
-const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, TRACKS, sceneNames, {
+const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, TRACKS, SCENES, {
   pick: (i) => void start(i),
   toggle,
   step: (by) => { if (current !== null) void start((current + by + TRACKS.length) % TRACKS.length); },
@@ -108,9 +107,12 @@ window.addEventListener('keydown', (e) => {
     a: () => { director.auto = !director.auto; refresh(); },
     f: fullscreen,
     t: () => ui.showLibrary(!ui.libraryOpen),
-    Escape: () => ui.showLibrary(false),
+    s: () => ui.showScenes(!ui.scenesOpen),
+    '[': () => chooseScene(director.beside(-1)),
+    ']': () => chooseScene(director.beside(1)),
+    Escape: () => { ui.showScenes(false); ui.showLibrary(false); },
   };
-  sceneNames.forEach((name, i) => { keys[String(i + 1)] = () => chooseScene(name); });
+  SCENES.slice(0, 9).forEach(({ name }, i) => { keys[String(i + 1)] = () => chooseScene(name); });
   let key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (onVolume) key = ({ ArrowLeft: 'ArrowDown', ArrowRight: 'ArrowUp' } as Record<string, string>)[key] ?? key;
   if ((onButton && key === ' ') || !keys[key]) return;
@@ -120,7 +122,7 @@ window.addEventListener('keydown', (e) => {
 
 refresh();
 runShow({
-  player, tracker, director, scenes: sceneNames, reducedMotion,
+  player, tracker, director, reducedMotion,
   forceWebGL: params.get('backend') === 'webgl',
   onScene: (accent) => { ui.setAccent(accent); refresh(); },
 }).catch((error) => {

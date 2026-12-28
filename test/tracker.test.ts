@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { Analyzer } from '../src/audio/analyzer';
-import { SPECTRUM_BINS, type FeatureFrame } from '../src/audio/types';
+import { SPECTRUM_BINS, WAVE_POINTS, type FeatureFrame } from '../src/audio/types';
 import { FlashLimiter } from '../src/music/flash';
 import { MusicTracker, heardTime, type MusicState } from '../src/music/tracker';
 import { RATE, concat, drone, fourOnFloor, pad, songWithDrop } from './signals';
 
 const frame = (time: number, over: Partial<FeatureFrame> = {}): FeatureFrame => ({
   time, level: 0, bass: 0, mid: 0, high: 0, kick: 0, hat: 0,
-  spectrum: new Float32Array(SPECTRUM_BINS),
+  spectrum: new Float32Array(SPECTRUM_BINS), waveform: new Float32Array(WAVE_POINTS),
   beat: { anchor: 0, period: 0, confidence: 0 }, intensity: 0, drop: false, ...over,
 });
 
@@ -23,6 +23,17 @@ function play(samples: Float32Array, reducedMotion = false): MusicState[] {
 const between = (s: MusicState[], from: number, to: number) => s.filter((m) => m.time >= from && m.time < to);
 
 describe('music tracker', () => {
+  test('shows the waveform now being heard, and lets it settle when the sound stops', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    tracker.add([frame(1, { waveform: new Float32Array(WAVE_POINTS).fill(0.8) })]);
+    let m = tracker.update(0.9, 1 / 60);
+    expect(m.waveform[10]).toBe(0);
+    for (let t = 1; t < 1.1; t += 1 / 60) m = tracker.update(t, 1 / 60);
+    expect(m.waveform[10]).toBeGreaterThan(0.75);
+    for (let t = 1.1; t < 1.6; t += 1 / 60) m = tracker.update(t, 1 / 60);
+    expect(m.waveform[10]).toBeLessThan(0.01);
+  });
+
   test('a kick shows when it is heard, not when it is analysed', () => {
     const tracker = new MusicTracker({ reducedMotion: false });
     tracker.add([frame(0.99), frame(1.0, { kick: 1 }), frame(1.01)]);

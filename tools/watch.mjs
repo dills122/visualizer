@@ -25,7 +25,7 @@ for (const [i, at] of o.at.split(',').map(Number).entries()) {
   await page.waitForTimeout(Math.max(0, at * 1000 - (Date.now() - started)));
   const file = `shots/watch-${o.track}-${i}.png`;
   await page.screenshot({ path: file });
-  console.log(file, await page.evaluate(() => `${document.querySelector('.time').textContent} ${document.querySelector('[data-scene][aria-pressed=true]').textContent}`));
+  console.log(file, await page.evaluate(() => `${document.querySelector('.time').textContent} ${document.querySelector('.scene span').textContent}`));
 }
 if (problems.length) { console.log('PROBLEMS\n' + [...new Set(problems)].join('\n').slice(0, 2000)); process.exitCode = 1; }
 await browser.close();

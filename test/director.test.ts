@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { Director, type Change } from '../src/director';
+import { Director, type Change, type Listing } from '../src/director';
 import type { MusicState } from '../src/music/tracker';
 
-const SCENES = ['ink', 'swarm', 'dahlia', 'passage'];
+const SCENES: Listing[] = [
+  { name: 'ink', group: 'a' }, { name: 'swarm', group: 'b' }, { name: 'dahlia', group: 'a' }, { name: 'passage', group: 'b' },
+];
+const MANY: Listing[] = Array.from({ length: 18 }, (_, i) => ({ name: `s${i}`, group: 'abc'[i % 3], calm: i === 4 || i === 11 }));
+/** The same numbers every time. */
+const dice = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const STEP = 1 / 20;
 
 const music = (beat: number, locked = true, drop = 0) =>
@@ -108,5 +113,55 @@ describe('director', () => {
     const director = new Director(SCENES);
     director.choose(director.scene);
     expect(run(director, 5)).toEqual([]);
+  });
+
+  test('shows every scene before any comes round again', () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const shown = ['s0', ...run(new Director(MANY, dice(seed)), 32 * 40, {}).map((e) => e.change.scene)];
+      expect(new Set(shown.slice(0, 18)).size).toBe(18);
+      for (let i = 1; i < shown.length; i++) expect(shown[i]).not.toBe(shown[i - 1]);
+    }
+  });
+
+  test('comes in a different order each time', () => {
+    const order = (seed: number) => run(new Director(MANY, dice(seed)), 32 * 18).map((e) => e.change.scene).join();
+    expect(order(1)).not.toBe(order(2));
+  });
+
+  test('rarely shows two of a kind in a row', () => {
+    const group = (name: string) => MANY.find((s) => s.name === name)!.group;
+    let same = 0;
+    let all = 0;
+    for (let seed = 1; seed < 20; seed++) {
+      const shown = run(new Director(MANY, dice(seed)), 32 * 17).map((e) => group(e.change.scene));
+      for (let i = 1; i < shown.length; i++, all++) if (shown[i] === shown[i - 1]) same++;
+    }
+    expect(same / all).toBeLessThan(0.12);
+  });
+
+  test('never answers a drop with a calm scene', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const drops = Array.from({ length: 16 }, (_, i) => 12 + i * 12);
+      for (const { change } of run(new Director(MANY, dice(seed)), 210, { locked: false, drops })) {
+        expect(MANY.find((s) => s.name === change.scene)!.calm).toBe(false);
+      }
+    }
+  });
+
+  test('knows what may come next, so it can be made ready', () => {
+    const director = new Director(MANY, dice(5));
+    for (let i = 0; i < 40; i++) {
+      const ready = director.upcoming;
+      expect(ready).not.toContain(director.scene);
+      expect(ready.length).toBeLessThanOrEqual(2);
+      const [event] = run(director, 60, i % 2 ? { locked: false, drops: [9] } : {});
+      expect(ready).toContain(event.change.scene);
+    }
+  });
+
+  test('steps to the next and the last scene in the order they are listed', () => {
+    const director = new Director(MANY);
+    expect(director.beside(1)).toBe('s1');
+    expect(director.beside(-1)).toBe('s17');
   });
 });

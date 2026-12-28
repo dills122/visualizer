@@ -5,18 +5,22 @@ import type { MusicState } from '../music/tracker';
 import type { Scene } from '../scenes/scene';
 import { SCENES } from '../scenes';
 import { grain } from './noise';
+import { Shelf } from './shelf';
 import type { Rgb } from './palette';
 import type { Node } from './tsl';
 import { MusicUniforms } from './uniforms';
 
 export interface StageOptions { forceWebGL: boolean; reducedMotion?: boolean; quality?: 'high' | 'low'; onLost?: (reason: unknown) => void }
 
+/** Scenes kept ready. Each holds several full-size pictures in graphics memory. */
+const KEEP = 5;
+
 /** Owns the renderer. Runs the current scene, blends into the next one, and grades the result. */
 export class Stage {
   readonly uniforms = new MusicUniforms();
   readonly backend: 'webgpu' | 'webgl';
   private readonly quality: 'high' | 'low';
-  private readonly scenes = new Map<string, Scene>();
+  private readonly scenes = new Shelf<Scene>(KEEP, (name) => this.build(name), (scene) => scene.dispose());
   private current: Scene | null = null;
   private incoming: Scene | null = null;
   private blendSeconds = 0;
@@ -74,6 +78,10 @@ export class Stage {
     this.wipeSeed.value = (this.wipeSeed.value + 7.3) % 97;
   }
 
+  isReady(name: string): boolean {
+    return this.scenes.has(name);
+  }
+
   /** Builds a scene and draws it once out of sight, so showing it later does not stall. */
   prepare(name: string, m: MusicState): void {
     this.scene(name).update(m, this.renderer);
@@ -119,14 +127,15 @@ export class Stage {
   }
 
   private scene(name: string): Scene {
-    let scene = this.scenes.get(name);
-    if (!scene) {
-      if (!SCENES[name]) throw new Error(`No scene called ${name}`);
-      scene = SCENES[name]({ uniforms: this.uniforms, quality: this.quality });
-      const { x, y } = this.uniforms.resolution.value;
-      scene.resize(x, y);
-      this.scenes.set(name, scene);
-    }
+    return this.scenes.get(name, [this.current, this.incoming].filter((s) => s !== null));
+  }
+
+  private build(name: string): Scene {
+    const entry = SCENES.find((s) => s.name === name);
+    if (!entry) throw new Error(`No scene called ${name}`);
+    const scene = entry.make({ uniforms: this.uniforms, quality: this.quality });
+    const { x, y } = this.uniforms.resolution.value;
+    scene.resize(x, y);
     return scene;
   }
 

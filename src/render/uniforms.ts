@@ -1,6 +1,7 @@
-import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGFormat, RepeatWrapping, ClampToEdgeWrapping, Vector2 } from 'three/webgpu';
-import { Fn, float, mix, smoothstep, texture, uniform, vec2, vec3 } from './tsl';
+import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, RGFormat, RepeatWrapping, ClampToEdgeWrapping, Vector2 } from 'three/webgpu';
+import { Fn, float, fract, mix, smoothstep, texture, uniform, vec2, vec3 } from './tsl';
 import type { Node } from './tsl';
+import { WAVE_POINTS } from '../audio/types';
 import type { MusicState } from '../music/tracker';
 import type { Rgb } from './palette';
 import { PALETTES } from './palette';
@@ -37,6 +38,8 @@ export class MusicUniforms {
   private readonly rows = new Uint16Array(BINS * ROWS * 2);
   private readonly recent = Array.from({ length: SOFT_ROWS }, () => new Float32Array(BINS));
   private readonly historyTexture: DataTexture;
+  private readonly wavePoints = new Uint16Array(WAVE_POINTS);
+  private readonly waveTexture: DataTexture;
   private readonly head = uniform(0);
   private written = 0;
   private pending = 0;
@@ -48,6 +51,11 @@ export class MusicUniforms {
     t.wrapT = RepeatWrapping;
     t.needsUpdate = true;
     this.historyTexture = t;
+
+    const w = new DataTexture(this.wavePoints, WAVE_POINTS, 1, RedFormat, HalfFloatType);
+    w.magFilter = w.minFilter = LinearFilter;
+    w.needsUpdate = true;
+    this.waveTexture = w;
   }
 
   update(m: MusicState): void {
@@ -57,6 +65,9 @@ export class MusicUniforms {
       this[key].value = m[key];
     }
     this.beat.value = m.beatPulse;
+
+    for (let i = 0; i < WAVE_POINTS; i++) this.wavePoints[i] = DataUtils.toHalfFloat(m.waveform[i]);
+    this.waveTexture.needsUpdate = true;
 
     this.pending += m.dt * ROWS_PER_SECOND;
     while (this.pending >= 1) {
@@ -87,6 +98,19 @@ export class MusicUniforms {
    * anything quicker holds steady. Use it for light that covers much of the screen, which must not flicker.
    */
   heardSoftly = (pitch: Node, age: Node): Node => this.past(pitch, age).g;
+
+  /** The sound itself as a curve, -1..1, from its start at 0 to its end at 1. Works in vertex and fragment shaders. */
+  wave = (at: Node): Node => {
+    const u = float(at).clamp(0, 1).mul((WAVE_POINTS - 1) / WAVE_POINTS).add(0.5 / WAVE_POINTS);
+    return (texture(this.waveTexture, vec2(u, 0.5)) as Node).level(0).r;
+  };
+
+  /** The same, joined up into a loop: 0 and 1 are the same place. */
+  waveLoop = (at: Node): Node => {
+    const x = fract(float(at)).toVar();
+    // The last fifth fades into what came just before the start.
+    return mix(this.wave(x.mul(0.8).add(0.2)), this.wave(x.mul(0.8).sub(0.6)), smoothstep(0.8, 1, x));
+  };
 
   private past(pitch: Node, age: Node): Node {
     const rowsBack = float(age).mul(ROWS_PER_SECOND).clamp(0, ROWS - 4).add(1);
