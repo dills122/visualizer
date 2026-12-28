@@ -77,7 +77,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const home = p.mul(max(length(p).sub(2.4), 0).mul(-0.9));
     v.addAssign(force.add(winding).add(drift).add(home).div(mass).mul(u.dt).mul(u.motion.mul(0.6).add(0.4)));
     v.subAssign(toStar.div(starFar.add(0.05)).mul(exp(starFar.mul(-1.6))).mul(exp(burst.mul(-14))).mul(u.dt).mul(u.motion).mul(420));
-    v.addAssign(vec3(plucked, 0, plucked.mul(-0.6)).mul(p.y.mul(3).sign()).mul(u.dt).mul(16));
+    v.addAssign(vec3(plucked, 0, plucked.mul(-0.6)).mul(p.y.mul(3).sign()).mul(u.dt).mul(9));
     v.mulAssign(exp(u.dt.mul(-0.85)));
     v.mulAssign(min(float(7).div(max(length(v), 0.001)), 1));
     p.addAssign(v.mul(u.dt));
@@ -119,7 +119,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   flares.positionNode = starAt;
   flares.scaleNode = vec2(star.w.mul(1.6).add(exp(burst.mul(-4)).mul(2.5)).add(0.02));
   const wide = across.sub(exp(burst.mul(-9)).oneMinus().mul(0.85)).div(0.06);
-  const shell = exp(square(wide).negate()).mul(exp(burst.mul(-5))).mul(0.6);
+  const shell = exp(square(wide).negate()).mul(exp(burst.mul(-5))).mul(0.48);
   flares.colorNode = vec4(voiceColour.mul(exp(square(across.mul(8)).negate()).mul(0.9).add(pow(max(across.oneMinus(), 0), 3).mul(0.16)).mul(smoothstep(0.05, 0.5, star.w)).add(shell)), 1);
   const flare = new Sprite(flares);
   flare.frustumCulled = false;
@@ -152,7 +152,7 @@ export const createMagnet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const filaments = new Trace({
     uniforms: u, points: POINTS - 1, copies: lines,
     place: (t, line) => {
-      const shake = abs(fract(t.mul(11)).mul(2).sub(1)).sub(0.5).mul(plucked).mul(t.min(0.2)).mul(0.24);
+      const shake = abs(fract(t.mul(11)).mul(2).sub(1)).sub(0.5).mul(plucked).mul(t.min(0.2)).mul(0.17);
       return onScreen(t, line).xy.add(vec2(shake, shake.mul(0.6)));
     },
     width: (t, line) => float(0.0062).div(max(onScreen(t, line).z, 0.3)),
