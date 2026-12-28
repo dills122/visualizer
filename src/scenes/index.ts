@@ -1,4 +1,5 @@
 import type { Listing } from '../director';
+import { createAlembic } from './alembic';
 import { createAurora } from './aurora';
 import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
@@ -65,6 +66,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'range', group: 'Classics', make: createRange },
   { name: 'magnet', group: 'Classics', make: createMagnet },
   { name: 'undertow', group: 'Classics', make: createUndertow },
+  { name: 'alembic', group: 'Classics', make: createAlembic },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
   { name: 'dive', group: 'Fractals', make: createDive },

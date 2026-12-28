@@ -29,6 +29,7 @@ The scenes were written for this project, on ideas other people worked out and s
 - Magnet: Magnetosphere by Robert Hodgin and The Barbarian Group.
 - Undertow: after G-Force by Andy O'Meara, which was also the first iTunes visualizer, Ambience and Battery in Windows Media
   Player, Geiss by Ryan Geiss, and Cthugha by Kevin Burfitt.
+- Alembic: after Alchemy in Windows Media Player, with the mirrors of David Brewster's kaleidoscope.
 - Flame: fractal flames by Scott Draves, after [flam3](https://github.com/scottdraves/flam3) and Electric Sheep.
 - Dive: perturbation by K. I. Martin, with rebasing by Zhuoran; sizes of the small copies after Robert Munafo and
   Claude Heiland-Allen.

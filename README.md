@@ -1,7 +1,7 @@
 # Visualizer
 
 Music visuals for the browser, in the spirit of the ones that shipped with desktop players in the 2000s.
-Thirty-six scenes follow the tempo, the beat, the pitch and the shape of a song.
+Thirty-seven scenes follow the tempo, the beat, the pitch and the shape of a song.
 
 **[Open it](https://dills122.github.io/visualizer/)**
 
@@ -45,6 +45,7 @@ more than about four seconds sounds like a fan to it.
 | Range | Windows Media Player's bars, as a landscape that remembers |
 | Magnet | Magnetosphere, once the iTunes visualizer: charged dust and field lines |
 | Undertow | The first iTunes visualizer and its kin: smoke drawn along by one current after another, and a voice that pulls it in from the edges |
+| Alembic | Windows Media Player's Alchemy: a melting picture folded into kaleidoscopes, where every sung syllable opens as a flower |
 
 | Fractals | |
 |---|---|
