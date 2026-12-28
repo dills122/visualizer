@@ -12,9 +12,11 @@ import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createLava } from './lava';
 import { createMagnet } from './magnet';
+import { createMagma } from './magma';
 import { createNest } from './nest';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
+import { createPlasma } from './plasma';
 import { createRange } from './range';
 import { createSand } from './sand';
 import type { SceneFactory } from './scene';
@@ -40,6 +42,8 @@ export const SCENES: readonly Entry[] = [
   { name: 'lava', group: 'Matter', make: createLava },
   { name: 'soap', group: 'Matter', make: createSoap },
   { name: 'blaze', group: 'Matter', make: createBlaze },
+  { name: 'plasma', group: 'Matter', make: createPlasma },
+  { name: 'magma', group: 'Matter', make: createMagma },
   { name: 'aurora', group: 'Matter', calm: true, make: createAurora },
   { name: 'warp', group: 'Classics', make: createWarp },
   { name: 'phosphor', group: 'Classics', make: createPhosphor },

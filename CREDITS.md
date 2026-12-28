@@ -39,6 +39,8 @@ The scenes were written for this project, on ideas other people worked out and s
   Peter-Pike Sloan and Peter Shirley.
 - Soap and Blaze: Jos Stam's stable fluid, with whirls kept alive after Ronald Fedkiw, Jos Stam and Henrik Wann Jensen.
   The row of burners is Heinrich Rubens's.
+- Magma: distances to the edges of cells as taught by Inigo Quilez, on the cells of Steven Worley.
+- Plasma: the globe Nikola Tesla first lit, and Bill Parker later made.
 
 Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.
 
