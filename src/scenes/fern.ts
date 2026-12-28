@@ -6,6 +6,7 @@ import { Feedback, afterglow } from '../render/feedback';
 import { Trace } from '../render/trace';
 import type { Node } from '../render/tsl';
 import { COPIES, LINE, LINE_HALF, LINE_HEIGHT, PLANS, RING, ROOT, TAU, TRUNK, TRUNK_HEIGHT, moved, type Copy } from './plants';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Tune, singerColour } from './tune';
 
@@ -20,6 +21,7 @@ const BENDS = 14;
  */
 export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
+  const snares = new Snares();
   const rows = quality === 'high' ? 1000 : 540;
   const canvas = new Feedback();
   const lit = new Feedback();
@@ -151,11 +153,14 @@ export const createFern: SceneFactory = ({ uniforms: u, quality }): Scene => {
       tune.hear(m);
       sway += m.dt * (0.25 + 0.75 * m.intensity + 0.8 * tune.strength) * u.motion.value;
       const nothing: Copy = { size: 0.3, turn: 0, x: 0, y: 0, sway: 0, holdX: 0, holdY: 0 };
+      snares.strikes(m);
       for (let i = 0; i < COPIES; i++) {
         const a = old.copies[i] ?? { ...(now.copies[i] ?? nothing), size: 0.12 };
         const b = now.copies[i] ?? { ...(old.copies[i] ?? nothing), size: 0.12 };
         const blend = (key: keyof Copy) => a[key] + (b[key] - a[key]) * k;
-        const swing = blend('sway') * (Math.sin(sway * (0.6 + i * 0.13) + i) + (0.5 * (m.bass - 0.4) + 0.75 * tune.height) * u.motion.value);
+        // At a snare the leaves quiver, each against the next.
+        const quiver = 0.05 * snares.jolt * (i % 2 ? -1 : 1) * u.motion.value;
+        const swing = quiver + blend('sway') * (Math.sin(sway * (0.6 + i * 0.13) + i) + (0.5 * (m.bass - 0.4) + 0.75 * tune.height) * u.motion.value);
         const scale = 1 + 0.025 * m.beatPulse * u.motion.value + 0.05 * m.drop * Math.sin(sway * 2) + 0.03 * tune.struck * u.motion.value;
         const between: Copy = {
           size: blend('size'), turn: blend('turn'), x: blend('x'), y: blend('y'), sway: 0, holdX: blend('holdX'), holdY: blend('holdY'),

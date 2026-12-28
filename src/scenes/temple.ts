@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Tune, singerColour } from './tune';
 
@@ -23,6 +24,7 @@ const TILES = 9;
  */
 export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
+  const snares = new Snares();
   const steps = quality === 'high' ? 84 : 52;
   const sizes = quality === 'high' ? 5 : 4;
   const scale = quality === 'high' ? 0.7 : 0.5;
@@ -149,8 +151,10 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
       eye.value.set(x, y, z);
       facing.value.set(Math.sin(wander * 0.71) * 0.42, Math.sin(wander * 0.47) * 0.26, 1);
       lean.value = Math.sin(wander * 0.4) * 0.8;
+      // The snare makes the finer cuts jump, each size against the next.
+      snares.strikes(m);
       turns.forEach((t, i) => {
-        const a = Math.sin(wander * (0.5 + i * 0.17) + i * 2) * (0.1 + 0.16 * i) + (0.05 * m.bass + tune.height * 0.03 * i) * calm;
+        const a = Math.sin(wander * (0.5 + i * 0.17) + i * 2) * (0.1 + 0.16 * i) + (0.05 * m.bass + tune.height * 0.03 * i + snares.jolt * 0.03 * i * (i % 2 ? -1 : 1)) * calm;
         t.value.set(Math.sin(a), Math.cos(a));
       });
       wide.value += (1 + 0.12 * m.intensity + 0.3 * m.drop - wide.value) * (1 - Math.exp(-m.dt * 2));
