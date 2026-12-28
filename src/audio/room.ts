@@ -56,8 +56,10 @@ export class Room {
   hear(mono: Float32Array, time: number): Float32Array {
     const out = new Float32Array(mono.length);
     for (let i = 0; i < mono.length; i++) {
-      this.centred = mono[i] - this.before + 0.997 * this.centred;
-      this.before = mono[i];
+      // Whatever cannot be sound is damage, and would be remembered for ever.
+      const heard = Math.abs(mono[i]) < 100 ? mono[i] : 0;
+      this.centred = heard - this.before + 0.997 * this.centred;
+      this.before = heard;
       this.piece[this.count++] = this.centred;
       out[i] = GAIN * this.centred;
       if (this.count === this.piece.length) {

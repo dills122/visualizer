@@ -2,7 +2,7 @@ import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, cos, exp, float, fract, length, max, mix, pow, select, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { Clock } from '../render/clock';
-import { cycle, turnHue } from '../render/colour';
+import { cycle, tameRed, turnHue } from '../render/colour';
 import { Feedback } from '../render/feedback';
 import { Trace } from '../render/trace';
 import type { Node } from '../render/tsl';
@@ -32,6 +32,8 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const a = t.mul(TAU);
     const loud = u.level.mul(0.6).add(0.5);
     const beatWave = u.waveLoop(t).mul(loud);
+    // The bass goes from line to line as a wave. If all of them swelled at once, their crossings would flash.
+    const thump = u.heard(0.06, c.mul(0.45));
 
     // A globe of rings, each one a pitch.
     const up = c.sub(0.5).mul(Math.PI);
@@ -47,8 +49,8 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
     // "Spiral graph fun".
     const r = a.mul(9).add(time.angle(1));
-    const small = c.mul(0.55).add(0.08).add(u.bass.mul(0.12));
-    const graph = vec3(cos(a).mul(0.85).add(sin(r).mul(small)), sin(a).mul(0.85).add(cos(r).mul(small)), sin(a.mul(3).add(c.mul(4)).add(time.angle(1))).mul(0.35).add(beatWave.mul(0.15)));
+    const small = c.mul(0.55).add(0.08).add(thump.mul(0.12));
+    const graph = vec3(cos(a).mul(0.85).add(sin(r).mul(small)), sin(a).mul(0.85).add(cos(r).mul(small)), sin(a.mul(3).add(c.mul(4)).add(time.angle(1))).mul(0.35).add(beatWave.mul(0.1)));
 
     // "Rotating bow thing", forty times over.
     const bowSize = sin(a.mul(3)).add(beatWave.mul(0.4)).mul(0.95);
@@ -65,7 +67,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const thick = c.sub(0.5).mul(0.55);
     const radius = cos(k.mul(1.5)).mul(0.34).add(0.78).add(beatWave.mul(0.12));
     const knot = vec3(cos(k).mul(radius), sin(k.mul(1.5)).mul(0.5), sin(k).mul(radius))
-      .add(vec3(sin(k.mul(1.5).add(time.angle(1))), cos(k.add(time.angle(1))), cos(k.mul(1.5).add(time.angle(1)))).mul(thick).mul(u.bass.mul(0.5).add(0.6)));
+      .add(vec3(sin(k.mul(1.5).add(time.angle(1))), cos(k.add(time.angle(1))), cos(k.mul(1.5).add(time.angle(1)))).mul(thick).mul(thump.mul(0.5).add(0.6)));
 
     const list = [globe, tunnel, graph, bow, dish, knot];
     return list.slice(0, -1).reduceRight((rest, value, i) => select(which.lessThan(i + 0.5), value, rest), list[FORMS - 1]);
@@ -93,7 +95,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const near = exp(away.sub(EYE).mul(-0.75)).min(2.2).mul(smoothstep(0.12, 0.7, away));
       const loud = u.heardSoftly(abs(c.mul(2).sub(1)), 0).mul(0.75).add(0.35);
       const runs = pow(max(cos(t.mul(TAU).mul(2).sub(time.angle(2)).add(c.mul(9))), 0), 12).mul(u.high.mul(1.4));
-      return turnHue(cycle(u, c.mul(0.5).add(time.turns(0.04))), c.sub(0.5).mul(0.9)).mul(loud.add(runs)).mul(near).mul(0.5);
+      return tameRed(turnHue(cycle(u, c.mul(0.5).add(time.turns(0.04))), c.sub(0.5).mul(0.9))).mul(loud.add(runs)).mul(near).mul(0.44);
     },
   });
 
@@ -125,7 +127,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const turn = ((yaw.value + Math.PI) % TAU) - Math.PI;
       if (down > 0) yaw.value = turn * Math.exp(-m.dt * 3 * down);
       tilt.value = (0.42 + 0.3 * Math.sin(time.now * 0.21)) * (1 - down);
-      fade.value = Math.exp(-m.dt * 17);
+      fade.value = Math.exp(-m.dt * 14);
 
       canvas.advance(renderer, () => {
         trailQuad.render(renderer);
