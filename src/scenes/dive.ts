@@ -258,7 +258,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       const calm = 0.35 + 0.65 * u.motion.value;
       const usual = (0.44 + 0.38 * m.intensity + 0.4 * m.drop) * calm;
-      // Every note gives a push. The stills keep to a steadier pace, or frames would take turns at being slow.
+      // Every note gives a push. The stills are drawn at the usual pace, or frames would cost more while someone sings.
       const speed = usual + 0.4 * tune.struck * calm;
       // Never fall further than what has been drawn.
       const [d, halvings] = deep + 0.05 >= length2(present) + HANDOVER[1] ? [present + 1, 2] : [present, Math.floor(deep + 0.05) + 1];
@@ -266,7 +266,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       deep += m.dt * speed * (ready ? 1 : 0);
       turned += m.dt * (0.03 + 0.06 * m.intensity) * u.motion.value;
       // Spread each still over most of the time there is before it is needed.
-      draw(renderer, Math.max(m.dt, 1 / 120) * (usual * 1.7 + 0.35 * Math.min(1, m.lead * 2) * calm));
+      draw(renderer, Math.max(m.dt, 1 / 120) * usual * 1.7);
 
       const end = length2(present);
       if (deep >= end + HANDOVER[1]) {

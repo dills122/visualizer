@@ -13,6 +13,8 @@ const TAU = Math.PI * 2;
 const ESCAPE = 12;
 /** Seconds of the tune that go once around the ring. */
 const ONCE = 2.4;
+/** Steps in which the ring and the thread are drawn, each smaller than the last. */
+const SCALES = 14;
 
 /** Places along the edge of the Mandelbrot set where the Julia set is at its most ornate: turn, and how far outside. */
 const PLACES: [turn: number, out: number][] = [
@@ -48,28 +50,33 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const nearest = float(10).toVar();
     const slope = float(1).toVar();
     const pixel = zoom.div(u.resolution.y);
+    const next = (from: Node): Node => vec2(from.x.mul(from.x).sub(from.y.mul(from.y)), from.x.mul(from.y).mul(2)).add(c);
+    // What is drawn into the set shows in the first few steps only, and has a loop of its own: in the long one it costs far more.
+    const at = vec2(start).toVar();
+    Loop(SCALES, ({ i }: { i: Node }) => {
+      slope.mulAssign(length(at).mul(2));
+      at.assign(next(at));
+      const r = length(at).toVar();
+      const step = float(i).toVar();
+      // The ring of sound, as seen from here.
+      const t = atan(at.y, at.x).div(TAU).add(0.5).toVar();
+      const away = abs(r.sub(u.waveLoop(t).mul(0.2).mul(u.level.mul(0.6).add(0.5)).add(0.62)));
+      const wide = slope.mul(pixel).mul(1.2).add(0.011).toVar();
+      const line = exp(away.div(wide).mul(away.div(wide)).negate()).mul(float(0.011).div(wide).clamp(0, 1));
+      sound.addAssign(cycle(u, step.mul(0.11).add(t).add(u.flow.turns(0.05))).mul(line).mul(exp(step.mul(-0.16))));
+      // The thread is drawn at one place on the ring and carried around it from there.
+      const age = fract(t.sub(0.25)).toVar();
+      const sung = tune.at(age.mul(ONCE)).toVar();
+      const off = abs(r.sub(sung.y.mul(0.34).add(0.62)));
+      const core = wide.add(sung.x.mul(0.018).sub(0.007)).add(tune.justNow.mul(exp(age.mul(-9))).mul(0.03)).toVar();
+      const bright = exp(square(off.div(core)).negate()).add(exp(off.div(core).mul(-0.9)).mul(0.22)).mul(float(0.026).div(core).clamp(0, 1));
+      thread.addAssign(bright.mul(sung.x).mul(sung.z).mul(age.oneMinus()).mul(exp(step.mul(-0.2))).mul(step.lessThan(7).select(1, 0)));
+      If(r.greaterThan(ESCAPE), () => { Break(); });
+    });
     Loop(steps, () => {
-      slope.mulAssign(length(z).mul(2));
-      z.assign(vec2(z.x.mul(z.x).sub(z.y.mul(z.y)), z.x.mul(z.y).mul(2)).add(c));
+      z.assign(next(z));
       const r = length(z).toVar();
       nearest.assign(min(nearest, r));
-      If(n.lessThan(14), () => {
-        // The ring of sound, as seen from here.
-        const t = atan(z.y, z.x).div(TAU).add(0.5).toVar();
-        const away = abs(r.sub(u.waveLoop(t).mul(0.2).mul(u.level.mul(0.6).add(0.5)).add(0.62)));
-        const wide = slope.mul(pixel).mul(1.2).add(0.011).toVar();
-        const line = exp(away.div(wide).mul(away.div(wide)).negate()).mul(float(0.011).div(wide).clamp(0, 1));
-        sound.addAssign(cycle(u, n.mul(0.11).add(t).add(u.flow.turns(0.05))).mul(line).mul(exp(n.mul(-0.16))));
-        If(n.lessThan(7), () => {
-          // The thread is drawn at one place on the ring and carried around it from there.
-          const age = fract(t.sub(0.25)).toVar();
-          const sung = tune.at(age.mul(ONCE)).toVar();
-          const off = abs(r.sub(sung.y.mul(0.34).add(0.62)));
-          const core = wide.add(sung.x.mul(0.018).sub(0.007)).add(tune.justNow.mul(exp(age.mul(-9))).mul(0.03)).toVar();
-          const bright = exp(square(off.div(core)).negate()).add(exp(off.div(core).mul(-0.9)).mul(0.22)).mul(float(0.026).div(core).clamp(0, 1));
-          thread.addAssign(bright.mul(sung.x).mul(sung.z).mul(age.oneMinus()).mul(exp(n.mul(-0.2))));
-        });
-      });
       If(r.greaterThan(ESCAPE), () => { gone.assign(1); Break(); });
       n.addAssign(1);
     });
