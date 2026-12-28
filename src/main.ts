@@ -77,10 +77,9 @@ async function resume(): Promise<void> {
     const { name } = error as DOMException;
     // Interrupted by another track, or a file that cannot be played, which the player's `error` event explains.
     if (name === 'AbortError' || name === 'NotSupportedError' || player.failed) return;
+    if (name === 'NotAllowedError') return ui.notice('Your browser blocked the sound. Press play to start.');
     console.error(error);
-    ui.notice(name === 'NotAllowedError'
-      ? 'Your browser blocked the sound. Press play to start.'
-      : 'This browser could not start the sound. Press play to try again.');
+    ui.notice('This browser could not start the sound. Press play to try again.');
   }
 }
 
