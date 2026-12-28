@@ -99,6 +99,14 @@ export class MusicTracker {
     }
   }
 
+  /**
+   * Whether nothing has been drawn for a while: the page is out of sight, or its graphics have failed and the music
+   * plays on. Then `keepUp` is needed, or hours of sound would pile up here. No headphones are this slow.
+   */
+  get behind(): boolean {
+    return this.queue.length > 0 && this.queue[this.queue.length - 1].time - this.queue[0].time > 2;
+  }
+
   /** For when nothing is being drawn: stay in time, so nothing is left over when drawing starts again. */
   keepUp(heard: number, song = heard): void {
     const { watched } = this;

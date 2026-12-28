@@ -236,6 +236,37 @@ describe('a hidden tab', () => {
   });
 });
 
+describe('music that nobody draws', () => {
+  const second = Array.from({ length: 86 }, (_, i) => i / 86);
+
+  test('does not pile up, as when the graphics have failed for good and the song plays on', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    let longest = 0;
+    let late = 0;
+    for (let s = 0; s < 600; s++) {
+      for (const part of second) {
+        tracker.add([frame(s + part)]);
+        late = tracker.behind ? 0 : late + 1; // what waits is what has come since it was last cleared
+        if (tracker.behind) tracker.keepUp(s + part);
+        longest = Math.max(longest, late);
+      }
+    }
+    expect(longest / 86).toBeLessThan(3);
+    expect(tracker.behind).toBe(false);
+  });
+
+  test('is not mistaken for music still on its way through slow headphones', () => {
+    const tracker = new MusicTracker({ reducedMotion: false });
+    for (let s = 0; s < 20; s++) {
+      for (const part of second) {
+        tracker.add([frame(s + part)]);
+        expect(tracker.behind).toBe(false);
+        tracker.update(s + part - 0.9, 1 / 86);
+      }
+    }
+  });
+});
+
 describe('heard time', () => {
   test('allows for output latency', () => {
     expect(heardTime({ currentTime: 10, baseLatency: 0.01, outputLatency: 0.2 })).toBeCloseTo(9.8);
