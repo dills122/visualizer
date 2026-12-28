@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { turnHue } from '../render/colour';
 import { Feedback, pictureTarget } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import { GENOMES, type Genome } from './genomes';
 import type { Scene, SceneFactory } from './scene';
 import { Tune, singerColour } from './tune';
@@ -41,6 +42,7 @@ const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
  */
 export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
+  const snares = new Snares();
   const count = quality === 'high' ? 320_000 : 80_000;
   const steps = quality === 'high' ? 2 : 1;
   const states = instancedArray(count, 'vec4'); // x, y, colour, how lately it was on the whip
@@ -210,7 +212,9 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // One frame lands `count` points, and what is kept of all before adds up to 1 / (1 - keep) frames.
       usual.value = (count * 1.56) / pixels / (1 - keep.value + 1e-3);
       zoom.value = (0.64 + 0.05 * Math.sin(spin * 0.5)) * (1 + 0.03 * m.kick * u.motion.value);
-      turn.value = (spin * 0.12) % TAU;
+      // The snare knocks the whole fire sideways.
+      snares.strikes(m);
+      turn.value = (spin * 0.12 + 0.05 * snares.jolt * u.motion.value) % TAU;
 
       renderer.compute(throwPoints);
       fresh.value = 0;

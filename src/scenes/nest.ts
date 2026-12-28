@@ -4,6 +4,7 @@ import type { MusicState } from '../music/tracker';
 import { cycle, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
+import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
 import { Tune, singerColour } from './tune';
 
@@ -23,6 +24,7 @@ const ECHO = 0.35;
  */
 export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
+  const snares = new Snares();
   const rows = quality === 'high' ? 900 : 440;
   const canvas = new Feedback();
   const fresh = uniform(1);
@@ -154,7 +156,9 @@ export const createNest: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // Worlds repeat in threes, and their colours in hundreds, so the count can start again unseen.
       passed.value = Math.floor(depth) % 300;
       twisted.value = (Math.floor(depth) * TWIST) % TAU;
-      spin.value = (wander * 0.5 + Math.floor(depth) * 1.1) % TAU;
+      // The snare knocks the worlds around, and they spring back.
+      snares.strikes(m);
+      spin.value = (wander * 0.5 + Math.floor(depth) * 1.1 + 0.06 * snares.jolt * u.motion.value) % TAU;
       bend.value = 1.12 + 0.1 * Math.sin(wander * 0.8) + (0.05 * m.bass + 0.05 * tune.struck) * u.motion.value;
       const a = 1.9 + Math.sin(wander * 0.37) * 0.35;
       c.value.set((Math.cos(a) / 2 - Math.cos(2 * a) / 4) * 1.03, (Math.sin(a) / 2 - Math.sin(2 * a) / 4) * 1.03);
