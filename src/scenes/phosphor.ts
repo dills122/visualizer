@@ -223,7 +223,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
         sound.draw(renderer);
         string.draw(renderer);
       });
-      fresh.value = afterglow(m.dt, 0.15 - 0.05 * Math.exp(-since.value * 8)); // a new note is seen at once
+      fresh.value = afterglow(m.dt, 0.21); // shorter than this, a voice over a beat would flash
       lit.advance(renderer, () => showQuad.render(renderer));
     },
     resize(width: number, height: number) {
