@@ -58,10 +58,11 @@ jobs:
       - run: |
           failed=0
           measure() { node tools/shoot.mjs --scene "$SCENE" --flash --size 480x270 "$@" 2>&1 | tee -a flash.log; [ "${PIPESTATUS[0]}" = 0 ] || failed=1; }
+          # In different palettes, since a scene can flash more in one than in another
+          measure --track 8 --from 37 --palette 4
+          measure --track 10 --from 37 --palette 7
+          measure --track 11 --from 37 --palette 1
           measure
-          measure --track 8 --from 37
-          measure --track 10 --from 37
-          measure --track 11 --from 37
           exit $failed
       # Shown with the commit, where the numbers can be read without opening the log
       - if: always()

@@ -477,8 +477,10 @@ async function changesOnDrop() {
   await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause', 20000);
   // The test song drops at 30 seconds.
   await page.locator('.seek').evaluate((e) => { e.value = 12; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
-  const changed = await until(async () => (await showing(page)) !== 'Swarm', 30000);
-  check('the scene changes by itself on the drop', changed, `at ${await text(page, '.time')}`);
+  // As long as the song takes to get there, which is long on a slow machine
+  const past = async () => { const [minutes, seconds] = (await text(page, '.time')).split(':'); return minutes * 60 + parseInt(seconds, 10) >= 35; };
+  await until(async () => (await showing(page)) !== 'Swarm' || (await past()), 80000);
+  check('the scene changes by itself on the drop', (await showing(page)) !== 'Swarm', `at ${await text(page, '.time')}`);
   await page.close();
 }
 
