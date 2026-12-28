@@ -124,7 +124,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const band = abs(fract(turn).mul(2).sub(1));
     const heard = u.heardSoftly(band.mul(0.75), band.mul(0.5)).toVar();
     const wave = u.heardSoftly(0.07, band.mul(0.8));
-    const c = cycle(u, turn.add(u.flow.mul(0.045))).mul(mix(0.55, 1, pure)).toVar();
+    const c = cycle(u, turn.add(u.flow.turns(0.045))).mul(mix(0.55, 1, pure)).toVar();
     c.mulAssign(seen.z.mul(0.85).add(0.1).mul(seen.w.mul(1.05).add(0.12)));
     c.mulAssign(heard.mul(0.7).add(wave.mul(0.45)).add(0.55));
     // The shore glows.
@@ -132,7 +132,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     c.addAssign(u.palette(0.86).mul(shore).mul(0.42));
     const land = smoothstep(0.06, 0, seen.z).mul(smoothstep(0.3, 0, pure));
     const ring = seen.w.mul(1.5).toVar();
-    const inner = cycle(u, ring.mul(0.7).add(0.4).add(u.flow.mul(0.045)))
+    const inner = cycle(u, ring.mul(0.7).add(0.4).add(u.flow.turns(0.045)))
       .mul(square(u.heardSoftly(ring.min(1).mul(0.8), ring.mul(0.7))).mul(0.75).add(exp(ring.mul(-5)).mul(0.1)).add(0.03));
     c.assign(mix(c, inner, land));
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(1.5).add(0.42)); // deeper darks

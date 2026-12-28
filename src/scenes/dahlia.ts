@@ -91,7 +91,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const view = normalize(cameraPosition.sub(vPlace)).toVar();
     const raw = normalize(vNormal);
     const n = select(dot(raw, view).lessThan(0), raw.negate(), raw).toVar();
-    const key = normalize(vec3(sin(u.clock.mul(0.13)).mul(0.8), 0.75, cos(u.clock.mul(0.13)).mul(0.8)));
+    const key = normalize(vec3(sin(u.clock.angle(0.13)).mul(0.8), 0.75, cos(u.clock.angle(0.13)).mul(0.8)));
     const facingKey = dot(n, key);
     const diffuse = smoothstep(-0.35, 1, facingKey);
     const through = pow(max(dot(view.negate(), key), 0), 2).mul(0.35).add(smoothstep(0.1, -0.8, facingKey).mul(0.18));

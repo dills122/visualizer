@@ -36,7 +36,7 @@ export const createFerro: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const comb = cos(q.x).add(cos(q.x.mul(0.5).add(q.y.mul(0.866)))).add(cos(q.x.mul(-0.5).add(q.y.mul(0.866)))).add(1.5).div(4.5).clamp(0, 1).toVar();
     const loud = u.heardSoftly(r.mul(0.27).min(1), r.mul(0.2)).mul(0.6).add(u.heard(r.mul(0.27).min(1), r.mul(0.2)).mul(0.25)).toVar();
     const spikes = pow(comb, 1.7).mul(field).mul(loud.mul(0.95).add(0.16));
-    const ripple = sin(r.mul(9).sub(u.clock.mul(3))).mul(0.012).mul(u.heardSoftly(0.08, r.mul(0.25))).mul(smoothstep(0.6, 2, r));
+    const ripple = sin(r.mul(9).sub(u.clock.angle(3))).mul(0.012).mul(u.heardSoftly(0.08, r.mul(0.25))).mul(smoothstep(0.6, 2, r));
     // However strong the field, the liquid runs out before the spikes reach the ceiling.
     const all = field.mul(0.26).add(spikes).add(ripple).toVar();
     return all.div(all.max(0).div(TOP).add(1));

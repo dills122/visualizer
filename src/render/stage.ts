@@ -206,7 +206,7 @@ export class Stage {
       // A soft shoulder per channel, so bright colour burns toward white instead of clipping.
       c.assign(float(1).sub(exp(c.negate())));
       c.mulAssign(smoothstep(0.95, 0.25, length(p)).mul(0.45).add(0.55));
-      const noise = grain(screenCoordinate.xy, u.clock.mul(60).floor().mod(64)).sub(0.5);
+      const noise = grain(screenCoordinate.xy, u.clock.hand(60, 64).floor()).sub(0.5);
       c.addAssign(noise.mul(c.mul(0.05).add(0.002)));
       return vec4(c.max(0), 1);
     })() as Node;

@@ -1,6 +1,7 @@
 import { NodeMaterial, QuadMesh, Vector2, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, cos, dot, exp, float, floor, fract, hash, max, mix, normalize, pow, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { Clock } from '../render/clock';
 import { turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
@@ -8,6 +9,8 @@ import type { Scene, SceneFactory } from './scene';
 
 /** Where the line between sky and water is, up the screen. */
 const SHORE = 0.3;
+/** How far the sky drifts before it is the same again: every wave in it fits into this a whole number of times. */
+const DRIFT = (40 * Math.PI) / 1.05;
 
 /**
  * Northern lights over still water, for the quiet parts. Curtains hang where a slow flow folds, each stretch of
@@ -16,16 +19,16 @@ const SHORE = 0.3;
 export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const layers = quality === 'high' ? 34 : 20;
   const canvas = new Feedback();
-  const time = uniform(0);
+  const time = new Clock();
   const jitter = uniform(0);
   const drift = uniform(new Vector2());
   const fresh = uniform(1);
 
   /** The folds: bright along the lines where this is zero. */
   const fold = (p: Node): Node => {
-    const q = p.add(vec2(sin(p.y.mul(0.9).add(time.mul(0.31))), sin(p.x.mul(0.7).sub(time.mul(0.23)))).mul(0.75)).toVar();
-    q.addAssign(vec2(sin(q.y.mul(2.1).sub(time.mul(0.4))), cos(q.x.mul(1.7).add(time.mul(0.35)))).mul(0.28));
-    return sin(q.y.mul(1.15).add(q.x.mul(0.35))).add(sin(q.x.mul(0.6).sub(q.y.mul(0.5)).add(time.mul(0.15))).mul(0.45));
+    const q = p.add(vec2(sin(p.y.mul(0.9).add(time.angle(0.31))), sin(p.x.mul(0.7).sub(time.angle(0.23)))).mul(0.75)).toVar();
+    q.addAssign(vec2(sin(q.y.mul(2.1).sub(time.angle(0.4))), cos(q.x.mul(1.7).add(time.angle(0.35)))).mul(0.28));
+    return sin(q.y.mul(1.15).add(q.x.mul(0.35))).add(sin(q.x.mul(0.6).sub(q.y.mul(0.5)).add(time.angle(0.15))).mul(0.45));
   };
 
   const sky = Fn(([screen, soft]: Node[]) => {
@@ -69,7 +72,7 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const water = smoothstep(0.0015, -0.0015, y).toVar();
     // In the water, the same sky upside down, pulled about by ripples that widen toward us.
     const near = max(y.negate(), 0).toVar();
-    const wave = sin(near.pow(0.55).mul(95).sub(time.mul(5))).mul(sin(x.mul(7).div(near.add(0.18)).add(time.mul(2.3)))).mul(near.mul(0.05)).toVar();
+    const wave = sin(near.pow(0.55).mul(95).sub(time.angle(5))).mul(sin(x.mul(7).div(near.add(0.18)).add(time.angle(2.3)))).mul(near.mul(0.05)).toVar();
     const seen = vec2(x.add(wave.mul(0.6).mul(water)), abs(y).mul(mix(1, 1.12, water)).add(wave.mul(water))).toVar();
 
     const c = sky(vec2(seen.x, seen.y.max(0)), water.oneMinus()).toVar();
@@ -77,7 +80,7 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const cell = floor(vec2(seen.x, seen.y).mul(150)).toVar();
     const pick = hash(cell.x.add(cell.y.mul(613)).add(40_000)).toVar();
     const point = exp(dot(fract(seen.mul(150)).sub(0.5), fract(seen.mul(150)).sub(0.5)).mul(-22));
-    const twinkle = sin(time.mul(6).add(pick.mul(900))).mul(0.3).add(0.7);
+    const twinkle = sin(time.angle(6).add(pick.mul(900))).mul(0.3).add(0.7);
     c.addAssign(vec3(0.85, 0.92, 1).mul(smoothstep(0.991, 1, pick)).mul(point).mul(twinkle).mul(water.oneMinus()).mul(u.high.mul(0.6).add(0.5)));
 
     const behind = hills(x.add(3), 1.3, 0.034).add(0.052);
@@ -101,9 +104,8 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.4 + 0.6 * u.motion.value;
-      // Starts again after an hour or so, before the sums lose their precision.
-      time.value = (time.value + m.dt * (0.22 + 0.4 * m.intensity) * calm) % 2000;
-      drift.value.set(Math.sin(time.value * 0.05) * 1.6, time.value * 0.06);
+      time.now += m.dt * (0.22 + 0.4 * m.intensity) * calm;
+      drift.value.set(Math.sin(time.now * 0.05) * 1.6, (time.now * 0.06) % DRIFT);
       frame = (frame + 1) % 4;
       jitter.value = ((frame * 0.5) % 1) + (frame > 1 ? 0.25 : 0);
       fresh.value = first ? 1 : afterglow(m.dt, 0.12);
