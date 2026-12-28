@@ -34,6 +34,10 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const spread = uniform(1);
   const spin = uniform(0);
   const drop = uniform(new Vector4(0, 0, 0, 0));
+  /** Where the singer's last note fell, how strong it was, and how wide. */
+  const sown = uniform(new Vector4(0, 0, 0, 0));
+  /** Where along the reef the voice is now. */
+  const stand = uniform(0);
   const start = uniform(1);
   const fresh = uniform(1);
   const size = uniform(rows);
@@ -58,9 +62,10 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
     )).clamp(0, 1).toVar();
     // A beat sows a ring of new life.
     const ring = exp(square(length(at.sub(drop.xy)).sub(drop.w).div(px.mul(2.2))).negate()).mul(drop.z);
-    next.y.assign(max(next.y, ring.mul(0.5)));
-    const sown = vec2(0.5, smoothstep(0.62, 0.7, sin(at.x.mul(23)).mul(sin(at.y.mul(19).add(at.x.mul(7)))).add(swirl2(at.mul(5), float(3)).x.mul(0.5))).mul(0.5));
-    return vec4(mix(next, sown.mul(vec2(sown.y.mul(2), 1)), start), 0, 1);
+    const bud = exp(square(length(at.sub(sown.xy)).sub(sown.w).div(px.mul(2.6))).negate()).mul(sown.z);
+    next.y.assign(max(next.y, max(ring, bud).mul(0.5)));
+    const first = vec2(0.5, smoothstep(0.62, 0.7, sin(at.x.mul(23)).mul(sin(at.y.mul(19).add(at.x.mul(7)))).add(swirl2(at.mul(5), float(3)).x.mul(0.5))).mul(0.5));
+    return vec4(mix(next, first.mul(vec2(first.y.mul(2), 1)), start), 0, 1);
   })() as Node;
   const growQuad = new QuadMesh(grow);
 
@@ -88,6 +93,18 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
     c.addAssign(u.palette(0.82).mul(tip).mul(u.heardSoftly(0.06, r.mul(0.6)).mul(0.9).add(0.12)));
     const water = u.palette(deep.mul(0.22).add(0.03)).mul(u.heardSoftly(0.1, r.mul(0.8)).mul(0.5).add(0.35)).mul(flesh.oneMinus());
     c.addAssign(water);
+    // The tune swims over the reef: it starts where the voice stands, as high as it is sung, and spreads to both sides,
+    // and whatever lives under it lights up in a colour of its own.
+    const past = abs(p.x.sub(stand)).mul(1.8).toVar();
+    const tune = u.sung(past).toVar();
+    const lane = p.y.add(tune.y.sub(0.45).mul(0.82)).add(sin(p.x.mul(8).add(u.clock.angle(0.9))).mul(0.012)).div(tune.x.mul(0.05).add(0.035)).toVar();
+    const lit2 = smoothstep(0.06, 0.45, tune.x).mul(exp(past.mul(-0.5))).toVar();
+    const swim = exp(square(lane).negate()).mul(lit2).toVar();
+    const song = turnHue(u.palette(0.86), past.mul(0.7).add(2.1)).toVar();
+    c.assign(mix(c, song.mul(lamp.mul(1.1).add(0.35)), swim.mul(flesh).mul(0.9)));
+    c.addAssign(song.mul(exp(abs(lane).mul(-1.1))).mul(lit2).mul(0.16));
+    const burst = exp(square(length(p.sub(vec2(stand, u.pitch.sub(0.45).mul(-0.82)))).sub(u.note.oneMinus().mul(0.2)).div(0.02)).negate());
+    c.addAssign(song.mul(burst).mul(u.note).mul(u.lead.min(1)).mul(0.9));
     c.mulAssign(smoothstep(1.15, 0.3, r).mul(0.5).add(0.5));
     return vec4(mix(lit.picture.sample(at).rgb, c, fresh), 1);
   })() as Node;
@@ -100,6 +117,9 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let beat = -1;
   let phrase = -1;
   let sowed = 0;
+  let lastNote = 0;
+  let since = 9;
+  let sway = 0;
   let target: number[] = [...KINDS[0], ...KINDS[1]];
 
   return {
@@ -124,6 +144,15 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const r = 0.12 + 0.3 * ((sowed * 0.618) % 1);
         drop.value.set(Math.cos(a) * r * u.aspect.value, Math.sin(a) * r, 0.5 + 0.5 * m.level, 0.02 + 0.06 * m.bass);
       }
+      sway = (sway + m.dt * 0.35 * u.motion.value) % (Math.PI * 2);
+      stand.value = 0.3 * Math.sin(sway) * u.aspect.value;
+      sown.value.z = 0;
+      since += m.dt;
+      if (m.note > lastNote + 0.2 && since > 0.15) {
+        since = 0;
+        sown.value.set(stand.value, (0.45 - m.pitch) * 0.82, Math.min(1, m.lead * 1.4), 0.025);
+      }
+      lastNote = m.note;
       if (start.value === 1) {
         dish.advance(renderer, () => growQuad.render(renderer));
         start.value = 0;
@@ -143,6 +172,7 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
       for (let i = 0; i < steps; i++) {
         dish.advance(renderer, () => growQuad.render(renderer));
         drop.value.z = 0;
+        sown.value.z = 0;
       }
       fresh.value = afterglow(m.dt, 0.05);
       lit.advance(renderer, () => showQuad.render(renderer));

@@ -1,6 +1,7 @@
 import { HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector2, type WebGPURenderer } from 'three/webgpu';
 import { Fn, abs, atan, cos, dot, exp, float, fract, length, max, mix, normalize, pow, sin, smoothstep, square, texture, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
+import { turnHue } from '../render/colour';
 import { Feedback, afterglow, healed } from '../render/feedback';
 import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
@@ -37,6 +38,14 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   const centred = (at: Node): Node => at.sub(0.5).mul(vec2(u.aspect, 1));
   const inLiquid = (p: Node): Node => p.div(vec2(u.aspect, 1)).div(OVERSCAN).add(0.5);
+
+  /** The singer holds a brush that goes round and round: the higher the tune, the further out. Where it is and was, and how hard it presses. */
+  const pen = uniform(new Vector2());
+  const penBefore = uniform(new Vector2());
+  const press = uniform(0);
+  let sweep = 0;
+  let written = false;
+  let reached = 0.2;
 
   const step = new NodeMaterial();
   step.fragmentNode = Fn(() => {
@@ -78,8 +87,15 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const size = u.hat.mul(0.016).add(0.006);
       ink.addAssign(exp(square(length(p.sub(at).sub(back.mul(along))).div(size)).negate()).mul(u.hat.mul(14).add(u.mid.mul(4))));
     }
+    const drawn = penBefore.sub(pen).toVar();
+    const near = dot(p.sub(pen), drawn).div(dot(drawn, drawn).max(1e-8)).clamp(0, 1);
+    const nib = press.mul(0.016).add(0.006);
+    const stroke = exp(square(length(p.sub(pen).sub(drawn.mul(near))).div(nib)).negate()).mul(press).mul(22).toVar();
+    const splash = exp(square(length(p.sub(pen)).sub(u.note.oneMinus().mul(0.17)).div(0.009)).negate()).mul(u.note).mul(press).mul(16);
+    stroke.addAssign(splash);
+    ink.addAssign(stroke);
     const added = ink.mul(u.dt).mul(1.6);
-    const colour = fract(hue.add(r.mul(0.5)));
+    const colour = mix(fract(hue.add(r.mul(0.5))), 0.97, stroke.div(ink.add(1e-3)).clamp(0, 1));
     const share = added.div(thickness.add(added).add(0.02));
     return vec4(
       thickness.add(added).min(3),
@@ -127,7 +143,14 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
   light.fragmentNode = Fn(() => {
     const p = centred(uv());
     const place = (n: Node) => inLiquid(fold(p, n));
-    const now = mix(surface(place(foldFrom)), surface(place(foldTo)), foldMix);
+    const now = mix(surface(place(foldFrom)), surface(place(foldTo)), foldMix).toVar();
+    // The brush itself is wet and bright, in every mirror, and a ring leaves it with each note.
+    const sung = (n: Node): Node => {
+      const off = length(fold(p, n).sub(fold(pen, n))).toVar();
+      const bead = exp(off.mul(-30)).mul(0.8).add(exp(square(off.div(press.mul(0.02).add(0.012))).negate()).mul(1.6)).mul(press);
+      return bead.add(exp(square(off.sub(u.note.oneMinus().mul(0.16)).div(0.007)).negate()).mul(u.note).mul(press).mul(0.9));
+    };
+    now.addAssign(turnHue(u.palette(0.84), 1.7).mul(mix(sung(foldFrom), sung(foldTo), foldMix)));
     return vec4(mix(lit.picture.sample(uv()).rgb, now, fresh), 1);
   })() as Node;
 
@@ -155,6 +178,14 @@ export const createInk: SceneFactory = ({ uniforms: u, quality }): Scene => {
       moved.value = since < 0.5 ? since : 0;
       fresh.value = lastFlow === null ? 1 : afterglow(m.dt, 0.07);
       lastFlow = m.flow;
+
+      sweep = (sweep + m.dt * 1.9 * u.motion.value) % (TAU * 100);
+      penBefore.value.copy(pen.value);
+      reached += (0.07 + 0.36 * m.pitch - reached) * (1 - Math.exp(-m.dt / 0.06));
+      pen.value.set(Math.cos(sweep) * reached * 1.15, Math.sin(sweep) * reached);
+      if (!written || press.value < 0.02) penBefore.value.copy(pen.value); // it was lifted in between
+      written = true;
+      press.value = Math.min(1, m.lead * 1.3) * (0.4 + 0.6 * u.motion.value);
 
       held.value = previous.texture;
       renderer.setRenderTarget(next);

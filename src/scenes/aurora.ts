@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, Vector2, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cos, dot, exp, float, floor, fract, hash, max, mix, normalize, pow, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, abs, cos, dot, exp, float, floor, fract, hash, length, max, mix, normalize, pow, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { Clock } from '../render/clock';
 import { turnHue } from '../render/colour';
@@ -82,6 +82,20 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const point = exp(dot(fract(seen.mul(150)).sub(0.5), fract(seen.mul(150)).sub(0.5)).mul(-22));
     const twinkle = sin(time.angle(6).add(pick.mul(900))).mul(0.3).add(0.7);
     c.addAssign(vec3(0.85, 0.92, 1).mul(smoothstep(0.991, 1, pick)).mul(point).mul(twinkle).mul(water.oneMinus()).mul(u.high.mul(0.6).add(0.5)));
+
+    // The singer is a curtain of its own: the tune starts in the middle, as high as it is sung, and drifts out to
+    // both sides. Its foot is sharp and its rays stand on it.
+    const past = abs(seen.x).mul(1.9).toVar();
+    const tune = u.sung(past).toVar();
+    const foot = seen.y.sub(tune.y.mul(0.42).add(0.13)).add(sin(seen.x.mul(9).add(time.angle(1.1))).mul(0.008)).toVar();
+    const rays = sin(seen.x.mul(130)).mul(sin(seen.x.mul(71).add(2))).mul(0.3).add(0.7);
+    const hang = exp(foot.max(0).mul(-9)).mul(rays).mul(0.6).add(exp(foot.max(0).mul(-42)).mul(1.1)).mul(smoothstep(-0.014, 0.004, foot));
+    const strong = smoothstep(0.06, 0.5, tune.x).mul(exp(past.mul(-0.45))).toVar();
+    const sung = turnHue(u.palette(float(0.92).sub(foot.max(0).mul(1.6)).max(0.45)), past.mul(0.5).sub(0.2)).mul(hang).mul(strong);
+    c.addAssign(sung.mul(mix(1, 0.75, water)).mul(0.95));
+    // Each new note lets go of a star, which spreads along the foot as it fades.
+    const knot = vec2(past.mul(0.35), seen.y.sub(u.pitch.mul(0.42).add(0.13)));
+    c.addAssign(u.palette(0.95).mul(exp(length(knot).mul(-34))).mul(u.note).mul(u.lead.min(1)).mul(1.3));
 
     const behind = hills(x.add(3), 1.3, 0.034).add(0.052);
     const front = hills(x, 2.9, 0.026).add(0.018).add(square(x).mul(0.05));
