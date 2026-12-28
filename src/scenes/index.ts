@@ -3,19 +3,26 @@ import { createAurora } from './aurora';
 import { createBlaze } from './blaze';
 import { createBulb } from './bulb';
 import { createCoral } from './coral';
+import { createCortex } from './cortex';
 import { createDahlia } from './dahlia';
 import { createDive } from './dive';
+import { createFacet } from './facet';
 import { createFern } from './fern';
 import { createFerro } from './ferro';
 import { createFlame } from './flame';
 import { createFrost } from './frost';
+import { createGaze } from './gaze';
 import { createInk } from './ink';
 import { createJulia } from './julia';
 import { createLava } from './lava';
-import { createMagnet } from './magnet';
 import { createMagma } from './magma';
+import { createMagnet } from './magnet';
+import { createMandala } from './mandala';
+import { createMarble } from './marble';
+import { createMeadow } from './meadow';
 import { createMercury } from './mercury';
 import { createNest } from './nest';
+import { createOils } from './oils';
 import { createPassage } from './passage';
 import { createPhosphor } from './phosphor';
 import { createPlasma } from './plasma';
@@ -30,7 +37,7 @@ import { createTemple } from './temple';
 import { createWarp } from './warp';
 
 export interface Entry extends Listing {
-  group: 'Matter' | 'Classics' | 'Fractals';
+  group: 'Matter' | 'Classics' | 'Fractals' | 'Trips';
   make: SceneFactory;
 }
 
@@ -64,4 +71,11 @@ export const SCENES: readonly Entry[] = [
   { name: 'bulb', group: 'Fractals', make: createBulb },
   { name: 'temple', group: 'Fractals', make: createTemple },
   { name: 'passage', group: 'Fractals', make: createPassage },
+  { name: 'marble', group: 'Trips', make: createMarble },
+  { name: 'gaze', group: 'Trips', make: createGaze },
+  { name: 'oils', group: 'Trips', make: createOils },
+  { name: 'mandala', group: 'Trips', make: createMandala },
+  { name: 'meadow', group: 'Trips', make: createMeadow },
+  { name: 'cortex', group: 'Trips', make: createCortex },
+  { name: 'facet', group: 'Trips', make: createFacet },
 ];

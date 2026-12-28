@@ -1,7 +1,7 @@
 # Visualizer
 
 Music visuals for the browser, in the spirit of the ones that shipped with desktop players in the 2000s.
-Twenty scenes follow the tempo, the beat, the pitch and the shape of a song.
+Thirty-five scenes follow the tempo, the beat, the pitch and the shape of a song.
 
 **[Open it](https://dills122.github.io/visualizer/)**
 
@@ -72,6 +72,16 @@ more than about four seconds sounds like a fan to it.
 | Slime | Three colonies of slime mould, spinning nets of veins that a drop blows apart |
 | Aurora | Northern lights over water, for the quiet parts |
 
+| Trips | Poster colour, edge to edge |
+|---|---|
+| Marble | Marbled paper that is never finished: beats drop the paint, the tune holds the comb |
+| Gaze | An endless hyperbolic garden of eyes and flowers. All of them watch the same place, until the music drops |
+| Oils | A liquid light show: dyed oil and water between two plates of glass, pressed to the beat |
+| Mandala | Rings of petals open in the middle for ever and push the old ones out, each kind turning into the next |
+| Meadow | A walk that never arrives: a rainbow road between giant mushrooms, to a sun that is wide awake |
+| Cortex | What the brain draws by itself: honeycombs, spirals, cobwebs and tunnels, carved one behind another and melting |
+| Facet | Penrose's tiles as blocks that glide past each other on the beat, on a floor that curls up into a tunnel |
+
 ## Run it
 
 ```bash
@@ -115,7 +125,9 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   flashes to three a second and counts 32-beat phrases from the first sound or the latest drop.
 - `src/scenes/` has one file per scene. A scene sees only `MusicState` and draws into its own texture.
 - `src/render/uniforms.ts` gives every scene the last four seconds of sound: `heard(pitch, age)`, `heardSoftly(pitch, age)`
-  and the live curve `wave(at)`. `sung(age)` is the melody itself, how strong and how high. Use `heardSoftly` for light that covers much of the screen, so that it does not flicker.
+  and the live curve `wave(at)`. `sung(age)` is the melody itself, how strong and how high, and `sungSmoothly(age)` the
+  same as a flowing line to draw. Use `heardSoftly` for light that covers much of the screen, so that it does not flicker,
+  and `tameRed` in `colour.ts` where much red moves.
 - `src/render/feedback.ts` and `trace.ts` are what the classics were made of: a picture drawn from its own last frame,
   and a glowing line of sound.
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,

@@ -32,6 +32,15 @@ The scenes were written for this project, on ideas other people worked out and s
   Claude Heiland-Allen.
 - Bulb: the Mandelbulb by Daniel White and Paul Nylander.
 - Passage, Bulb and Temple: distance fields as taught by Inigo Quilez.
+- Marble: the mathematics of marbled paper by Aubrey Jaffer, Shufang Lu and others.
+- Gaze: tilings of the hyperbolic plane by H. S. M. Coxeter and M. C. Escher, in Henri Poincaré's disc.
+- Oils: the liquid light shows of the 1960s, above all the Joshua Light Show; the phase field of Samuel Allen and
+  John Cahn for the tension of the oil.
+- Cortex: the form constants of Heinrich Klüver, and their explanation by Paul Bressloff, Jack Cowan, Martin
+  Golubitsky, Peter Thomas and Matthew Wiener.
+- Facet: the tiles of Roger Penrose, found by the method of Nicolaas de Bruijn; Victor Vasarely for the look of them.
+- Meadow: the San Francisco and London posters of 1967, for their lines and their nerve.
+- The colours of the Trips scenes: Josef Albers on neighbouring colours, by way of Victor Moscoso's posters.
 - Sand: figures by Ernst Chladni. Coral: the reaction of Peter Gray and Stephen Scott.
 - Lava and Mercury: pressures after Simon Clavet, Philippe Beaudoin and Pierre Poulin; a skin that rounds itself after Nadir Akinci,
   Gizem Akinci and Matthias Teschner; warm particles as a lava lamp after Matthias Müller and colleagues.

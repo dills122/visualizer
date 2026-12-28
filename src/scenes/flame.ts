@@ -6,11 +6,17 @@ import { Feedback, pictureTarget } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { GENOMES, type Genome } from './genomes';
 import type { Scene, SceneFactory } from './scene';
+import { Tune, singerColour } from './tune';
 
 const TAU = Math.PI * 2;
 const PARTS = 3;
 /** Seconds the picture is gathered over. Long enough to be smooth, short enough to dance. */
 const GATHER = 0.22;
+/** Seconds of the tune along an arm of the singer's fire, and the share of the points that it may take. */
+const TUNE = 1.7;
+const SINGERS = 0.07;
+/** How far the tune turns each part of the recipe. */
+const SWAY = [0.1, -0.16, 0.2];
 
 /** Ways to bend the plane, from Scott Draves's list. `coin` is 0 or 1 at random. */
 const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
@@ -31,11 +37,13 @@ const BENDS: ((p: Node, r2: Node, r: Node, a: Node, coin: Node) => Node)[] = [
 /**
  * Fractal flames, the pictures of Electric Sheep: hundreds of thousands of points, each thrown over and over
  * through one of three bends of the plane chosen by chance. Where they land most often burns brightest.
+ * What is sung is a whip of fire from the middle, that swings with the pitch. The bends then copy it like all else.
  */
 export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
+  const tune = new Tune();
   const count = quality === 'high' ? 320_000 : 80_000;
   const steps = quality === 'high' ? 2 : 1;
-  const states = instancedArray(count, 'vec4'); // x, y, colour
+  const states = instancedArray(count, 'vec4'); // x, y, colour, how lately it was on the whip
   const canvas = new Feedback();
   const lit = pictureTarget();
 
@@ -50,6 +58,9 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const usual = uniform(1);
   const zoom = uniform(1);
   const turn = uniform(0);
+  /** Where the whip points, and how many there are. */
+  const whip = uniform(0);
+  const arms = uniform(2);
 
   const bend = Fn(([kind, point, coin]: Node[]) => {
     const p = vec2(point).toVar();
@@ -67,6 +78,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const state = states.element(instanceIndex);
     const p = state.xy.toVar();
     const colour = state.z.toVar();
+    const voice = state.w.toVar();
     const chance = (salt: number): Node => hash(instanceIndex.add(int(seed).mul(7919)).add(salt * 104_729));
     p.assign(mix(p, vec2(chance(90), chance(91)).sub(0.5), fresh));
     for (let s = 0; s < steps; s++) {
@@ -85,8 +97,21 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // Points that fly off, or are divided by nothing, start again.
       const sound = abs(p.x).lessThan(500).and(abs(p.y).lessThan(500));
       p.assign(select(sound, p, vec2(chance(s * 10 + 5), chance(s * 10 + 6)).sub(0.5)));
+      voice.mulAssign(0.4);
+      If(chance(s * 10 + 7).lessThan(SINGERS), () => {
+        const along = chance(s * 10 + 8).toVar();
+        const sung = tune.at(along.mul(TUNE)).toVar();
+        If(chance(s * 10 + 9).lessThan(sung.x), () => {
+          const across = chance(s * 10 + 10).sub(chance(s * 10 + 11)).mul(sung.x.mul(0.05).add(0.004)).mul(along.add(0.3));
+          const arm = floor(chance(s * 10 + 12).mul(arms)).mul(TAU).div(arms);
+          const a = sung.y.mul(0.9).mul(along.mul(1.4).min(1)).add(whip).add(arm);
+          const out = along.mul(1.25).add(0.03);
+          p.assign(vec2(cos(a), sin(a)).mul(out).add(vec2(sin(a).negate(), cos(a)).mul(across)));
+          voice.assign(1);
+        });
+      });
     }
-    state.assign(vec4(p, colour, 0));
+    state.assign(vec4(p, colour, voice));
   })().compute(count);
 
   // Every point is one dot, a pixel wide.
@@ -98,7 +123,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const corner = positionGeometry.xy.mul(1.25).div(vec2(u.resolution)).mul(2);
     return vec4(spun.div(vec2(u.aspect, 1)).add(corner), 0, 1);
   })() as Node;
-  dots.fragmentNode = vec4(1, varying(landed.z), 0, 1);
+  dots.fragmentNode = vec4(1, varying(landed.z), varying(landed.w), 1);
   dots.blending = AdditiveBlending;
   dots.transparent = true;
   dots.depthTest = dots.depthWrite = false;
@@ -110,21 +135,21 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const camera = new OrthographicCamera();
 
   const fade = new NodeMaterial();
-  fade.fragmentNode = vec4(canvas.picture.sample(uv()).rg.mul(keep), 0, 1);
+  fade.fragmentNode = vec4(canvas.picture.sample(uv()).rgb.mul(keep), 1);
   const fadeQuad = new QuadMesh(fade);
 
   const show = new NodeMaterial();
   show.fragmentNode = Fn(() => {
     const at = uv();
     const px = vec2(1).div(vec2(u.resolution)).toVar();
-    const here = canvas.picture.sample(at).rg.toVar();
+    const here = canvas.picture.sample(at).rgb.toVar();
     // Where few points have landed, look around for more: grain in the thin parts, none in the fine lines.
-    const wide = vec2(0).toVar();
-    const near = vec2(0).toVar();
+    const wide = vec3(0).toVar();
+    const near = vec3(0).toVar();
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU;
-      near.addAssign(canvas.picture.sample(at.add(px.mul(vec2(Math.cos(a), Math.sin(a)).mul(1.4)))).rg.div(6));
-      wide.addAssign(canvas.picture.sample(at.add(px.mul(vec2(Math.cos(a + 0.5), Math.sin(a + 0.5)).mul(3.6)))).rg.div(6));
+      near.addAssign(canvas.picture.sample(at.add(px.mul(vec2(Math.cos(a), Math.sin(a)).mul(1.4)))).rgb.div(6));
+      wide.addAssign(canvas.picture.sample(at.add(px.mul(vec2(Math.cos(a + 0.5), Math.sin(a + 0.5)).mul(3.6)))).rgb.div(6));
     }
     const thin = near.x.div(usual).toVar();
     here.assign(mix(mix(wide, near, 0.4), mix(near, here, smoothstep(1, 12, thin)), smoothstep(0.05, 2, thin)));
@@ -133,7 +158,9 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const light = log(much.mul(2.2).add(1)).div(Math.log(140)).toVar();
     const c = here.y.div(max(here.x, 1e-4)).toVar();
     const hue = c.mul(0.62).add(0.3);
-    const colour = turnHue(u.palette(hue), c.sub(0.5).mul(1.1).add(sin(u.flow.angle(0.1)).mul(0.25)));
+    const sung = here.z.div(max(here.x, 1e-4)).toVar();
+    const colour = turnHue(u.palette(hue), c.sub(0.5).mul(1.1).add(sin(u.flow.angle(0.1)).mul(0.25))).toVar();
+    colour.assign(mix(colour, singerColour(u), sung.min(1)));
     const burn = u.palette(0.97).mul(pow(max(light, 0), 4)).mul(0.8);
     const back = u.palette(smoothstep(0.8, 0, length(at.sub(0.5).mul(vec2(u.aspect, 1)))).mul(0.12)).mul(0.5);
     return vec4(back.add(colour.mul(pow(max(light, 0), 1.35)).mul(u.level.mul(0.35).add(1.3))).add(burn), 1);
@@ -163,11 +190,14 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const k = morph.value ** 2 * (3 - 2 * morph.value);
       spin += m.dt * (0.1 + 0.32 * m.intensity + 0.6 * m.drop) * u.motion.value;
       const heard = [m.bass, m.mid, m.high];
+      tune.hear(m);
+      whip.value = (-spin * 0.2) % TAU;
+      arms.value = Math.max(2, now.fold);
       parts.forEach((part, i) => {
         // The two recipes are mixed number by number, so one grows out of the other.
         const [a, b, c, d, e, f] = Array.from({ length: 6 }, (_, j) => old.parts[i][j] + (now.parts[i][j] - old.parts[i][j]) * k);
-        const swing = Math.sin(spin * (0.7 + i * 0.23) + i * 2) * 0.55 + (heard[i] - 0.4) * 0.16 * u.motion.value;
-        const grow = 1 + 0.05 * m.beatPulse * u.motion.value;
+        const swing = Math.sin(spin * (0.7 + i * 0.23) + i * 2) * 0.55 + ((heard[i] - 0.4) * 0.16 + tune.height * SWAY[i]) * u.motion.value;
+        const grow = 1 + (0.05 * m.beatPulse + 0.05 * tune.struck) * u.motion.value;
         const [s, t] = [Math.sin(swing) * grow, Math.cos(swing) * grow];
         part.move.value.set(a * t + b * s, b * t - a * s, c, d * t + e * s, e * t - d * s, f, 0, 0, 1);
         const [, , , , , , fromA, fromB, share] = old.parts[i];
@@ -203,6 +233,7 @@ export const createFlame: SceneFactory = ({ uniforms: u, quality }): Scene => {
       pixels = width * height;
     },
     dispose() {
+      tune.dispose();
       canvas.dispose();
       lit.dispose();
       throwPoints.dispose();
