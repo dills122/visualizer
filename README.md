@@ -147,6 +147,7 @@ of one and finds the beat afresh.
 | `npm run shoot -- --scene ink --track 7 --at 30,95` | Draws one scene at chosen seconds of a bundled track, in `shots/` |
 | `node tools/clip.mjs --scene ink --track 7 --from 37` | Films a scene following a bundled track, with sound, in `shots/` (needs ffmpeg) |
 | `npm run shoot -- --scene ink --flash` | Measures flashing, and flashing in pure red, against the limits in WCAG 2.3.1, under a very fast beat, or a bundled track with `--track 0 --from 37` |
+| `node tools/answers.mjs --scene ink` | Measures how much a scene moves with someone who sings, or with `--voice drums` |
 
 The browser checks use Playwright, which `npm install` adds. It needs its own browser once:
 
@@ -156,9 +157,9 @@ npx playwright install chromium
 
 `npm run check:ui -- phone desktop` runs only the named groups of page checks.
 
-Every push to a branch runs all browser checks on GitHub, each on a machine of its own (`checks.yml`), and measures the
-flashing of every scene whenever something they are made of has changed (`flashing.yml`). `main` goes straight to the site,
-so it only takes what has passed there.
+Every push to a branch runs the browser checks on GitHub, each on a machine of its own (`checks.yml`). The scenes it changes
+are measured there too: how much they flash (`flashing.yml`) and how much they answer to singing (`answers.yml`). On the
+branch `next`, all of them are. `main` goes straight to the site, so it only takes what has passed on `next`.
 
 ## Not tested yet
 
