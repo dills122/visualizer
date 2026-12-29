@@ -37,7 +37,7 @@ The scenes were written for this project, on ideas other people worked out and s
 - Lumen: after the light synthesizers of Jeff Minter, the Virtual Light Machine and Neon, the latter with Ivan Zorzin.
 - Rails: after the presets “Neon Coaster” and “Tokyo Bullet” for Advanced Visualization Studio, and the game Audiosurf
   by Dylan Fitterer, where a song becomes a road.
-- Platter: SoundScope, the picture show hidden in the CD player of Sony's first PlayStation, and Atari's Video Music of 1976
+- Helix (Beta): SoundScope, the picture show hidden in the CD player of Sony's first PlayStation, and Atari's Video Music of 1976
   by Robert Brown.
 - Marionette: the dancing figures people made for Winamp, MilkDrop and RealPlayer. The puppet itself is ours.
 - Flame: fractal flames by Scott Draves, after [flam3](https://github.com/scottdraves/flam3) and Electric Sheep.

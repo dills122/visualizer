@@ -9,6 +9,7 @@ import { Tide } from '../render/tide';
 import type { Node } from '../render/tsl';
 import { Arcs } from './arcs';
 import { Notes } from './notes';
+import { heightOf } from './singer';
 import type { Scene, SceneFactory } from './scene';
 
 /** Radius of the ball in the middle, where that of the glass is 1. */
@@ -25,6 +26,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const mains = high ? 15 : 11;
   const arcs = new Arcs(mains);
   const ends = arcs.ends.map(() => new Vector4());
+  // xyz carries the trailing direction. The spare component controls how far the branches spread.
   const trails = arcs.ends.map(() => new Vector4());
   const end = uniformArray(ends);
   const trail = uniformArray(trails);
@@ -53,20 +55,21 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const spot = (t: Node, copy: Node): Node => {
     const i = main(copy);
     const s = along(t.clamp(0, 1), copy).toVar();
+    const other = solo(i).oneMinus();
     const to = end.element(i.toInt()).xyz;
-    const from = trail.element(i.toInt()).xyz;
-    const way = normalize(mix(from, to, s.mul(s))).toVar();
+    const from = trail.element(i.toInt());
+    const way = normalize(mix(from.xyz, to, s.mul(s))).toVar();
     const r = mix(float(BALL), escape.mul(hash(i.add(3)).mul(0.9).add(0.8)).add(1), s).toVar();
     // Loose in the middle, tied at both ends.
-    const free = sin(s.mul(Math.PI)).mul(0.85).add(s.mul(0.15)).add(escape.mul(s).mul(0.8)).toVar();
+    const free = sin(s.mul(Math.PI)).mul(0.85).add(s.mul(0.15).mul(other)).add(escape.mul(s).mul(0.8)).toVar();
     const seed = vec3(i.mul(3.1), i.mul(1.7), crawl);
     const bend = swirl3(way.mul(r).mul(1.8).add(seed), crawl.mul(0.8)).mul(0.2);
     const crackle = swirl3(way.mul(r).mul(7.5).add(seed.yzx), crawl.mul(2.1)).mul(u.high.mul(0.05).add(0.034));
-    // A snare kinks every filament into a zigzag, there and gone.
-    const kink = vec3(sin(s.mul(41).add(i)), sin(s.mul(37).add(i.mul(2))), cos(s.mul(43))).mul(u.snare).mul(u.motion).mul(0.085);
+    // A snare kinks the other filaments into a zigzag, leaving the lead legible.
+    const kink = vec3(sin(s.mul(41).add(i)), sin(s.mul(37).add(i.mul(2))), cos(s.mul(43))).mul(u.snare).mul(u.motion).mul(0.085).mul(other);
     // Branches spread from where they fork, and each ends on the glass by itself.
     const past = s.sub(fork(copy)).max(0);
-    const aside = vec3(hash(copy.add(31)), hash(copy.add(57)), hash(copy.add(91))).sub(0.5).mul(twig(copy).min(1)).mul(past).mul(2.3);
+    const aside = vec3(hash(copy.add(31)), hash(copy.add(57)), hash(copy.add(91))).sub(0.5).mul(twig(copy).min(1)).mul(past).mul(from.w);
     const p = way.mul(r).add(bend.add(crackle).add(kink).mul(free)).add(aside).toVar();
     // Whatever bends it, a filament stays between the ball and the glass, until a drop lets it out.
     return p.mul(r.div(max(length(p), 0.05)));
@@ -77,7 +80,11 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     place: (t, copy) => flat(spot(t, copy)),
     width: (t, copy) => {
       const s = along(t, copy);
-      return end.element(main(copy).toInt()).w.mul(0.0024).add(0.0009).mul(glass.mul(1.6).add(0.35)).mul(select(twig(copy).lessThan(0.5), 1, 0.55)).mul(mix(1.35, 0.75, s)).mul(mix(heed.mul(-0.25).add(1), select(twig(copy).lessThan(0.5), 3.1, 1.1), solo(main(copy))));
+      const i = main(copy);
+      const trunk = twig(copy).lessThan(0.5);
+      return end.element(i.toInt()).w.mul(0.0024).add(0.0009).mul(glass.mul(1.6).add(0.35))
+        .mul(select(trunk, 1, 0.55)).mul(mix(1.35, 0.75, s))
+        .mul(mix(heed.mul(-0.25).add(1), select(trunk, 3.1, 1.5), solo(i)));
     },
     light: (t, copy) => {
       const i = main(copy);
@@ -87,7 +94,10 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const voice = u.heardSoftly(i.div(mains).mul(0.8), s.mul(0.45)).mul(0.9).add(u.heard(i.div(mains).mul(0.8), s.mul(0.45)).mul(0.35)).add(0.4);
       const tone = mix(0.9, 0.52, smoothstep(0, 0.6, s)).add(smoothstep(0.75, 1, s).mul(0.22));
       const ending = select(twig(copy).lessThan(0.5), smoothstep(1, 0.92, t), smoothstep(0, 0.08, t).mul(smoothstep(1, 0.7, t).mul(0.75).add(0.25)));
-      return turnHue(u.palette(tone), mix(hash(i.add(40)).sub(0.5).mul(0.7).sub(s.mul(0.45)), 2.2, solo(i))).mul(mix(strength.mul(2.3).add(0.2).mul(heed.mul(-0.45).add(1)), strength.mul(3.4), solo(i))).mul(voice).mul(deep).mul(ending)
+      // The singer keeps its own colour and strength, independent of the bass band at index zero.
+      const glow = turnHue(u.palette(tone), hash(i.add(40)).sub(0.5).mul(0.7).sub(s.mul(0.45)))
+        .mul(strength.mul(2.3).add(0.2)).mul(heed.mul(-0.45).add(1)).mul(voice);
+      return mix(glow, vec3(u.singer).mul(strength).mul(2.3), solo(i)).mul(deep).mul(ending)
         .mul(select(twig(copy).lessThan(0.5), 1, 0.5)).mul(smoothstep(1, 0.6, s).mul(escape).add(escape.oneMinus()).add(0.1).min(1));
     },
   });
@@ -106,7 +116,7 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
     // Where each filament meets the glass it lights a small patch; where the glass is touched, a large one.
     const n = vec3(q, sqrt(r.mul(r).oneMinus().max(0))).toVar();
-    Loop(mains, ({ i }: { i: Node }) => {
+    Loop({ start: 1, end: mains }, ({ i }: { i: Node }) => {
       const e = end.element(i).toVar();
       const near = exp(length(q.sub(flat(e.xyz).div(glass))).mul(-26)).mul(e.z.mul(0.35).add(0.65)).mul(e.w);
       colour.addAssign(turnHue(u.palette(0.68), hash(float(i).add(40)).sub(0.5).mul(0.7).sub(0.45)).mul(near).mul(inside).mul(0.95));
@@ -115,12 +125,12 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     colour.addAssign(turnHue(u.palette(0.72), float(-0.4)).mul(finger).mul(0.7));
 
     // Each note rings the glass where the singer touches it.
-    const rung = length(n.sub(end.element(0).xyz)).sub(noted.x.mul(1.5)).toVar();
-    const pitched = turnHue(u.palette(0.72), 2.2).toVar();
+    const spotted = length(q.sub(flat(end.element(0).xyz).div(glass))).toVar();
+    const rung = spotted.sub(noted.x.mul(1.5)).toVar();
+    const pitched = vec3(u.singer);
     colour.addAssign(pitched.mul(exp(square(rung.div(0.035)).negate())).mul(exp(noted.x.mul(-2.6))).mul(noted.y).mul(inside).mul(0.35));
     // The bolt ends in a small bright spot, as if a finger were held there.
-    const spotted = length(n.sub(end.element(0).xyz)).toVar();
-    colour.addAssign(mix(pitched, vec3(1), exp(spotted.mul(-24)).mul(0.6)).mul(exp(square(spotted.div(0.085)).negate()).mul(1.5).add(exp(spotted.mul(-7)).mul(0.14))).mul(sing).mul(inside));
+    colour.addAssign(mix(pitched, vec3(1), exp(spotted.mul(-24)).mul(0.6)).mul(exp(square(spotted.div(0.078)).negate()).mul(1.5).add(exp(spotted.mul(-7)).mul(0.14))).mul(sing).mul(inside));
 
     // The glass: clear in the middle, bright at the rim, with a window and a lamp in it.
     const rim = pow(r.min(1), 14).mul(inside);
@@ -159,6 +169,9 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const crawled = new Tide(600);
   const notes = new Notes();
   let height = 0;
+  let reach = 0;
+  let lastLead = 0;
+  let lastPitch = 0;
   let first = true;
 
   return {
@@ -169,21 +182,33 @@ export const createPlasma: SceneFactory = ({ uniforms: u, quality }): Scene => {
       arcs.step(m.dt * (0.4 + 0.6 * calm), { kick: m.kick * (0.3 + 0.7 * m.intensity) * calm, drop: m.drop, level: m.level });
       arcs.ends.forEach((e, i) => {
         ends[i].set(...e, arcs.strength[i]);
-        trails[i].set(...arcs.trails[i], 0);
+        trails[i].set(...arcs.trails[i], 2.3);
       });
-      // The first filament is the singer's: it touches the glass as high as the tune, and burns as strongly as it is sung.
-      const quick = 1 - Math.exp(-m.dt / 0.17);
-      const lead = Math.min(1, m.lead * 1.4) * (0.4 + 0.6 * calm);
-      sing.value += (lead - sing.value) * quick;
-      // From close by, only so far up and down that it stays in view.
-      height += ((m.pitch * 1.7 - 0.8) * Math.min(1, 0.5 / glass.value) - height) * quick;
-      const side = Math.sqrt(Math.max(0.05, 1 - height * height));
-      const a = 0.75 * Math.sin(crawl.value * 0.13);
-      ends[0].set(Math.sin(a) * side, height, Math.cos(a) * side, sing.value * 0.8);
-      trails[0].set(Math.sin(a * 0.6) * side, height * 0.55, Math.cos(a * 0.6) * side, 0);
-      heed.value += (lead - heed.value) * (1 - Math.exp(-m.dt / 0.6));
+      // A sustained chord can have a strong lead level too. Listen for a syllable before taking the foreground.
       notes.hear(m);
       noted.value.set(notes.ago, notes.strength * calm);
+      const singing = Math.min(1, Math.max(0, 2.4 - notes.ago));
+      const lead = Math.min(1, m.lead * 1.6) * singing * (0.4 + 0.6 * calm);
+      sing.value += (lead - sing.value) * afterglow(m.dt, lead > sing.value ? 0.05 : 0.2);
+      heed.value += (lead - heed.value) * afterglow(m.dt, 0.6);
+
+      // Pitch runs up the near face of the glass. Hold it through the unreliable tail of a fading vowel.
+      if (singing > 0 && m.lead > 0.15 && m.lead >= lastLead - m.dt && Math.abs(m.pitch - lastPitch) < 5 * m.dt) {
+        height += (heightOf(m.pitch) - height) * afterglow(m.dt * calm, 0.05);
+      }
+      lastLead = m.lead;
+      lastPitch = m.pitch;
+
+      // Each syllable bows the bolt and spreads its branches, even on a repeated pitch.
+      const strike = notes.strength * Math.exp(-notes.ago / 0.15) * calm;
+      reach += (strike - reach) * afterglow(m.dt, 0.04);
+      // Keep the contact in view in portrait and when the camera moves in.
+      const y = height * (0.26 + 0.5 * calm) * Math.min(1, 0.44 / glass.value);
+      const side = Math.sqrt(1 - y * y);
+      const x = side * (0.4 + 0.58 * reach) * Math.min(1, 0.38 * u.aspect.value / glass.value);
+      const z = Math.sqrt(1 - x * x - y * y);
+      ends[0].set(x, y, z, sing.value * 0.8);
+      trails[0].set(x * 0.65, y * 0.5 - reach * 0.8, z, 1.1 + reach * 2.4);
       touch.value.set(...arcs.touch);
       held.value += (arcs.held - held.value) * (1 - Math.exp(-m.dt / 0.05));
       escape.value += (Math.min(1, m.drop * 1.4) * calm - escape.value) * (1 - Math.exp(-m.dt / 0.09));

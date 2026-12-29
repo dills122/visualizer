@@ -50,7 +50,7 @@ more than about four seconds sounds like a fan to it.
 | Alembic | Windows Media Player's Alchemy: a melting picture folded into kaleidoscopes, where every sung syllable opens as a flower |
 | Lumen | Jeff Minter's light synthesizers: layers of pure light that bend and tint each other, and a voice with wings that bends them all |
 | Rails | The coasters people drew with AVS: a ride on rails that are laid at the horizon, out of the tune being sung |
-| Platter | The hidden picture show of the first PlayStation: ten patterns of hard, bright shapes that leave long trails |
+| Helix (Beta) | A 3D spiral of 76 meter bars opens the show. The melody moves a crest along the coil and each kick sends a wave from the center to the rim. Nine more patterns follow. |
 | Marionette | The dancers of the old players: a string puppet with a lantern for a head, who dances, sings along and falls asleep |
 
 | Fractals | |
@@ -61,6 +61,7 @@ more than about four seconds sounds like a fan to it.
 | Fern | Ferns, dragons and snowflakes grown by copying the last frame into itself |
 | Nest | A fractal in a fractal in a fractal, without end |
 | Bulb | The Mandelbulb, budding with the music |
+| Saturn | A ringed Mandelbulb. Notes raise a ridge on its surface and kicks send rings out into space |
 | Temple | Halls cut from halls cut from halls |
 | Passage | A flight through folded space |
 
@@ -73,7 +74,7 @@ more than about four seconds sounds like a fan to it.
 | Lava | A lava lamp: wax that heats, stretches, pinches off, rises and merges |
 | Soap | Bubbles with the true colours of thin film, on a film that flows |
 | Blaze | A row of burners, one for each pitch, with real fire and smoke |
-| Plasma | A plasma globe whose filaments reach for the kicks, and break out at a drop |
+| Plasma | A plasma globe where the lead climbs the glass, kicks gather the filaments and drops break them free |
 | Magma | A lake of magma whose crust cracks to the bass and shatters at a drop |
 | Frost | A snow crystal that remembers the music it froze to, and shatters at a drop |
 | Mercury | Weightless liquid metal that takes one form after another and mirrors itself |

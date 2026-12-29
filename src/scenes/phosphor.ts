@@ -43,7 +43,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
   const crown = uniform(0);
   const risen = uniform(0);
 
-  /** Seconds since the last new note, and where it was sung. */
+  /** Seconds since the last new note. */
   const since = uniform(9);
 
   /** How much closer to the middle each point's past lies, and how far round. Several of these are Geiss's own. */
@@ -94,17 +94,20 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
     const from = past.div(vec2(u.aspect, 1)).mul(0.5).add(0.5);
     const old = canvas.picture.sample(from).toVar();
     const dust = grain(screenCoordinate.xy, u.clock.hand(60, 61).floor()).sub(0.5).mul(0.012);
-    const light = old.r.mul(pow(float(0.984), ticks)).sub(ticks.mul(0.0015)).add(dust.mul(old.r)).max(0).toVar();
+    // Let bright overlaps cool faster than the faint threads. Decay follows real time even at reduced motion.
+    const age = u.dt.mul(30).toVar();
+    const light = old.r.mul(pow(float(0.951), age)).sub(age.mul(0.003)).add(dust.mul(old.r)).max(0).toVar();
 
+    const beat = float(0).toVar();
     for (const dot of dots as Node[]) {
-      light.addAssign(exp(square(length(p.sub(dot.xy)).div(dot.z)).negate()).mul(dot.w));
+      beat.addAssign(exp(square(length(p.sub(dot.xy)).div(dot.z)).negate()).mul(dot.w));
     }
+    light.addAssign(beat.mul(ticks.min(2)).mul(0.32));
     // The voice is a second picture, carried by the same currents. It fades sooner, so that a pause is a pause.
-    const sung = old.g.mul(pow(float(0.955), ticks)).sub(ticks.mul(0.0015)).max(0).toVar();
+    const sung = old.g.mul(pow(float(0.89), age)).sub(age.mul(0.003)).max(0).toVar();
     for (const spark of sparks as Node[]) {
       sung.addAssign(exp(square(length(p.sub(spark.xy)).div(spark.z)).negate()).mul(spark.w));
     }
-    sung.divAssign(sung.sub(0.75).max(0).mul(ticks).add(1));
     // Two chasers, for ever after one another.
     for (let i = 0; i < 2; i++) {
       const later = i * 0.9;
@@ -113,7 +116,9 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
       const at = vec2(across.mul(u.aspect), up).mul(0.62);
       light.addAssign(exp(square(length(p.sub(at)).div(0.022)).negate()).mul(u.mid.mul(0.5).add(0.12)).mul(ticks));
     }
-    return vec4(light.div(light.sub(0.75).max(0).mul(ticks).add(1)), sung, 0, 1);
+    // Red and green carry the trails. Blue is reset each pass to just this kick and the new strokes.
+    const cool = (v: Node): Node => v.div(v.sub(0.24).max(0).mul(age).mul(1.4).add(1));
+    return vec4(cool(light), cool(sung), beat, 1);
   })() as Node;
   const moveQuad = new QuadMesh(move);
 
@@ -126,20 +131,27 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
       const ring = vec2(cos(a), sin(a)).mul(u.waveLoop(t).mul(loud).mul(0.13).add(0.2));
       return mix(line, ring, waveKind);
     },
-    width: () => float(0.0032),
-    light: () => vec3(1, 0, 0).mul(u.level.mul(0.38).add(u.beat.mul(0.1)).add(0.18)).mul(ticks.min(2)),
+    width: () => u.kick.mul(u.motion).mul(0.004).add(0.0032),
+    light: () => vec3(ticks.min(2).mul(0.56), 0, 1).mul(u.level.mul(0.62).add(u.beat.mul(0.22)).add(0.23)),
   });
 
   // The singer: a string held at both ends, that a voice lifts to the height of its note and sets trembling.
+  // Each pluck splits at the crown and travels down both sides of the string.
+  const pluck = (t: Node): Node => {
+    const d = abs(t.sub(0.5)).sub(since.mul(0.95));
+    return exp(square(d.div(0.048)).negate()).mul(u.motion);
+  };
   const string = new Trace({
     uniforms: u, points: 192,
     place: (t) => {
       const lifted = pow(sin(t.mul(Math.PI)).max(0), 0.8);
-      const shake = u.wave(t.mul(0.6).add(0.2)).mul(0.07).add(sin(t.mul(Math.PI * 7)).mul(sin(time.angle(23))).mul(0.014)).mul(u.lead).mul(lifted);
+      const shake = u.wave(t.mul(0.6).add(0.2)).mul(0.035).add(sin(t.mul(Math.PI * 7)).mul(sin(time.angle(23))).mul(0.011))
+        .mul(u.lead).mul(u.motion).add(pluck(t).mul(0.064)).mul(lifted);
       return vec2(t.sub(0.5).mul(u.aspect).mul(0.96), crown.mul(0.4).add(0.44).mul(risen).mul(lifted).sub(0.44).add(shake));
     },
-    width: () => u.lead.mul(0.013).add(0.002),
-    light: (t) => vec3(0, 1, 0).mul(sin(t.mul(Math.PI)).mul(0.6).add(0.4)).mul(smoothstep(0.1, 0.8, risen)).mul(0.6).mul(ticks.min(2)),
+    width: (t) => u.lead.mul(0.0025).add(0.0025).add(pluck(t).mul(0.007)),
+    light: (t) => vec3(0, ticks.min(2).mul(0.28), pluck(t).add(1.2))
+      .mul(sin(t.mul(Math.PI)).mul(0.55).add(0.45)).mul(smoothstep(0.12, 0.8, risen)),
   });
 
   const bolt = new Trace({
@@ -164,13 +176,16 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
   const show = new NodeMaterial();
   show.fragmentNode = Fn(() => {
     const seen = canvas.picture.sample(uv()).toVar();
-    const v = seen.r.toVar();
+    const v = seen.r.min(1).toVar();
     const r = length(uv().sub(0.5));
-    const now = mix(table(tableFrom, v, r), table(tableTo, v, r), smoothstep(0, 1, morph)).add(u.palette(0.1).mul(0.2)).toVar();
-    // In a colour of its own, across the wheel from the rest, that changes with the note.
-    // It takes the place of the light it lies over, and adds little to it.
-    const voice = turnHue(u.palette(0.72), crown.mul(0.8).add(2.7)).mul(seen.g.mul(1.1));
-    now.assign(now.mul(seen.g.mul(1.1).min(0.85).oneMinus()).add(voice));
+    // Keep the currents behind the fresh line, even when a contour palette maps weak trails to bright colours.
+    const trails = mix(table(tableFrom, v, r), table(tableTo, v, r), smoothstep(0, 1, morph));
+    const now = trails.mul(v.mul(0.74).add(0.22)).add(u.palette(0.08).mul(0.16)).toVar();
+    const voice = turnHue(vec3(u.singer), crown.mul(0.32)).toVar();
+    now.assign(mix(now, voice.mul(0.58), seen.g.min(1)));
+    const ink = mix(u.palette(0.85), voice, smoothstep(0.02, 0.14, seen.g));
+    const core = seen.b.min(1.6).toVar();
+    now.addAssign(ink.mul(core).mul(1.45));
     // Flashes of pure red are the most dangerous, so red always brings a little of the others along.
     now.assign(max(now, now.r.mul(0.16)));
     return vec4(mix(lit.picture.sample(uv()).rgb, now, fresh), 1);
@@ -182,7 +197,9 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
   let cracks = 0;
   let part = -1;
   let changing = false;
-  let nextDot = 0;
+  let burst = 0;
+  let kickAge = 1;
+  let kickStrength = 0;
   let lastKick = 0;
 
   return {
@@ -209,31 +226,39 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
       ticks.value = m.dt * 30 * (0.45 + 0.4 * m.intensity + 0.4 * m.drop + 0.12 * m.lead) * (0.4 + 0.6 * u.motion.value);
       time.now += m.dt * (0.5 + 0.8 * m.intensity);
 
-      for (const dot of dots) dot.value.w = 0;
-      if (m.kick > 0.7 && lastKick <= 0.7) {
-        // A ring of dots around the middle, like an atom's.
-        nextDot++;
-        const count = 3 + (nextDot % (DOTS - 2));
-        const radius = 0.22 + 0.3 * m.intensity;
-        for (let i = 0; i < count; i++) {
-          const a = (i / count) * TAU + nextDot * 1.7;
-          dots[i].value.set(Math.cos(a) * radius, Math.sin(a) * radius, 0.035 + 0.03 * m.bass, 0.55 * m.kick);
-        }
+      // The kick sends a handful of bright tips outwards. Only their wakes enter the feedback.
+      kickAge = Math.min(1, kickAge + m.dt);
+      if (m.kick > 0.35 && m.kick > lastKick + 0.25 && kickAge > 0.24) {
+        burst++;
+        kickAge = 0;
+        kickStrength = m.kick * u.motion.value;
       }
       lastKick = m.kick;
+      const count = 3 + (burst % (DOTS - 2));
+      const fade = Math.max(0, 1 - kickAge / 0.43);
+      const radius = 0.34 + 0.52 * (1 - fade * fade) * u.motion.value;
+      for (let i = 0; i < DOTS; i++) {
+        const dot = dots[i].value;
+        if (i >= count || !fade) { dot.w = 0; continue; }
+        const a = (i / count) * TAU + burst * 1.7;
+        dot.set(Math.cos(a) * radius, Math.sin(a) * radius, 0.025 + 0.028 * fade, 1.8 * kickStrength * fade);
+      }
 
-      const quick = 1 - Math.exp(-m.dt * 14);
+      since.value = Math.min(9, since.value + m.dt);
+      const plucked = notes.begins(m);
+      if (plucked) since.value = 0;
+      const quick = afterglow(m.dt * u.motion.value, 0.065);
       crown.value += (heightOf(m.pitch) - crown.value) * quick;
-      risen.value += (Math.min(1, m.lead * 2.2) - risen.value) * (m.lead * 2.2 > risen.value ? quick : 1 - Math.exp(-m.dt * 3));
+      // Ignore weak pitch estimates from drums between phrases, but keep a held note aloft.
+      const lift = Math.min(1, m.lead * 2.2) * Math.min(1, Math.max(0, 2.4 - since.value, (m.lead - 0.34) * 4));
+      risen.value += (lift - risen.value) * (lift > risen.value ? quick : afterglow(m.dt, 0.22));
       for (const spark of sparks) spark.value.w = 0;
       if (snares.strikes(m)) {
         cracks = (cracks + 1) % 89;
         crack.value.set(((cracks * 0.618) % 1) * 0.5 - 0.25, (((cracks * 0.382) % 1) - 0.5) * 0.35, 0, cracks);
       }
       crack.value.z = snares.jolt * u.motion.value;
-      since.value = Math.min(9, since.value + m.dt);
-      if (notes.begins(m)) {
-        since.value = 0;
+      if (plucked) {
         // Counted from the top down here, and twice as tall as the string is.
         const y = -2 * ((heightOf(m.pitch) * 0.4 + 0.44) - 0.44);
         sparks.forEach(({ value }, i) => {
@@ -248,7 +273,7 @@ export const createPhosphor: SceneFactory = ({ uniforms: u, quality }): Scene =>
         string.draw(renderer);
         bolt.draw(renderer);
       });
-      fresh.value = afterglow(m.dt, 0.18 - 0.05 * Math.exp(-since.value * 8)); // a new note is seen at once
+      fresh.value = afterglow(m.dt, 0.08 - 0.025 * Math.exp(-since.value * 8) * u.motion.value);
       lit.advance(renderer, () => showQuad.render(renderer));
     },
     resize(width: number, height: number) {
