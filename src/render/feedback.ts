@@ -62,15 +62,16 @@ export class Feedback {
     this.source.value = this.shown.texture;
   }
 
-  /** `height` rows, whatever the size of the window. */
-  fit(width: number, height: number, rows: number): { width: number; height: number } {
+  /** Fit the picture to the window. A resize clears both targets and their history. */
+  fit(width: number, height: number, rows: number): { width: number; height: number; resized: boolean } {
     const h = Math.max(2, Math.min(rows, height));
     const w = Math.max(2, Math.round((h * width) / height));
-    if (Math.abs(this.shown.width - w) > 1 || this.shown.height !== h) {
+    const resized = Math.abs(this.shown.width - w) > 1 || this.shown.height !== h;
+    if (resized) {
       this.shown.setSize(w, h);
       this.spare.setSize(w, h);
     }
-    return { width: w, height: h };
+    return { width: w, height: h, resized };
   }
 
   dispose(): void {

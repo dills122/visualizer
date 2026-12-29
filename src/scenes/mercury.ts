@@ -264,7 +264,10 @@ export const createMercury: SceneFactory = ({ uniforms: u, quality }): Scene => 
       first = true;
     },
     resize(w: number, h: number) {
-      ({ width: columns, height: rows } = canvas.fit(w, h, Math.round(h * (high ? 0.72 : 0.6))));
+      const size = canvas.fit(w, h, Math.round(h * (high ? 0.72 : 0.6)));
+      columns = size.width;
+      rows = size.height;
+      if (size.resized) first = true;
     },
     dispose() {
       canvas.dispose();

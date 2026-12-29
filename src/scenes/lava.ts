@@ -266,7 +266,10 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       first = true;
     },
     resize(w: number, h: number) {
-      ({ width: columns, height: rows } = canvas.fit(w, h, Math.round(h * scale)));
+      const size = canvas.fit(w, h, Math.round(h * scale));
+      columns = size.width;
+      rows = size.height;
+      if (size.resized) first = true;
     },
     dispose() {
       canvas.dispose();
