@@ -2,13 +2,13 @@ import { dFdx as acrossScreen, dFdy as downScreen } from 'three/tsl';
 import { DataTexture, FloatType, Matrix3, Mesh, NearestFilter, NodeMaterial, OrthographicCamera, PlaneGeometry, QuadMesh, RGFormat, Scene as Graph, Vector2, type WebGPURenderer } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, int, ivec2, length, log, max, min, mix, mod, positionGeometry, pow, sin, smoothstep, sqrt, square, texture, textureLoad, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { cycle } from '../render/colour';
+import { cycle, tameRed } from '../render/colour';
 import { pictureTarget } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { PLACES, diveTo, orbit, type Dive } from './mandelbrot';
 import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
-import { Tune, singerColour } from './tune';
+import { Tune } from './tune';
 
 // Built rather than typed, like the rest of the shader.
 const [dFdx, dFdy] = [acrossScreen, downScreen] as unknown as ((of: Node) => Node)[];
@@ -23,7 +23,9 @@ const HANDOVER = [1, 1.8];
 const SETTLED = 3.6;
 const STILLS = 6;
 /** Seconds a sung note takes from the middle of the view to its upper edge. */
-const RISE = 1.1;
+const RISE = 0.65;
+/** Start on the first open branch of each path, beyond the narrow gaps between the large bulbs. */
+const ENTRANCE = [9.6, 10.4, 5.7, 9.3, 6, 8.6, 10.5, 10.6];
 
 /** A square picture of the set, each half as wide as the one before. */
 interface Still { dive: number; halvings: number }
@@ -32,7 +34,7 @@ interface Still { dive: number; halvings: number }
  * A fall into the Mandelbrot set. Every dive ends at a tiny copy of the whole set, where the next begins.
  * Drawing it takes too long for one frame, so stills are drawn ahead, a strip at a time, each at twice the
  * size of the last. What is shown is a blend of the nearest three, coloured afresh for every frame.
- * What is sung comes up out of the deep as one glowing contour in every band, higher in the band for higher notes.
+ * The melody follows the coastline. A high note reaches further out to sea.
  */
 export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const tune = new Tune();
@@ -111,18 +113,30 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** For the present dive and the coming one: three stills each, coarse to fine, and how the view maps onto them. */
   // Each has to begin with a texture of its own: three joins those that are the same when the shader is made, for good.
   const layers = stills.map((still) => ({
-    map: texture(still.texture) as Node, view: uniform(new Matrix3()), there: uniform(0),
+    map: texture(still.texture) as Node, view: uniform(new Matrix3()), there: uniform(0), scale: uniform(1),
   }));
   const next = uniform(0);
+  const singing = uniform(0);
+  /** Radius of the kick front in view heights and its remaining strength. */
+  const pulse = uniform(new Vector2());
+  let lastKick = 0;
+  let kickAge = 1;
+  let kickStrength = 0;
   const show = new NodeMaterial();
   show.fragmentNode = Fn(() => {
     const p = uv().sub(0.5).mul(vec2(u.aspect, 1)).toVar();
+    const radius = length(p).toVar();
+    const front = radius.sub(pulse.x).toVar();
+    const push = exp(square(front.div(0.074)).negate()).mul(pulse.y).toVar();
+    const lens = p.mul(push.mul(-0.075).add(1)).toVar();
     const reading = (three: typeof layers): Node => {
       const sum = vec4(0).toVar();
-      for (const { map, view, there } of three) {
-        const at = (view as Node).mul(vec3(p, 1)).xy.toVar();
+      for (const { map, view, there, scale } of three) {
+        const at = (view as Node).mul(vec3(lens, 1)).xy.toVar();
         const inside = smoothstep(1, 0.9, max(abs(at.x), abs(at.y))).mul(there);
-        sum.assign(mix(sum, map.sample(at.mul(0.5).add(0.5)), inside));
+        // Blue holds distance to the shore raised to 0.3. Put all three stills on the same scale before mixing.
+        const sample = map.sample(at.mul(0.5).add(0.5)).toVar();
+        sum.assign(mix(sum, vec4(sample.xy, sample.z.mul(scale), sample.w), inside));
       }
       return sum;
     };
@@ -134,14 +148,14 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const band = abs(fract(turn).mul(2).sub(1));
     const heard = u.heardSoftly(band.mul(0.75), band.mul(0.5)).toVar();
     const wave = u.heardSoftly(0.07, band.mul(0.8));
-    const sung = tune.at(length(p).mul(2 * RISE)).toVar();
+    const sung = tune.at(radius.mul(2 * RISE)).toVar();
     // All bands swing with the tune a little, besides the contour that is drawn into them.
     const c = cycle(u, turn.add(u.flow.turns(0.045)).sub(sung.x.mul(sung.y).mul(0.07))).mul(mix(0.55, 1, pure)).toVar();
-    c.mulAssign(seen.z.mul(0.85).add(0.1).mul(seen.w.mul(1.05).add(0.12)));
+    c.mulAssign(seen.z.min(1).mul(0.6).add(0.08).mul(seen.w.mul(0.92).add(0.08)));
     c.mulAssign(heard.mul(0.7).add(wave.mul(0.45)).add(0.55));
     // The shore glows.
-    const shore = exp(seen.z.mul(-9)).mul(smoothstep(0, 0.09, seen.z));
-    c.addAssign(u.palette(0.86).mul(shore).mul(0.42));
+    const shore = exp(seen.z.mul(-8)).mul(smoothstep(0, 0.075, seen.z)).toVar();
+    c.addAssign(u.palette(0.84).mul(shore).mul(square(seen.w).mul(0.85).add(0.20)));
     const land = smoothstep(0.06, 0, seen.z).mul(smoothstep(0.3, 0, pure));
     const ring = seen.w.mul(1.5).toVar();
     const inner = cycle(u, ring.mul(0.7).add(0.4).add(u.flow.turns(0.045)))
@@ -149,18 +163,22 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
     c.assign(mix(c, inner, land));
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(1.5).add(0.42)); // deeper darks
 
-    const height = sung.y.mul(0.4).add(0.5);
-    // How fast a value changes across the screen, which tells how far off the contour is in heights of the view.
-    const steep = (of: Node): Node => sqrt(dot(dFdx(of), dFdx(of)).add(dot(dFdy(of), dFdy(of)))).mul(u.resolution.y).max(1e-3).toVar();
-    const leaping = steep(vec2(height, 0));
-    const outside = abs(fract(turn.mul(2)).sub(height)).mul(TAU / 2).div(max(steep(seen.xy), leaping.mul(TAU / 2)));
-    const off = mix(outside, abs(ring.sub(height)).div(max(steep(vec2(ring, 0)).min(6), leaping)), land).toVar();
-    // Near the shore the bands are too narrow to hold a line each.
-    const room = pow(seen.z, 1 / 0.3).mul(400);
-    const thread = exp(square(off.div(sung.x.mul(0.005).add(0.0012).add(tune.justNow.mul(0.004)))).negate()).add(exp(off.mul(-50)).mul(0.2))
-      .mul(sung.x).mul(square(sung.z)).mul(max(square(pure).mul(smoothstep(4, 16, room)), smoothstep(0.6, 1, land))).toVar();
-    c.addAssign(mix(singerColour(u), u.palette(1), square(thread).min(1)).mul(thread).mul(1.3));
-    return vec4(c, 1);
+    // Pitch sets the distance from the coast. Broaden the ribbon by a few pixels on steep gradients.
+    const height = sung.y.mul(0.135).mul(u.motion).add(0.39);
+    const field = mix(seen.z, ring.mul(0.46), land).sub(height).toVar();
+    const gradient = length(vec2(dFdx(field), dFdy(field))).toVar();
+    const width = gradient.mul(u.resolution.y).clamp(0.35, 3).mul(sung.w.mul(0.006).add(0.0045));
+    const off = abs(field).div(width).toVar();
+    const thread = exp(square(off).negate()).add(exp(off.mul(-0.28)).mul(0.23));
+    const line = thread.mul(sung.z).mul(sung.x).mul(singing).mul(smoothstep(0.11, 0.02, gradient));
+    const wash = exp(abs(field).mul(-13)).mul(sung.w).mul(singing);
+    const voice = vec3(u.singer);
+    c.assign(mix(c, voice.mul(0.36), wash.mul(0.85)));
+    c.addAssign(voice.mul(line).mul(1.05));
+    // The kick bends the view locally and picks out the ridges that its front is crossing.
+    const glint = exp(square(front.div(0.012)).negate()).mul(pulse.y);
+    c.addAssign(u.palette(0.91).mul(glint).mul(shore.mul(1.15).add(seen.w.mul(0.22))));
+    return vec4(tameRed(c), 1);
   })() as Node;
   const showQuad = new QuadMesh(show);
 
@@ -235,6 +253,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       if (slot < 0) continue;
       layer.map.value = stills[slot].texture;
       const across = WIDEST * 0.5 ** halvings;
+      layer.scale.value = (across / wide) ** 0.3;
       // The screen is as wide as the still from corner to corner.
       const k = (wide / across) * (2 / Math.hypot(u.aspect.value, 1));
       const [s, c] = [Math.sin(angle) * k, Math.cos(angle) * k];
@@ -249,6 +268,7 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       tune.hear(m);
       if (present < 0) {
         present = ((m.phrase % PLACES.length) + PLACES.length) % PLACES.length;
+        deep = ENTRANCE[present] ?? HANDOVER[1];
         whole = 3;
       }
       // The first few stills are wanted at once, but one a frame is soon enough.
@@ -256,10 +276,22 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
         whole--;
         draw(renderer, 1);
       }
+      kickAge = Math.min(1, kickAge + m.dt);
+      if (m.kick > lastKick + 0.25 && m.kick > 0.35 && kickAge > 0.26) {
+        kickAge = 0;
+        kickStrength = m.kick;
+      }
+      lastKick = m.kick;
+      const age = Math.min(1, kickAge / 0.48);
+      pulse.value.set(0.055 + age * (0.25 + 0.5 * u.motion.value), kickStrength * (1 - age ** 2) * u.motion.value);
+      singing.value = tune.sure;
       const calm = 0.35 + 0.65 * u.motion.value;
       const usual = (0.44 + 0.38 * m.intensity + 0.4 * m.drop) * calm;
       // Every note gives a push. The stills are drawn at the usual pace, or frames would cost more while someone sings.
-      const speed = usual + 0.4 * tune.struck * calm;
+      // Linger over the first curl, then let each syllable carry the view further in.
+      const curl = (ENTRANCE[present % PLACES.length] ?? HANDOVER[1]) + 1.5;
+      const linger = Math.exp(-((deep - curl) ** 2) / 1.5);
+      const speed = usual * (0.83 - 0.35 * linger) + 0.55 * tune.struck * calm;
       // Never fall further than what has been drawn.
       const [d, halvings] = deep + 0.05 >= length2(present) + HANDOVER[1] ? [present + 1, 2] : [present, Math.floor(deep + 0.05) + 1];
       const ready = find(d, halvings) >= 0 || halvings > lastStill(present);
@@ -300,6 +332,8 @@ export const createDive: SceneFactory = ({ uniforms: u, quality }): Scene => {
       present = onPath = -1;
       deep = HANDOVER[1];
       drawing = null;
+      kickAge = 1;
+      lastKick = 0;
       slots.fill(null);
     },
     resize(width: number, height: number) {

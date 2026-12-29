@@ -1,7 +1,7 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './style.css';
 import credits from '../../CREDITS.md?raw';
-import type { Listing } from '../director';
+import type { Entry } from '../scenes';
 import type { Credit } from '../songs';
 import type { Track } from '../tracks';
 import { parseCredits } from './credits';
@@ -57,7 +57,10 @@ export interface UiState {
 }
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const label = (name: string) => name[0].toUpperCase() + name.slice(1);
+const label = ({ name, title, beta }: Entry) => {
+  const text = title ?? name[0].toUpperCase() + name.slice(1);
+  return beta ? `${text} <small>Beta</small>` : text;
+};
 
 function link(href: string, text: string): HTMLAnchorElement {
   const a = document.createElement('a');
@@ -78,7 +81,7 @@ export class Ui {
   private main = '';
   private instead: HTMLElement | null = null;
 
-  constructor(private readonly root: HTMLElement, tracks: Track[], scenes: readonly Listing[], actions: UiActions, ways: Way[] = [], hint = '') {
+  constructor(private readonly root: HTMLElement, tracks: Track[], scenes: readonly Entry[], actions: UiActions, ways: Way[] = [], hint = '') {
     const groups = [...new Set(scenes.map((s) => s.group))];
     root.innerHTML = `
       <header>
@@ -95,7 +98,7 @@ export class Ui {
         ${groups.map((group, i) => `
         <div role="group" aria-labelledby="group${i}">
           <h2 id="group${i}">${group}</h2>
-          <div class="choices">${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s.name)}</button>`).join('')}</div>
+          <div class="choices">${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s)}</button>`).join('')}</div>
         </div>`).join('')}
       </section>
       <p class="notice" role="status"></p>
@@ -260,9 +263,10 @@ export class Ui {
     if (before?.playing !== next.playing) this.wake();
     if (before?.scene !== next.scene || before?.auto !== next.auto) {
       for (const b of this.root.querySelectorAll<HTMLElement>('[data-scene]')) {
-        b.setAttribute('aria-pressed', String(b.dataset.scene === next.scene));
+        const selected = b.dataset.scene === next.scene;
+        b.setAttribute('aria-pressed', String(selected));
+        if (selected) this.$('.scene span').textContent = b.textContent;
       }
-      this.$('.scene span').textContent = label(next.scene);
       this.$('.auto').setAttribute('aria-pressed', String(next.auto));
     }
     const seek = this.$('.seek') as HTMLInputElement;

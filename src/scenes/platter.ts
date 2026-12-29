@@ -1,5 +1,5 @@
 import { BufferGeometry, DoubleSide, Mesh, NodeMaterial, OrthographicCamera, QuadMesh, Scene as Graph, type WebGPURenderer } from 'three/webgpu';
-import { Fn, attribute, cos, floor, max, mix, mod, positionGeometry, screenCoordinate, sin, smoothstep, sqrt, square, texture, uniform, uv, varying, vec2, vec4 } from '../render/tsl';
+import { Fn, abs, attribute, cos, exp, floor, length, max, mix, mod, positionGeometry, screenCoordinate, sin, smoothstep, sqrt, square, texture, uniform, uv, varying, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { tameRed, turnHue } from '../render/colour';
 import { Feedback, pictureTarget } from '../render/feedback';
@@ -8,7 +8,7 @@ import type { Node } from '../render/tsl';
 import { Snares } from './drums';
 import { Kit, PATTERNS, loudness, nextPattern, sharesOfVoice, type Heard } from './patterns';
 import type { Scene, SceneFactory } from './scene';
-import { Tune, singerColour } from './tune';
+import { Tune } from './tune';
 
 /** Seconds between one look at the sound and the next, for the patterns that show earlier ones as well. */
 const APART = 0.07;
@@ -29,7 +29,7 @@ export const createPlatter: SceneFactory = ({ uniforms: u }): Scene => {
   const canvas = new Feedback({ depthBuffer: true, samples: 4 });
   const screen = pictureTarget();
   const kit = new Kit();
-  const singer = singerColour(u);
+  const singer = vec3(u.singer);
   const tune = new Tune();
   const snares = new Snares();
   const taken = uniform(0.01);
@@ -50,9 +50,9 @@ export const createPlatter: SceneFactory = ({ uniforms: u }): Scene => {
     material.fragmentNode = Fn(() => {
       // Kept near the pure colours of the palette, since halfway between two of them many are grey.
       const x = tint.x.mul(0.62).add(0.17).mul(4).toVar();
-      const pure = floor(x).add(smoothstep(0.38, 0.62, x.sub(floor(x)))).div(4);
+      const pure = floor(x).add(smoothstep(0.2, 0.8, x.sub(floor(x)))).div(4);
       const own = tameRed(turnHue(u.palette(pure), tint.y.mul(0.6)));
-      return vec4(mix(own, singer.mul(0.8), smoothstep(0.4, 0.5, tint.w)).mul(tint.z.max(0)).min(1), cover);
+      return vec4(mix(own, singer, smoothstep(0.2, 0.75, tint.w)).mul(tint.z.max(0)).min(1), cover);
     })() as Node;
     if (n > 0) [material.transparent, material.depthWrite] = [true, false];
     const mesh = new Mesh(geometry, material);
@@ -66,11 +66,15 @@ export const createPlatter: SceneFactory = ({ uniforms: u }): Scene => {
   trail.fragmentNode = Fn(() => {
     const p = uv().sub(0.5).mul(vec2(u.aspect, 1)).div(larger).toVar();
     const q = vec2(p.x.mul(cos(turned)).sub(p.y.mul(sin(turned))), p.x.mul(sin(turned)).add(p.y.mul(cos(turned))));
-    return vec4(canvas.picture.sample(q.div(vec2(u.aspect, 1)).add(0.5)).rgb.sub(taken).max(0), 1);
+    // The centre clears first. Leave the old colour steps at the outer edge.
+    const fade = taken.mul(smoothstep(0.46, 0.08, length(p)).mul(1.8).add(1));
+    const old = canvas.picture.sample(q.div(vec2(u.aspect, 1)).add(0.5)).rgb;
+    return vec4(old.sub(fade).max(0), 1);
   })() as Node;
   const trailQuad = new QuadMesh(trail);
 
   /** Few shades, and between them a fine check of dots, as consoles made more colours of the ones they had. */
+  const ink = texture(canvas.texture) as Node;
   const print = new NodeMaterial();
   print.fragmentNode = Fn(() => {
     const cell = floor(screenCoordinate.xy.div(dot)).toVar();
@@ -79,9 +83,19 @@ export const createPlatter: SceneFactory = ({ uniforms: u }): Scene => {
       return x.add(y).sub(x.mul(y).mul(2)).mul(2).add(y);
     };
     const order = half(cell).mul(4).add(half(floor(cell.div(2)))).add(0.5).div(16);
-    const c = sqrt((texture(canvas.texture) as Node).sample(uv()).rgb.max(0)).toVar();
+    const c = sqrt(ink.sample(uv()).rgb.max(0)).toVar();
     const few = floor(c.mul(SHADES).add(order)).div(SHADES);
-    return vec4(max(square(few), 0).add(u.palette(0).mul(0.25)), 1);
+    // A grazing reflection reveals the grooves of a record under the pieces.
+    const p = uv().sub(0.5).mul(vec2(u.aspect, 1)).toVar();
+    const r = length(p).toVar();
+    const axis = u.flow.angle(0.23);
+    const cross = abs(p.x.mul(cos(axis)).add(p.y.mul(sin(axis)))).div(r.max(0.08));
+    const reflection = exp(cross.mul(-6));
+    const groove = cos(r.mul(365)).mul(0.25).add(0.75);
+    const level = u.heardSoftly(r.min(1), r.mul(0.6));
+    const gleam = groove.mul(reflection.add(0.22)).mul(exp(r.mul(-1.8))).mul(level.mul(0.062).add(0.04));
+    const under = mix(singer, u.palette(0.7), smoothstep(0.18, 0.65, r)).mul(gleam).add(u.palette(0).mul(0.65));
+    return vec4(max(square(few), 0).add(under), 1);
   })() as Node;
   const picture = new QuadMesh(print);
 
@@ -97,6 +111,9 @@ export const createPlatter: SceneFactory = ({ uniforms: u }): Scene => {
   let [half, dropped] = [NaN, 0];
   /** Every syllable pushes the whole picture outward. */
   let pushed = 0;
+  let lastKick = 0;
+  let kickAge = 1;
+  let kick = 0;
   let begun = false;
 
   const follow = (now: number, to: number, dt: number, up: number, down: number) => now + (to - now) * (1 - Math.exp(-dt / (to > now ? up : down)));
@@ -131,29 +148,40 @@ export const createPlatter: SceneFactory = ({ uniforms: u }): Scene => {
       }
       const loud = loudness(m.spectrum);
       groups = groups.map((g, i) => follow(g, Math.min(1, loud[i] * 1.25), dt, 0.045, 0.4));
-      sings = follow(sings, Math.min(1, m.lead * 1.5), dt, 0.04, 0.5);
+      kickAge = Math.min(1, kickAge + dt);
+      if (m.kick > 0.35 && m.kick > lastKick + 0.25 && kickAge > 0.26) {
+        kick = m.kick * calm;
+        kickAge = 0;
+      }
+      lastKick = m.kick;
       // It leaps from group to group no more often than twice a second or so, or they would flash.
       tune.hear(m);
+      sings = follow(sings, Math.min(1, m.lead * 1.5) * tune.sure, dt, 0.04, 0.26);
       const height = tune.place;
       const shares = sharesOfVoice(height, sings);
-      voice = voice.map((v, i) => follow(v, shares[i], dt, 0.06, 0.4));
+      voice = voice.map((v, i) => follow(v, shares[i], dt, 0.055, 0.2));
       const { struck } = tune;
       pushed = follow(pushed, struck, dt, 0.035, 0.1);
       snares.strikes(m);
 
       since += dt;
-      if (isTime(m)) {
+      // Give the opening spiral time to play through several phrases.
+      if (isTime(m) && (PATTERNS[showing].name !== 'squares' || since >= 20)) {
         [leaving, left] = [showing, draws];
         showing = nextPattern(showing, ++turn);
         draws = PATTERNS[showing].make();
         [change, since] = [0, 0];
       }
       change = Math.min(1, change + dt / CHANGE);
-      // It comes on a bit too large and settles.
+      // The tunnel opens one collar at a time. Other patterns overshoot and settle.
       const [come, gone] = [change - 1, 1 - change * 2];
+      const pattern = PATTERNS[showing].name;
+      const entrance = pattern === 'nested' ? change : Math.max(0, 1 + 2.1 * come ** 3 + 1.1 * come ** 2);
+      const meter = pattern === 'squares';
+      const swell = meter ? 0.012 * m.kick + 0.016 * pushed : 0.03 * m.kick + 0.07 * pushed;
       const heard: Heard = {
-        time, dt, aspect: u.aspect.value, groups, voice, waves, levels, sings, height, struck, bass: m.bass, high: m.high,
-        jolt: snares.jolt * calm, intensity: m.intensity, calm, grown: Math.max(0, 1 + 2.1 * come ** 3 + 1.1 * come ** 2) * (1 + (0.03 * m.kick + 0.07 * pushed) * calm),
+        time, dt, aspect: u.aspect.value, groups, spectrum: m.spectrum, voice, waves, levels, sings, height, struck, kick, kickAge, bass: m.bass, high: m.high,
+        jolt: snares.jolt * calm, intensity: m.intensity, calm, grown: entrance * (1 + swell * calm),
       };
       kit.begin();
       if (left && gone > 0) left(kit, { ...heard, grown: gone ** 0.7 });
@@ -166,8 +194,9 @@ export const createPlatter: SceneFactory = ({ uniforms: u }): Scene => {
       }
 
       const { grows = 0, turns = 0 } = PATTERNS[left ? leaving : showing];
-      taken.value = begun ? dt * (0.95 - 0.55 * sings) : 9;
-      larger.value = 1 + dt * (grows * (0.4 + m.intensity) + 1.6 * m.drop + 1.1 * pushed) * calm;
+      const tiles = pattern === 'scales' || pattern === 'nested';
+      taken.value = begun ? dt * (meter ? 24 : tiles ? 6 - 0.8 * sings : 1.05 - 0.5 * sings) : 9;
+      larger.value = meter ? 1 : 1 + dt * (grows * (0.4 + m.intensity) + 1.6 * m.drop + 1.1 * pushed) * calm;
       turned.value = dt * turns * calm;
       begun = true;
       canvas.advance(renderer, () => {
@@ -176,11 +205,15 @@ export const createPlatter: SceneFactory = ({ uniforms: u }): Scene => {
         renderer.render(graph, camera);
         renderer.autoClear = true;
       });
+      // Feedback swaps its two targets on each advance. Print the one we just drew.
+      ink.value = canvas.texture;
       renderer.setRenderTarget(screen);
       picture.render(renderer);
       renderer.setRenderTarget(null);
     },
     restart() {
+      kickAge = 1;
+      lastKick = 0;
       begun = false;
     },
     resize(width: number, h: number) {

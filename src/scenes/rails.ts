@@ -19,8 +19,8 @@ const DEEP = 0.62;
 const EYE = 1.35;
 /** How fast sound runs down the track, in units a second. */
 const RACE = 62;
-/** What a bar is: a rail, dark steel, a gate, one of the great rings that stand in the water, or a note on its way. */
-const [RAIL, STEEL, GATE, RING, NOTE] = [0, 1, 2, 3, 4];
+/** What a bar is: a rail, dark steel, a gate, one of the great rings that stand in the water, a note on its way, or a beat marker. */
+const [RAIL, STEEL, GATE, RING, NOTE, SIGNAL] = [0, 1, 2, 3, 4, 5];
 /** Rows of the curtains of sound. */
 const FOLDS = 7;
 /** Seconds that a note is seen flying. */
@@ -33,6 +33,13 @@ interface Face { at: Three; up: Three; side: Three; ahead: Three }
 const add = (a: readonly number[], ...more: [readonly number[], number][]): Three =>
   more.reduce<Three>((sum, [v, k]) => sum.map((x, i) => x + v[i] * k) as Three, [a[0], a[1], a[2]]);
 const chance = (n: number, salt: number): number => { const v = Math.sin(n * 91.17 + salt * 47.3) * 24634.63; return v - Math.floor(v); };
+
+/** Signed seconds to the closest bar line. Negative as the rim passes us. */
+export function secondsToGate(m: Pick<MusicState, 'locked' | 'bpm' | 'phraseBeat' | 'beatPhase'>): number | null {
+  if (!m.locked || m.bpm <= 0) return null;
+  const beat = m.phraseBeat % 4 + m.beatPhase;
+  return ((beat >= 2 ? 4 : 0) - beat) * 60 / m.bpm;
+}
 
 /**
  * A roller coaster over black water, after the coasters and trains that people drew with Winamp's AVS, and the games
@@ -99,11 +106,16 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const dark = u.palette(0.2).mul(pow(facing, 3).mul(0.16).add(0.03)).add(base.mul(pow(facing.oneMinus(), 2)).mul(thump.mul(0.2).add(0.1)));
       const gate = turnHue(u.palette(0.74), height.mul(1.2)).mul(square(thump).mul(1.1).add(0.24)).mul(pow(facing, 1.4).mul(1.2).add(0.1));
       const ring = turnHue(u.palette(0.5), lead.sub(0.5)).mul(u.heardSoftly(lead.mul(0.7).add(0.1), sound).mul(0.9).add(0.12)).mul(pow(facing, 1.4).mul(1.1).add(0.1));
-      const c = select(kind.lessThan(0.5), rail, select(kind.lessThan(1.5), dark, select(kind.lessThan(2.5), gate, select(kind.lessThan(3.5), ring, noteColour(height).mul(lead).mul(1.6)))));
+      // Warm, angular downbeats travel towards us. Cool, round notes travel away.
+      const marker = mix(u.palette(0.74), u.palette(0.96), height).mul(lead).mul(facing.mul(1.1).add(0.38));
+      const note = mix(noteColour(height), vec3(u.singer), 0.7).mul(lead).mul(1.85);
+      const c = select(kind.lessThan(0.5), rail, select(kind.lessThan(1.5), dark, select(kind.lessThan(2.5), gate,
+        select(kind.lessThan(3.5), ring, select(kind.lessThan(4.5), note, marker)))));
       // What flies right past the eye would cover the whole view. Gates step back sooner while somebody sings: with
       // the hoops of the notes, too much would come and go. And those light up only as they race ahead and grow small.
-      const reach = select(kind.lessThan(2.5), tune.at(float(0)).x.mul(16).add(7), select(kind.greaterThan(3.5), 22, 6));
-      const close = select(kind.greaterThan(1.5), smoothstep(1.5, reach, length(at.sub(eye))), 1);
+      const reach = select(kind.lessThan(2.5), tune.at(float(0)).x.mul(16).add(7), select(kind.greaterThan(3.5), 18, 6));
+      const close = select(kind.greaterThan(4.5), smoothstep(1.8, 3.8, ahead),
+        select(kind.greaterThan(1.5), smoothstep(1.5, reach, length(at.sub(eye))), 1));
       return tameRed(c).mul(close).mul(fog(ahead.abs())).mul(faint).mul(dimmed(below, at.y));
     })();
   }
@@ -203,6 +215,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const lean = square(about.y).mul(tall).mul(0.32);
     const p = positionGeometry.add(attribute('spoke', 'vec3').mul(about.y.mul(tall))).add(attribute('outward', 'vec3').mul(lean));
     strings.positionNode = mirrored(p, under);
+    const crest = varying(sung.w);
     const [below, lift, string, ahead, loud, high, crisp] = [varying(under), varying(about.y), varying(about.z), varying(about.x), varying(sung.x), varying(sung.y), varying(tall)];
     const at = varying(p);
     strings.colorNode = Fn(() => {
@@ -213,9 +226,10 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const edge = exp(square(from.div(thin)).negate()).mul(float(0.045).div(thin)).mul(1.7).add(exp(from.mul(-3.2)).mul(0.24));
       const wire = exp(square(abs(fract(string).sub(0.5)).sub(0.5).div(0.09)).negate()).mul(smoothstep(38, 8, away)).mul(0.3).mul(lift.mul(0.7).add(0.3));
       const veil = lift.mul(0.05).add(0.05).add(tune.justNow.mul(exp(ahead.mul(-0.06))).mul(0.16));
-      const colour = noteColour(high);
+      const colour = mix(noteColour(high), vec3(u.singer), crest);
+      const ripple = exp(from.mul(-3.5)).mul(crest).mul(2.1).mul(u.motion);
       const near = smoothstep(1.5, 6, ahead);
-      return vec4(colour.mul(edge.mul(syllable.mul(0.9).add(0.35)).add(wire.mul(syllable.mul(0.8).add(0.2))).add(veil)).mul(loud).mul(near).mul(exp(ahead.mul(-0.012))).mul(dimmed(below, at.y)), 1);
+      return vec4(colour.mul(edge.mul(syllable.mul(0.9).add(0.35)).add(wire.mul(syllable.mul(0.8).add(0.2))).add(veil).add(ripple)).mul(loud).mul(near).mul(exp(ahead.mul(-0.012))).mul(dimmed(below, at.y)), 1);
     })();
   }
   const voice = new Mesh(harp, strings);
@@ -257,6 +271,10 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const blurQuad = new QuadMesh(blur);
 
+  let kickAge = 9;
+  let kickStrength = 0;
+  let lastKick = 0;
+  let freeGateAge = 9;
   let speed = 16;
   let beats = -1;
   let sinceGate = 0;
@@ -278,8 +296,60 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
     for (let k = 0; k < corners; k++) tubes.bar(spot(k), spot(k + 1), thick, about);
   };
 
+  /** A local gate follows the beat grid even while the older gates follow the shape of the track. */
+  const signals = (here: Place, m: MusicState): void => {
+    const motion = u.motion.value;
+    const frame = (distance: number): Face => {
+      const p = track.at(distance);
+      return { ...faces(p), at: [p.x - here.x, p.y - track.sea, p.z - here.z] };
+    };
+    kickAge = Math.min(9, kickAge + m.dt);
+    freeGateAge = Math.min(9, freeGateAge + m.dt);
+    if (m.kick > lastKick + 0.25 && kickAge > 0.24) {
+      kickAge = 0;
+      kickStrength = m.kick;
+      if (!m.locked && freeGateAge > 1.4) freeGateAge = 0;
+    }
+    lastKick = m.kick;
+
+    // Three luminous sleepers chase each kick away along the rails.
+    if (kickAge < 0.48) {
+      const drive = kickStrength * motion * (1 - kickAge / 0.48) ** 2;
+      for (let j = 0; j < 3; j++) {
+        const distance = 3.1 + kickAge * 44 * motion + j * 1.55;
+        const e = frame(distance);
+        const tip = add(e.at, [e.up, 0.08], [e.ahead, 0.72]);
+        for (const sign of [-1, 1]) {
+          const foot = add(e.at, [e.up, 0.08], [e.side, sign * (1.28 + 0.22 * j)]);
+          tubes.bar({ ...e, at: foot }, { ...e, at: tip }, 0.095, [distance, SIGNAL, drive * (2.3 - 0.4 * j), j / 2]);
+        }
+      }
+    }
+
+    // The near rim frames the view on beat one, then clears the edges. No change to the car's speed.
+    const until = secondsToGate(m) ?? -freeGateAge;
+    const approach = m.bpm > 0 ? Math.min(0.68, 1.8 * 60 / m.bpm) : 0.68;
+    if (until < -0.2 || until > approach || awake.value <= 0.16) return;
+    const distance = 5.2 + 18 * until * motion + (1 - motion) * 2;
+    const e = frame(distance);
+    const fade = Math.min(1, (approach - until) / 0.26, (until + 0.2) / 0.09);
+    const power = fade * Math.min(1, (awake.value - 0.16) * 1.3) * motion;
+    const radius = 2.75;
+    hoop(e, 8, radius, EYE, 0.1, [distance, SIGNAL, power * 1.5, 0], Math.PI / 8);
+    hoop(e, 8, radius + 0.32, EYE, 0.038, [distance, SIGNAL, power, 1], Math.PI / 8);
+    // A pair of inward arrows marks the opening, even on a banked curve.
+    for (const sign of [-1, 1]) {
+      const tip = add(e.at, [e.up, EYE], [e.side, sign * 1.85]);
+      for (const h of [-0.62, 0.62]) {
+        const tail = add(e.at, [e.up, EYE + h], [e.side, sign * 2.52]);
+        tubes.bar({ at: tail, up: e.up, side: e.ahead }, { at: tip, up: e.up, side: e.ahead },
+          0.08, [distance, SIGNAL, power * 1.7, 1]);
+      }
+    }
+  };
+
   /** Lays bars, blocks and strings along the track as it lies now, seen from over the water below the rider. */
-  const build = (here: Place): void => {
+  const build = (here: Place, m: MusicState): void => {
     const n = track.places.length;
     const settled: Place[] = [];
     const ends: Face[] = [];
@@ -289,6 +359,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       ends.push({ ...faces(p), at: [p.x - here.x, p.y - track.sea, p.z - here.z] });
     }
     tubes.begin();
+    signals(here, m);
     const bone = (i: number): End => ({ ...ends[i], at: add(ends[i].at, [ends[i].up, -DEEP]) });
     const rail = (i: number, s: number): End => ({ ...ends[i], at: add(ends[i].at, [ends[i].side, GAUGE * s]) });
     for (let i = 0; i < n - 1; i++) {
@@ -316,7 +387,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const p = track.at(3 + ago * RACE * 0.8);
       const f = faces(p);
       const e = { at: [p.x - here.x, p.y - track.sea, p.z - here.z] as Three, up: f.up, side: f.side, ahead: f.ahead };
-      hoop(e, 32, 2.4 + 9 * ago, 1, 0.07 + 0.12 * ago, [3 + ago * RACE * 0.8, NOTE, (1 - ago / FLIES) ** 1.5, height]);
+      hoop(e, 32, 2.4 + 9 * ago, 1, 0.092 + 0.15 * ago, [3 + ago * RACE * 0.8, NOTE, (1 - ago / FLIES) ** 1.5, height]);
     }
     tubes.end();
 
@@ -412,7 +483,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       if (thrown[0]?.ago > FLIES) thrown.shift();
       if (tune.struck === 1) thrown.push({ ago: 0, height: heightOf(m.pitch) });
       const here = track.at(0);
-      build(here);
+      build(here, m);
 
       snares.strikes(m);
       const [seat, next] = [faces(here), track.at(11)];

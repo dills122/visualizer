@@ -37,6 +37,7 @@ import { createRange } from './range';
 import { createSand } from './sand';
 import { createReadout } from './readout';
 import type { SceneFactory } from './scene';
+import { createSaturn } from './saturn';
 import { createScope } from './scope';
 import { createSilk } from './silk';
 import { createSlime } from './slime';
@@ -47,6 +48,9 @@ import { createUndertow } from './undertow';
 import { createWarp } from './warp';
 
 export interface Entry extends Listing {
+  /** Optional display name. The renderer and scene tools still use the stable name. */
+  title?: string;
+  beta?: boolean;
   group: 'Matter' | 'Classics' | 'Fractals' | 'Trips';
   make: SceneFactory;
 }
@@ -81,7 +85,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'alembic', group: 'Classics', make: createAlembic },
   { name: 'lumen', group: 'Classics', make: createLumen },
   { name: 'rails', group: 'Classics', make: createRails },
-  { name: 'platter', group: 'Classics', make: createPlatter },
+  { name: 'platter', title: 'Helix', beta: true, group: 'Classics', make: createPlatter },
   { name: 'marionette', group: 'Classics', make: createMarionette },
   { name: 'flame', group: 'Fractals', make: createFlame },
   { name: 'julia', group: 'Fractals', make: createJulia },
@@ -89,6 +93,7 @@ export const SCENES: readonly Entry[] = [
   { name: 'fern', group: 'Fractals', make: createFern },
   { name: 'nest', group: 'Fractals', make: createNest },
   { name: 'bulb', group: 'Fractals', make: createBulb },
+  { name: 'saturn', group: 'Fractals', make: createSaturn },
   { name: 'temple', group: 'Fractals', make: createTemple },
   { name: 'passage', group: 'Fractals', make: createPassage },
   { name: 'marble', group: 'Trips', make: createMarble },
