@@ -163,9 +163,14 @@ export class Stage {
     this.renderer.updateFrame(m.dt);
     this.uniforms.update(m);
     this.bringOn(m);
+    // Submit the sky before building the other scene's 3D texture on the CPU.
+    // Only the draw order changes. The wipe still samples current and incoming in that order.
+    const incoming = this.incoming;
+    const skyFirst = incoming?.name === 'aurora' && (this.current.name === 'lava' || this.current.name === 'mercury');
+    if (skyFirst) incoming.update(m, this.renderer);
     this.current.update(m, this.renderer);
-    if (this.incoming) {
-      this.incoming.update(m, this.renderer);
+    if (incoming) {
+      if (!skyFirst) incoming.update(m, this.renderer);
       this.blend.value = Math.min(1, this.blend.value + m.dt / this.blendSeconds);
     }
     this.from.value = this.current.output;

@@ -1,6 +1,7 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { describe, expect, test, vi } from 'vitest';
 import { MusicTracker, type MusicState } from '../src/music/tracker';
+import { afterglow } from '../src/render/feedback';
 import { MusicUniforms } from '../src/render/uniforms';
 import { SCENES } from '../src/scenes';
 
@@ -40,8 +41,30 @@ function open({ make }: (typeof SCENES)[number]) {
     uniforms.clock.now = m.time;
     scene.update(m, nothing);
   };
-  return { play, given: () => [...inputs].map(([input, line]) => ({ line, size: Math.max(...numbers(input.value).map(Math.abs)) })) };
+  return { scene, play, given: () => [...inputs].map(([input, line]) => ({ line, size: Math.max(...numbers(input.value).map(Math.abs)) })) };
 }
+
+test.each([['lava', 0.035], ['mercury', 0.085]] as const)('%s fills an empty picture before resuming afterglow', (name, seconds) => {
+  const { scene, play } = open(SCENES.find((entry) => entry.name === name)!);
+  const m = music({ dt: 1 / 60 });
+  play(m);
+  play(m);
+  const normal = afterglow(m.dt, seconds);
+  const weight = [...inputs.keys()].find((input) => input.value === normal);
+  expect(weight).toBeDefined();
+
+  scene.resize(641, 360); // Feedback tolerates a one-pixel difference and keeps the picture.
+  play(m);
+  expect(weight!.value).toBe(normal);
+  for (const [width, height] of [[512, 288], [640, 360]]) {
+    scene.resize(width, height);
+    scene.resize(width, height); // A repeated layout must not cancel the pending refresh.
+    play(m);
+    expect(weight!.value).toBe(1);
+    play(m);
+    expect(weight!.value).toBe(normal);
+  }
+});
 
 describe.each(SCENES)('$name', (entry) => {
   test('gives the graphics card no number that grows with the hours', () => {

@@ -202,12 +202,24 @@ export function melt({ at, count, reach }: Pieces, { across, up, deep, half: siz
         const row = (c * up + b) * across;
         const span = Math.sqrt(left) * rx;
         const lastA = Math.min(across - 1, Math.floor(x + span));
-        for (let a = Math.max(0, Math.ceil(x - span)); a <= lastA; a++) {
-          const dx = (a - x) / rx;
-          const k = left - dx * dx;
-          const much = k * k * k * full;
-          into[row + a] += much;
-          if (weighed) weighed[row + a] += much * w;
+        const firstA = Math.max(0, Math.ceil(x - span));
+        // Mercury only needs density. Lava accumulates the heat at the same time.
+        if (weighed) {
+          for (let a = firstA; a <= lastA; a++) {
+            const dx = (a - x) / rx;
+            const k = left - dx * dx;
+            const much = k * k * k * full;
+            const index = (row + a) | 0;
+            into[index] += much;
+            weighed[index] += much * w;
+          }
+        } else {
+          for (let a = firstA; a <= lastA; a++) {
+            const dx = (a - x) / rx;
+            const k = left - dx * dx;
+            const index = (row + a) | 0;
+            into[index] += k * k * k * full;
+          }
         }
       }
     }
