@@ -37,14 +37,14 @@ export class Rota {
     return this.at * this.at * (3 - 2 * this.at);
   }
 
-  /** True when a change begins. */
-  move(dt: number): boolean {
+  /** True when a change begins. A musical cue may hold a due change, never a crossfade already under way. */
+  move(dt: number, canStart = true): boolean {
     if (this.at < 1) {
       this.at = Math.min(1, this.at + dt / this.crossing);
       return false;
     }
-    this.left -= dt;
-    return this.left <= 0 && this.hurry(this.within(this.span.cross));
+    this.left = Math.max(0, this.left - dt);
+    return canStart && this.left === 0 && this.hurry(this.within(this.span.cross));
   }
 
   /** Begins a change now, unless one is under way. */

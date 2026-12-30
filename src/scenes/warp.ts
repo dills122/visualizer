@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, atan, cos, exp, float, fract, length, max, mix, pow, sin, smoothstep, square, step, uniform, uv, vec2, vec4 } from '../render/tsl';
+import { Fn, If, abs, atan, cos, dot, exp, float, fract, length, max, mix, pow, sin, smoothstep, square, step, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { Clock } from '../render/clock';
 import { cycle, turnHue } from '../render/colour';
@@ -22,6 +22,8 @@ const STILL = {
   echo: 0, echoZoom: 1, mirrorX: 0, mirrorY: 0,
   /** Turns the colour of what is already there a little each frame. */
   shift: 0,
+  /** Relief Mix lights the ridges of the finished picture from one side. */
+  relief: 0,
 };
 type Motion = typeof STILL;
 interface Preset extends Partial<Motion> { wave: number }
@@ -37,14 +39,14 @@ const ORBIT = 5;
 const TALL = 0.36;
 
 const PRESETS: Preset[] = [
-  { wave: RING, zoom: 1.035, rot: 0.012, warp: 1.1, warpScale: 1.4, decay: 0.975, shift: 0.02 },
+  { wave: RING, zoom: 1.035, rot: 0.012, warp: 1.1, warpScale: 1.4, decay: 0.975, shift: 0.02, relief: 1 },
   { wave: LINE, zoom: 1.02, zoomOut: 0.05, rot: 0.02, warp: 0.5, echo: 0.5, echoZoom: 1, mirrorX: 1, decay: 0.972 },
   { wave: STAR, zoom: 0.985, rot: -0.03, petals: 0.02, petalCount: 6, decay: 0.965, warp: 0.4, shift: 0.05 },
-  { wave: ORBIT, zoom: 1.015, rotWave: 0.05, warp: 2.4, warpScale: 0.8, decay: 0.98, shift: 0.015 },
+  { wave: ORBIT, zoom: 1.015, rotWave: 0.05, warp: 2.4, warpScale: 0.8, decay: 0.98, shift: 0.015, relief: 0.95 },
   { wave: PAIR, zoom: 1, dy: 0.006, sy: 1.012, warp: 1.6, warpScale: 2.2, decay: 0.975, echo: 0.5, mirrorY: 1 },
-  { wave: SCRIBBLE, zoom: 1.055, zoomOut: -0.03, rotOut: 0.045, decay: 0.965, echo: 0.35, echoZoom: 2, shift: 0.03 },
+  { wave: SCRIBBLE, zoom: 1.055, zoomOut: -0.03, rotOut: 0.045, decay: 0.965, echo: 0.35, echoZoom: 2, shift: 0.03, relief: 0.85 },
   { wave: RING, zoom: 0.97, rot: 0.045, rotOut: -0.05, decay: 0.972, warp: 0.7, echo: 0.45, echoZoom: 1.6, mirrorX: 1 },
-  { wave: STAR, zoom: 1.03, petals: 0.035, petalCount: 5, rot: 0.01, decay: 0.975, shift: 0.04 },
+  { wave: STAR, zoom: 1.03, petals: 0.035, petalCount: 5, rot: 0.01, decay: 0.975, shift: 0.04, relief: 1 },
   { wave: LINE, sx: 1.03, sy: 0.985, rot: 0.035, warp: 1.2, decay: 0.972, echo: 0.5, mirrorX: 1, mirrorY: 1 },
   { wave: ORBIT, zoom: 1.05, zoomExp: 2.2, rot: -0.018, warp: 0.6, warpScale: 1.8, decay: 0.97, shift: 0.02 },
 ];
@@ -193,14 +195,26 @@ export const createWarp: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const show = new NodeMaterial();
   show.fragmentNode = Fn(() => {
     const at = uv();
-    const seen = canvas.picture.sample(at).rgb;
-    const flip = mix(at, at.oneMinus(), vec2(now.mirrorX, now.mirrorY));
-    const second = canvas.picture.sample(flip.sub(0.5).div(max(now.echoZoom, 0.2)).add(0.5)).rgb;
-    const c = mix(seen, second, now.echo).toVar();
+    const c = canvas.picture.sample(at).rgb.toVar();
+    If(now.echo.greaterThan(0), () => {
+      const flip = mix(at, at.oneMinus(), vec2(now.mirrorX, now.mirrorY));
+      const second = canvas.picture.sample(flip.sub(0.5).div(max(now.echoZoom, 0.2)).add(0.5)).rgb;
+      c.assign(mix(c, second, now.echo));
+    });
     const p = at.sub(0.5).mul(vec2(u.aspect, 1));
     // A dark dot in the middle, as the original had, keeps a zoom from burning a hole there.
     c.mulAssign(exp(square(length(p).div(0.035)).negate()).mul(0.5).oneMinus());
     c.mulAssign(max(c.r, max(c.g, c.b)).mul(1.5).add(0.6)); // deeper darks, brighter lights
+    // Only the display is embossed. Two taps along the light direction give a
+    // signed slope, so moving highlights never get fed back into the warp.
+    If(now.relief.greaterThan(0), () => {
+      const side = vec2(float(0.004).div(u.aspect), -0.005);
+      const rise = canvas.picture.sample(at.add(side)).rgb.sub(canvas.picture.sample(at.sub(side)).rgb);
+      const slope = dot(rise, vec3(0.32, 0.44, 0.24)).mul(17).toVar();
+      const light = slope.div(abs(slope).add(1)).mul(now.relief).toVar();
+      c.mulAssign(light.mul(0.78).add(1).sub(now.relief.mul(0.21)));
+      c.addAssign(vec3(1, 0.54, 0.26).mul(square(light.max(0))).mul(0.7));
+    });
     return vec4(mix(lit.picture.sample(uv()).rgb, c.add(u.palette(0.12).mul(0.25)), fresh), 1);
   })() as Node;
   const showQuad = new QuadMesh(show);

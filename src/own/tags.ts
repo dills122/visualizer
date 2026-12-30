@@ -7,7 +7,7 @@ import { flac, ogg } from './vorbis';
 import { wav } from './wav';
 
 /**
- * Reads the title and artist that a music file gives, as far as it does. Reads only the parts it needs, and goes by
+ * Reads the title, artist and genre that a music file gives, as far as it does. Reads only the parts it needs, and goes by
  * what is in the file, not by its name. Never fails: a file that makes no sense has no tags.
  */
 export async function readTags(file: Blob): Promise<Tags> {
@@ -23,6 +23,6 @@ export async function readTags(file: Blob): Promise<Tags> {
 }
 
 /** What to call a song: what its tags say, and what its file name says where they say nothing. */
-export async function describe(file: File): Promise<{ title: string; artist?: string }> {
+export async function describe(file: File): Promise<Tags & { title: string }> {
   return { ...fromName(file.name), ...await readTags(file) };
 }

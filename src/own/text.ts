@@ -2,6 +2,7 @@
 export interface Tags {
   title?: string;
   artist?: string;
+  genre?: string;
 }
 
 /** Longer than any real title, and short enough for the page. */
@@ -37,16 +38,16 @@ export function unknown(bytes: Uint8Array): string {
 
 /** Gathers what is said about a song. */
 export class Findings {
-  private readonly said = { title: [] as string[], artist: [] as string[], band: [] as string[] };
+  private readonly said = { title: [] as string[], artist: [] as string[], genre: [] as string[], band: [] as string[] };
 
   /** `band` is who the whole album is by, which will do where no artist is named. */
-  add(what: 'title' | 'artist' | 'band' | undefined, ...texts: string[]): void {
+  add(what: keyof Tags | 'band' | undefined, ...texts: string[]): void {
     if (what) this.said[what].push(...texts.map(tidy).filter((t) => t && !this.said[what].includes(t)));
   }
 
   get tags(): Tags {
-    const { title: [title], artist, band } = this.said;
+    const { title: [title], artist, band, genre: [genre] } = this.said;
     const by = tidy((artist.length ? artist : band).join(', '));
-    return { ...(title && { title }), ...(by && { artist: by }) };
+    return { ...(title && { title }), ...(by && { artist: by }), ...(genre && { genre }) };
   }
 }

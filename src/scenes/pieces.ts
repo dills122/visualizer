@@ -7,6 +7,8 @@ export const CROWDED = 2.05;
 const EASE = 3.2;
 const STIFF = 0.008;
 const NEAR = 0.01;
+/** Private to the simulation and its volume renderer. */
+const distances = Symbol('distances');
 
 /**
  * Something soft and liquid, as a few hundred pieces that push each other away when crowded and pull together when not,
@@ -31,6 +33,7 @@ export class Pieces {
   private readonly push: Float32Array;
   private readonly close: Float32Array;
   private readonly order: Uint16Array;
+  readonly [distances] = { x: new Float64Array(0), y: new Float64Array(0) };
 
   /** `volume` is how much room all of it takes when it lies at ease. */
   constructor(count: number, volume: number) {
@@ -179,35 +182,48 @@ export interface Grid { across: number; up: number; deep: number; half: { x: num
  * With `weight`, a number for each piece, `weighed` gets the same times that. Runs for every frame over a million
  * cubes and more, so it is written out plainly, without a call or an array in the inner loop.
  */
-export function melt({ at, count, reach }: Pieces, { across, up, deep, half: size }: Grid, into: Float32Array, weight?: Float32Array, weighed?: Float32Array): void {
+export function melt({ at, count, reach, [distances]: scratch }: Pieces, { across, up, deep, half: size }: Grid, into: Float32Array, weight?: Float32Array, weighed?: Float32Array): void {
   const wide = reach * 1.2;
   const rx = (wide * across) / size.x / 2;
   const ry = (wide * up) / size.y / 2;
   const rz = (wide * deep) / size.z / 2;
   const full = (reach / CROWDED / wide) ** 3 / (4 * Math.PI * 0.0508);
+  // All rows of a piece share the same x distances, and all slices the same y distances.
+  // Float64 keeps the original precision until accumulation into the Float32 output.
+  if (scratch.x.length < across) scratch.x = new Float64Array(across);
+  if (scratch.y.length < up) scratch.y = new Float64Array(up);
+  const { x: xx, y: yy } = scratch;
   for (let i = 0; i < count; i++) {
     const x = ((at[i * 3] / size.x + 1) * across) / 2 - 0.5;
     const y = ((at[i * 3 + 1] / size.y + 1) * up) / 2 - 0.5;
     const z = ((at[i * 3 + 2] / size.z + 1) * deep) / 2 - 0.5;
     const w = weight ? weight[i] : 0;
-    const lastC = Math.min(deep - 1, Math.floor(z + rz));
-    const firstB = Math.max(0, Math.ceil(y - ry));
-    const lastB = Math.min(up - 1, Math.floor(y + ry));
-    for (let c = Math.max(0, Math.ceil(z - rz)); c <= lastC; c++) {
+    const lastC = Math.min(deep - 1, Math.floor(z + rz)) | 0;
+    const firstB = Math.max(0, Math.ceil(y - ry)) | 0;
+    const lastB = Math.min(up - 1, Math.floor(y + ry)) | 0;
+    const leftEdge = Math.max(0, Math.ceil(x - rx)) | 0;
+    const rightEdge = Math.min(across - 1, Math.floor(x + rx)) | 0;
+    for (let a = leftEdge; a <= rightEdge; a++) {
+      const dx = (a - x) / rx;
+      xx[a] = dx * dx;
+    }
+    for (let b = firstB; b <= lastB; b++) {
+      const dy = (b - y) / ry;
+      yy[b] = dy * dy;
+    }
+    for (let c = Math.max(0, Math.ceil(z - rz)) | 0; c <= lastC; c++) {
       const dz = (c - z) / rz;
       for (let b = firstB; b <= lastB; b++) {
-        const dy = (b - y) / ry;
-        const left = 1 - dz * dz - dy * dy;
+        const left = 1 - dz * dz - yy[b];
         if (left <= 0) continue;
         const row = (c * up + b) * across;
         const span = Math.sqrt(left) * rx;
-        const lastA = Math.min(across - 1, Math.floor(x + span));
-        const firstA = Math.max(0, Math.ceil(x - span));
+        const lastA = Math.min(across - 1, Math.floor(x + span) | 0);
+        const firstA = Math.max(0, Math.ceil(x - span) | 0);
         // Mercury only needs density. Lava accumulates the heat at the same time.
         if (weighed) {
           for (let a = firstA; a <= lastA; a++) {
-            const dx = (a - x) / rx;
-            const k = left - dx * dx;
+            const k = left - xx[a];
             const much = k * k * k * full;
             const index = (row + a) | 0;
             into[index] += much;
@@ -215,8 +231,7 @@ export function melt({ at, count, reach }: Pieces, { across, up, deep, half: siz
           }
         } else {
           for (let a = firstA; a <= lastA; a++) {
-            const dx = (a - x) / rx;
-            const k = left - dx * dx;
+            const k = left - xx[a];
             const index = (row + a) | 0;
             into[index] += k * k * k * full;
           }

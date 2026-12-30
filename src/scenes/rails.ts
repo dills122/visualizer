@@ -41,6 +41,37 @@ export function secondsToGate(m: Pick<MusicState, 'locked' | 'bpm' | 'phraseBeat
   return ((beat >= 2 ? 4 : 0) - beat) * 60 / m.bpm;
 }
 
+/** A single kick detector for the sleepers, the near rim and the gates laid at the horizon. */
+export class RailGates {
+  kickAge = 9;
+  kickStrength = 0;
+  freeGateAge = 9;
+  private lastKick = 0;
+  private beats = -1;
+  private sinceGate = 0;
+
+  /** True to lay a gate now. Always consume a hit, even if the track is too crowded for it. */
+  step(m: Pick<MusicState, 'dt' | 'kick' | 'locked' | 'bpm' | 'beatCount'>, distance: number, daring: boolean): boolean {
+    this.kickAge = Math.min(9, this.kickAge + m.dt);
+    this.freeGateAge = Math.min(9, this.freeGateAge + m.dt);
+    const hit = m.kick > this.lastKick + 0.25 && this.kickAge > 0.24;
+    this.lastKick = m.kick;
+    if (hit) {
+      this.kickAge = 0;
+      this.kickStrength = m.kick;
+      if (!m.locked && this.freeGateAge > 1.4) this.freeGateAge = 0;
+    }
+    // Half-time at fast tempos. Keep only the strongest free-time gates under reduced motion.
+    const beat = Math.floor(m.beatCount / (m.bpm > 140 ? 2 : 1));
+    const due = m.locked ? beat !== this.beats : hit && (daring || m.kick > 0.9);
+    this.beats = beat;
+    this.sinceGate = Math.min(6, this.sinceGate + distance);
+    if (!due || this.sinceGate < 6) return false;
+    this.sinceGate = 0;
+    return true;
+  }
+}
+
 /**
  * A roller coaster over black water, after the coasters and trains that people drew with Winamp's AVS, and the games
  * that make a road of a song. The track is laid at the horizon from the tune: it climbs, holds and leaps with whoever
@@ -271,13 +302,8 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const blurQuad = new QuadMesh(blur);
 
-  let kickAge = 9;
-  let kickStrength = 0;
-  let lastKick = 0;
-  let freeGateAge = 9;
+  const gates = new RailGates();
   let speed = 16;
-  let beats = -1;
-  let sinceGate = 0;
   const thrown: { ago: number; height: number }[] = [];
   let surge = 0;
   let sinceLeap = 0;
@@ -296,28 +322,22 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
     for (let k = 0; k < corners; k++) tubes.bar(spot(k), spot(k + 1), thick, about);
   };
 
+  const frame = (here: Place, distance: number): Face => {
+    const p = track.at(distance);
+    return { ...faces(p), at: [p.x - here.x, p.y - track.sea, p.z - here.z] };
+  };
+
   /** A local gate follows the beat grid even while the older gates follow the shape of the track. */
-  const signals = (here: Place, m: MusicState): void => {
+  const signals = (here: Place, m: MusicState, exitProgress: number): void => {
     const motion = u.motion.value;
-    const frame = (distance: number): Face => {
-      const p = track.at(distance);
-      return { ...faces(p), at: [p.x - here.x, p.y - track.sea, p.z - here.z] };
-    };
-    kickAge = Math.min(9, kickAge + m.dt);
-    freeGateAge = Math.min(9, freeGateAge + m.dt);
-    if (m.kick > lastKick + 0.25 && kickAge > 0.24) {
-      kickAge = 0;
-      kickStrength = m.kick;
-      if (!m.locked && freeGateAge > 1.4) freeGateAge = 0;
-    }
-    lastKick = m.kick;
+    const { kickAge, kickStrength, freeGateAge } = gates;
 
     // Three luminous sleepers chase each kick away along the rails.
     if (kickAge < 0.48) {
       const drive = kickStrength * motion * (1 - kickAge / 0.48) ** 2;
       for (let j = 0; j < 3; j++) {
         const distance = 3.1 + kickAge * 44 * motion + j * 1.55;
-        const e = frame(distance);
+        const e = frame(here, distance);
         const tip = add(e.at, [e.up, 0.08], [e.ahead, 0.72]);
         for (const sign of [-1, 1]) {
           const foot = add(e.at, [e.up, 0.08], [e.side, sign * (1.28 + 0.22 * j)]);
@@ -327,13 +347,16 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
     }
 
     // The near rim frames the view on beat one, then clears the edges. No change to the car's speed.
+    // Let the exit gate take over before another downbeat can draw a second rim.
+    const handover = Math.min(1, exitProgress * 4) * Math.max(0, (motion - 0.45) / 0.55);
+    if (handover >= 1) return;
     const until = secondsToGate(m) ?? -freeGateAge;
     const approach = m.bpm > 0 ? Math.min(0.68, 1.8 * 60 / m.bpm) : 0.68;
     if (until < -0.2 || until > approach || awake.value <= 0.16) return;
     const distance = 5.2 + 18 * until * motion + (1 - motion) * 2;
-    const e = frame(distance);
+    const e = frame(here, distance);
     const fade = Math.min(1, (approach - until) / 0.26, (until + 0.2) / 0.09);
-    const power = fade * Math.min(1, (awake.value - 0.16) * 1.3) * motion;
+    const power = fade * Math.min(1, (awake.value - 0.16) * 1.3) * motion * (1 - handover);
     const radius = 2.75;
     hoop(e, 8, radius, EYE, 0.1, [distance, SIGNAL, power * 1.5, 0], Math.PI / 8);
     hoop(e, 8, radius + 0.32, EYE, 0.038, [distance, SIGNAL, power, 1], Math.PI / 8);
@@ -349,7 +372,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
   };
 
   /** Lays bars, blocks and strings along the track as it lies now, seen from over the water below the rider. */
-  const build = (here: Place, m: MusicState): void => {
+  const build = (here: Place, m: MusicState, exitProgress: number): void => {
     const n = track.places.length;
     const settled: Place[] = [];
     const ends: Face[] = [];
@@ -359,7 +382,7 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       ends.push({ ...faces(p), at: [p.x - here.x, p.y - track.sea, p.z - here.z] });
     }
     tubes.begin();
-    signals(here, m);
+    signals(here, m, exitProgress);
     const bone = (i: number): End => ({ ...ends[i], at: add(ends[i].at, [ends[i].up, -DEEP]) });
     const rail = (i: number, s: number): End => ({ ...ends[i], at: add(ends[i].at, [ends[i].side, GAUGE * s]) });
     for (let i = 0; i < n - 1; i++) {
@@ -430,18 +453,6 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
     harps.send();
   };
 
-  /** Beats of the music, or its kicks where no tempo is known. At a quick tempo, every other one. */
-  const gateNow = (m: MusicState): boolean => {
-    sinceGate += speed * m.dt;
-    const each = m.bpm > 140 ? 2 : 1;
-    const beat = Math.floor(m.beatCount / each);
-    const due = m.locked ? beat !== beats : m.kick > 0.9;
-    beats = beat;
-    if (!due || sinceGate < 6) return false;
-    sinceGate = 0;
-    return true;
-  };
-
   /** A wide leap of the tune; and where nobody sings, a figure at the start of a phrase. */
   const leapNow = (m: MusicState): number => {
     const off = tune.height - around;
@@ -458,8 +469,17 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   return {
     name: 'rails',
+    get exit() {
+      // Sight one last gate just ahead of the car, including the bank of the track.
+      const gate = frame(track.at(0), 8);
+      const centre = new Vector3(...add(gate.at, [gate.up, EYE])).project(camera);
+      const side = new Vector3(...gate.side);
+      const angle = Math.atan2(side.dot(up.value), side.dot(right.value));
+      const offset = (n: number) => Math.max(-0.16, Math.min(0.16, n * 0.5));
+      return { kind: 'gate' as const, x: 0.5 + offset(centre.x), y: 0.5 - offset(centre.y), angle };
+    },
     get output() { return canvas.texture; },
-    update(m: MusicState, renderer: WebGPURenderer) {
+    update(m: MusicState, renderer: WebGPURenderer, exitProgress = 0) {
       tune.hear(m);
       const calm = u.motion.value;
       const daring = calm > 0.75 ? 1 : 0;
@@ -476,14 +496,14 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const step = speed * (1 + 0.5 * surge * calm) * (m.locked && gate > 0 ? inStep(track.distance(gate), speed, m.beatPhase, m.bpm) : 1);
       const country = Math.floor(m.phrase / 1);
       track.ride(step * m.dt, m.dt, {
-        lead: Math.min(1, tune.strength * 1.5), height: tune.height, leap: leapNow(m), intensity: m.intensity, beat: gateNow(m),
+        lead: Math.min(1, tune.strength * 1.5), height: tune.height, leap: leapNow(m), intensity: m.intensity, beat: gates.step(m, speed * m.dt, daring === 1),
         country: ((country % COUNTRIES) + COUNTRIES) % COUNTRIES, daring,
       });
       for (const note of thrown) note.ago += m.dt;
       if (thrown[0]?.ago > FLIES) thrown.shift();
       if (tune.struck === 1) thrown.push({ ago: 0, height: heightOf(m.pitch) });
       const here = track.at(0);
-      build(here, m);
+      build(here, m, exitProgress);
 
       snares.strikes(m);
       const [seat, next] = [faces(here), track.at(11)];

@@ -156,7 +156,9 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // ---- eyes ----
     const blink = smoothstep(0.985, 1, sin(time.mul(0.9).add(own.mul(17)))).oneMinus();
     const turnToBlink = kind.x.mul(2).sub(1).mul(wink).max(0);
-    const gap = open.mul(blink).mul(smoothstep(0.05, 0.6, turnToBlink).mul(0.95).oneMinus()).mul(u.heardSoftly(fract(own.mul(1.7)).mul(0.7), 0).mul(0.45).add(0.75)).add(ring.mul(0.35)).clamp(0.05, 1.2).mul(0.42).toVar();
+    // A drop takes precedence over both an idle blink and a simultaneous snare.
+    const awake = max(u.drop, blink.mul(smoothstep(0.05, 0.6, turnToBlink).mul(0.95).oneMinus()));
+    const gap = open.mul(awake).mul(u.heardSoftly(fract(own.mul(1.7)).mul(0.7), 0).mul(0.45).add(0.75)).add(ring.mul(0.35)).clamp(0.05, 1.2).mul(0.42).toVar();
     const lid = lens(t, float(0.72), gap).toVar();
     // Skin of the lids: the same almond, painted.
     const socket = edge(around.sub(0.03));
@@ -235,13 +237,15 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.35 + 0.65 * u.motion.value;
       const wanted = ((m.phrase % SIDES.length) + SIDES.length) % SIDES.length;
+      const dropping = m.drop > 0.3;
       if (step < 0) {
         take(SIDES[wanted]);
         wander = wanted * 4.1; // not always the same beginning
-      }
-      // At a drop the eyes fly open instead, and the new tiling comes in with the rush.
-      else if (wanted !== step && m.drop > 0.3) take(SIDES[wanted]);
-      else if (wanted !== step) closing = 0;
+      } else if (dropping) {
+        // Interrupt a blink even if the phrase just changed. Keep the view if it already switched.
+        closing = -1;
+        if (sides.value !== SIDES[wanted]) take(SIDES[wanted]);
+      } else if (wanted !== step) closing = 0;
       step = wanted;
       if (closing >= 0) {
         closing += m.dt;
@@ -270,7 +274,7 @@ export const createGaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
       const ease = 1 - Math.exp(-m.dt * 3);
       const lids = closing >= 0 ? 0.04 : Math.min(1.1, 0.42 + 0.5 * m.intensity + 0.3 * m.level + 0.5 * m.drop);
-      open.value += (lids - open.value) * (closing >= 0 ? 1 - Math.exp(-m.dt * 9) : ease);
+      open.value += (lids - open.value) * (closing >= 0 || dropping ? 1 - Math.exp(-m.dt * 9) : ease);
       stare.value += (Math.min(1, m.drop * 1.6) - stare.value) * ease;
       unroll.value = 0.785 * (0.5 - 0.5 * Math.cos(wander * 0.23)) ** 2;
       zoom.value = 1.5 + 0.35 * Math.sin(wander * 0.61) - 0.55 * unroll.value + 0.05 * m.bass * calm;

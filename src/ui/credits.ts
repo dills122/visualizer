@@ -1,11 +1,12 @@
 export type Part = string | { text: string; href: string };
-export interface Block { kind: 'item' | 'text'; parts: Part[] }
+export interface Block { kind: 'heading' | 'item' | 'text'; parts: Part[] }
 
-/** Reads the little Markdown that CREDITS.md uses: paragraphs, list items, links and bold, which is dropped. */
+/** Reads the little Markdown that CREDITS.md uses: section headings, paragraphs, list items and links. Drops bold formatting. */
 export function parseCredits(markdown: string): Block[] {
   const blocks: Block[] = [];
   for (const chunk of markdown.split(/\n\s*\n|\n(?=- )/)) {
     const line = chunk.trim().replace(/\s*\n\s*/g, ' ').replaceAll('**', '');
+    if (line.startsWith('## ')) blocks.push({ kind: 'heading', parts: [line.slice(3)] });
     if (!line || line.startsWith('#')) continue;
     const item = line.startsWith('- ');
     const parts: Part[] = [];

@@ -147,6 +147,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let wander = 0;
   let stamp = 0;
   let bend = 0.02;
+  let bank = 0;
   let begun = false;
 
   /** Slow waves, one for each set of lines, that always add up to nothing. */
@@ -215,7 +216,12 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const height = 2.9 + 1.3 * Math.max(0, bend);
       camera.position.set(Math.sin(wander * 0.5) * 0.7, height, 0);
       camera.lookAt(Math.sin(wander * 0.37) * 1.2, height - 2.6 * (1 - Math.max(0, bend)) - 0.1, -8);
-      camera.rotation.z += Math.sin(wander * 0.43) * 0.25 + wander * 0.35 * Math.max(0, bend - 0.9);
+      // Bank by up to 18 degrees as the tunnel closes. A sudden drop must not turn the camera
+      // faster just because the scene has been playing for a long time.
+      const tilt = 0.31 * Math.max(0, (bend - 0.9) * 10);
+      const limit = m.dt * 0.5 * calm;
+      bank += Math.max(-limit, Math.min(limit, (tilt - bank) * (1 - Math.exp(-m.dt * 5))));
+      camera.rotation.z += Math.sin(wander * 0.43) * 0.25 + bank;
       renderer.setRenderTarget(target);
       renderer.render(graph, camera);
       renderer.setRenderTarget(null);
@@ -239,6 +245,7 @@ export const createFacet: SceneFactory = ({ uniforms: u, quality }): Scene => {
       canvas.dispose();
       melt.dispose();
       geometry.dispose();
+      graph.backgroundNode?.dispose();
       material.dispose();
     },
   };

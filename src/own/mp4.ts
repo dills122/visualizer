@@ -1,7 +1,7 @@
 import { big, label, type Pieces, type Span } from './pieces';
 import { Findings, MOST_TEXT, unknown, utf16big, type Tags } from './text';
 
-const ITEMS: Record<string, 'title' | 'artist' | 'band'> = { '\xa9nam': 'title', '\xa9ART': 'artist', aART: 'band' };
+const ITEMS: Record<string, keyof Tags | 'band'> = { '\xa9nam': 'title', '\xa9ART': 'artist', aART: 'band', '\xa9gen': 'genre' };
 
 /** Reads the tags of an MP4 file. They are often at its end, but the way there leads past the music, not through it. */
 export async function mp4(pieces: Pieces): Promise<Tags> {

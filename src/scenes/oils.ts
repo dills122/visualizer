@@ -7,6 +7,7 @@ import { SWIRL2_ROUND, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import { gold as goldOf } from '../render/voice';
 import { Click, Snares } from './drums';
+import { PaintRhythm } from './paint';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
@@ -180,9 +181,8 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const notes = new Notes();
   const snares = new Snares();
   const clicked = new Click();
-  let beat = -1;
+  const paint = new PaintRhythm(0.33);
   let count = 0;
-  let since = 1;
   let early = 0;
   let lastWidth = 0;
   let turned = 0.6;
@@ -192,12 +192,9 @@ export const createOils: SceneFactory = ({ uniforms: u, quality }): Scene => {
     get output() { return lit.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.35 + 0.65 * u.motion.value;
-      since += m.dt;
       for (const press of presses) press.value.z *= Math.exp(-m.dt * 4.5);
-      const due = beat < 0 || (m.beatCount !== beat && since > 0.33) || (!m.locked && since > 2.4 - 1.6 * m.level);
+      const due = paint.strikes(m);
       if (due) {
-        beat = m.beatCount;
-        since = 0;
         count++;
         const a = count * 2.399963;
         const r = 0.12 + 0.34 * ((count * 0.618) % 1);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { COLUMNS, GRAVITY, PATTERNS, Pressure, Programme, RINGS, flightOf, speedTo, tuneTop } from '../src/scenes/jets';
+import { COLUMNS, Eruption, GRAVITY, PATTERNS, Pressure, Programme, RINGS, flightOf, speedTo, tuneTop } from '../src/scenes/jets';
 
 const quiet = () => new Float32Array(64);
 const music = (over: object = {}) => ({ dt: 1 / 60, spectrum: quiet(), kick: 0, intensity: 0.6, drop: 0, phrase: 0, flow: 0, ...over });
@@ -19,7 +19,54 @@ describe('water', () => {
   });
 });
 
+describe('the crown of jets', () => {
+  test('holds its pressure and angle from launch through landing and resets on the next drop', () => {
+    const crown = new Eruption();
+    const launch = { dt: 1 / 60, bass: 1, kick: 1, drop: 1 };
+    crown.step(launch, 0.7);
+    expect(crown.age).toBe(0);
+    expect(crown.power).toBe(1);
+    const quiet = { ...launch, bass: 0, kick: 0, drop: 0 };
+    for (let i = 0; i < 150; i++) crown.step(quiet, 1);
+    expect(crown.age).toBeCloseTo(2.5);
+    expect(crown.angle).toBe(0.7);
+    expect(crown.power).toBe(1);
+    crown.step({ ...quiet, drop: 1 }, 1.2);
+    expect(crown.age).toBe(0);
+    expect(crown.angle).toBe(1.2);
+    expect(crown.power).toBeLessThan(1);
+  });
+
+  test('frames the peak, then settles even if the drop envelope stays high', () => {
+    const crown = new Eruption();
+    const hit = { dt: 1 / 30, bass: 1, kick: 1, drop: 1 };
+    for (let i = 0; i < 46; i++) crown.step(hit, 0);
+    expect(crown.lift).toBeGreaterThan(0.95);
+    for (let i = 0; i < 210; i++) crown.step(hit, 0);
+    expect(crown.lift).toBeLessThan(0.01);
+    expect(crown.age).toBeCloseTo(8.5);
+  });
+});
+
 describe('the pressure in the pipes', () => {
+  test('the highest pitches give only the rim a small lift', () => {
+    const idle = new Pressure();
+    idle.step(music());
+    for (let bin = 0; bin < 64; bin++) {
+      const p = new Pressure();
+      const spectrum = quiet();
+      spectrum[bin] = 1;
+      p.step(music({ spectrum }));
+      const lifted = [...p.speeds].map((v, i) => v > idle.speeds[i]);
+      expect(lifted.filter(Boolean)).toHaveLength(1);
+      if (bin >= 52) expect(lifted.at(-1)).toBe(true);
+    }
+    const p = new Pressure();
+    const spectrum = quiet().fill(1, 52);
+    for (let i = 0; i < 60; i++) p.step(music({ spectrum }));
+    expect(heights(p).at(-1)).toBeLessThan(RINGS.at(-1)!.top * 0.4);
+  });
+
   test('follows each ring\'s own part of the sound', () => {
     const p = new Pressure();
     for (let i = 0; i < 20; i++) p.step(music({ spectrum: band(3, 0.7) }));

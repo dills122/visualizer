@@ -5,6 +5,15 @@ import { heightOf } from './singer';
 export const POLES = 7;
 const REACH = 6.5;
 
+/** Each active magnet hears a slice of the spectrum. RMS keeps a single strong tone audible in a wide slice. */
+export function poleLevel(spectrum: Float32Array, i: number, poles: number): number {
+  const from = Math.floor(i * spectrum.length / poles);
+  const to = Math.floor((i + 1) * spectrum.length / poles);
+  let power = 0;
+  for (let j = from; j < to; j++) power += spectrum[j] * spectrum[j];
+  return Math.sqrt(power / (to - from));
+}
+
 /** The same number for the same mote every time, 0..1. */
 const chance = (i: number, salt: number): number => {
   const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
@@ -19,7 +28,7 @@ const ease = (dt: number, seconds: number): number => 1 - Math.exp(-dt / seconds
 export class Constellation {
   /** For each mote: where it is, and how loud its pitch is, 0 to a little over 1. */
   readonly state: Float32Array;
-  /** Where the magnets are, and how loud the lower part of the sound is that each listens to. */
+  /** Where the magnets are, and how loud each part of the spectrum is. */
   readonly magnets = Array.from({ length: POLES }, () => [0, 0, 0, 0] as [number, number, number, number]);
   /** How many of them hold motes. */
   poles = 4;
@@ -46,7 +55,8 @@ export class Constellation {
 
   /** The pitch it listens to, 0..1. */
   pitchOf(i: number): number {
-    return chance(i, 3);
+    // A golden turn keeps the pitches spread out even in the smaller constellation.
+    return (i * 0.61803398875) % 1;
   }
 
   /** How far from its magnet it stands. */
@@ -74,14 +84,14 @@ export class Constellation {
     this.lastDrop = m.drop;
     const [up, down, drag] = [ease(m.dt, 0.05), ease(m.dt, 0.3), Math.exp(-dt * 3.2)];
     this.magnets.forEach((magnet, i) => {
-      const heard = m.spectrum[Math.round(((i + 0.3) / POLES) * 40)];
+      const heard = i < this.poles ? poleLevel(m.spectrum, i, this.poles) : 0;
       magnet[3] += (heard - magnet[3]) * ease(m.dt, 0.18);
     });
     for (let i = 0; i < this.count; i++) {
       const [s, v] = [i * 4, i * 3];
       const own = this.pitchOf(i);
       const near = (own - tune) / 0.085;
-      const wanted = Math.min(1.25, m.spectrum[Math.round(own * 50)] ** 1.5 + sings * 1.15 * Math.exp(-near * near));
+      const wanted = Math.min(1.25, m.spectrum[Math.floor(own * m.spectrum.length)] ** 1.5 + sings * 1.15 * Math.exp(-near * near));
       this.state[s + 3] += (wanted - this.state[s + 3]) * (wanted > this.state[s + 3] ? up : down);
       if (dt <= 0) continue;
       const pole = this.poleOf(i);

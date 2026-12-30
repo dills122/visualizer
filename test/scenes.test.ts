@@ -4,6 +4,7 @@ import { MusicTracker, type MusicState } from '../src/music/tracker';
 import { afterglow } from '../src/render/feedback';
 import { MusicUniforms } from '../src/render/uniforms';
 import { SCENES } from '../src/scenes';
+import { FACTORIES } from '../src/scenes/factories';
 
 type Input = { value: unknown };
 /** Every number that a scene gives its shaders, with the line that made it. */
@@ -31,7 +32,8 @@ const music = (over: Partial<MusicState> = {}): MusicState => ({
   level: 0.7, bass: 0.6, mid: 0.5, high: 0.4, intensity: 0.75, bpm: 128, locked: true, ...over,
 });
 /** The scene, and what its shaders are given. */
-function open({ make }: (typeof SCENES)[number]) {
+function open({ name }: (typeof SCENES)[number]) {
+  const make = FACTORIES.get(name)!;
   inputs.clear();
   const uniforms = new MusicUniforms();
   const scene = make({ uniforms, quality: 'low' });

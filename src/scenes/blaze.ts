@@ -14,6 +14,33 @@ import type { Scene, SceneFactory } from './scene';
 const FLOOR = 0.15;
 const JETS = 21;
 
+/** Space the large puffs to avoid flicker. Faster kicks briefly feed the existing bass burners. */
+export class Burners {
+  private lastKick = 0;
+  private kicks = 0;
+  private puffAgo = 9;
+  spot = 0.5;
+  fuel = 0;
+  boost = 0;
+
+  step({ dt, kick, intensity }: Pick<MusicState, 'dt' | 'kick' | 'intensity'>, calm: number): void {
+    this.puffAgo += dt;
+    this.fuel *= Math.exp(-dt / 0.13);
+    this.boost *= Math.exp(-dt / 0.09);
+    if (kick > this.lastKick + 0.25) {
+      const strength = kick * (0.25 + 0.75 * intensity) * calm;
+      if (this.puffAgo > 0.55) {
+        this.spot = 0.1 + 0.8 * ((this.kicks++ * 0.618034) % 1);
+        this.puffAgo = 0;
+        this.fuel = strength;
+      } else {
+        this.boost = Math.max(this.boost, strength);
+      }
+    }
+    this.lastKick = kick;
+  }
+}
+
 /**
  * A row of burners in the dark, each playing its own pitch, as in a Rubens tube. The fire is a real fluid: hot gas
  * swells, rises, curls and cools into smoke that the flames light from below. Kicks send up puffs of fuel, and a drop
@@ -21,7 +48,9 @@ const JETS = 21;
  */
 export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const high = quality === 'high';
+  const burners = new Burners();
   const fuel = uniform(0);
+  const boost = uniform(0);
   const ball = uniform(0);
   const spot = uniform(0.5);
   /** The singer's flame: where along the row, how tall, how strong, and seconds since the last note. */
@@ -30,17 +59,20 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   /** Low notes a quarter of the way in from each side, high ones in the middle and at the ends. */
   const pitchAt = (x: Node): Node => abs(fract(x.mul(2)).sub(0.5)).mul(2);
+  // Both kinds of kick lift and light the same two bass regions, even when the larger puff wanders.
+  const kickAt = (at: Node): Node => max(fuel, boost).mul(square(pitchAt(at.x).oneMinus())).mul(smoothstep(0.55, 0.94, at.y));
   const fire = new Fluid({
     // Red: heat. Green: smoke. Blue: heat times the pitch it came from, which decides its colour.
     uniforms: u, aspect: u.aspect, rows: high ? 192 : 120, dyeRows: high ? 640 : 360, sweeps: high ? 16 : 11, curl: 0.8, drag: 0.6, open: true,
     push: ({ at, dye }) => {
-      const lift = dye.r.mul(-1.7).sub(dye.g.mul(0.12));
+      const lift = dye.r.mul(-1.7).sub(dye.g.mul(0.12)).sub(dye.r.min(1).mul(kickAt(at)).mul(7));
       const p = at.mul(vec2(u.aspect, 1));
       const air = swirl2(p.mul(3.2).add(vec2(0, drift.mul(0.9))), drift).mul(u.high.mul(1.1).add(0.35)).mul(dye.r.min(1).add(0.08));
       const blast = p.sub(vec2(u.aspect.mul(0.5), 0.86));
       const burst = blast.div(length(blast).add(0.05)).mul(exp(length(blast).mul(-7))).mul(ball).mul(12);
-      // A snare cuts across the flames: layers of air are pulled to the left and right, and tear them into steps.
-      const shear = vec2(sin(at.y.mul(34)).mul(u.snare).mul(dye.r.min(1).add(0.1)).mul(22), 0);
+      // Let the fire leave the pipe before the snare tears it into ribbons. At the pipe the sine always pushes right.
+      const wind = smoothstep(0.02, 0.34, at.y.oneMinus()).mul(16).add(1.5);
+      const shear = vec2(sin(at.y.mul(34)).mul(u.snare).mul(dye.r.min(1).add(0.1)).mul(wind), 0);
       return vec2(0, lift).add(air).add(burst).add(shear).mul(u.motion.mul(0.5).add(0.5));
     },
     swell: ({ dye }) => dye.r.sub(0.5).max(0).mul(0.9),
@@ -56,8 +88,9 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const jet = pow(sin(at.x.mul(Math.PI * JETS)).abs(), 3).toVar();
       const mouth = exp(square(at.y.sub(0.975).div(0.022)).negate()).toVar();
       const sway = swirl2(vec2(at.x.mul(9), drift.mul(0.6)), drift).x.mul(0.5).add(0.75);
-      const burn = mouth.mul(jet).mul(loud.mul(loud).mul(20).add(loud.mul(7)).add(3.2)).mul(sway).toVar();
-      // Each kick sends up a puff from another place along the row.
+      const extra = square(pitch.oneMinus()).mul(boost).mul(2.2);
+      const burn = mouth.mul(jet).mul(loud.mul(loud).mul(20).add(loud.mul(7)).add(3.2).add(extra)).mul(sway).toVar();
+      // The larger puffs take turns along the row.
       const puff = at.sub(vec2(spot, 0.965)).mul(vec2(u.aspect, 1)).toVar();
       burn.addAssign(exp(square(puff.x.div(0.13)).add(square(puff.y.div(0.03))).negate()).mul(fuel).mul(4.5));
       const middle = at.sub(vec2(0.5, 0.97)).mul(vec2(u.aspect, 1)).toVar();
@@ -151,7 +184,11 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const light = flames(place).toVar();
     // More fire behind this one: the same, turned round, further off and dimmer.
     const behind = vec2(place.x.oneMinus().sub(0.5).mul(0.78).add(0.47), place.y.oneMinus().mul(1.25).oneMinus());
-    light.addAssign(flames(behind).mul(smoothstep(0, 0.1, behind.y)).mul(0.3));
+    light.addAssign(flames(behind).mul(smoothstep(0, 0.1, behind.y)).mul(0.22));
+    // Catch the lower folds on the attack, including in the wet floor. Leave gaps in the fire dark.
+    const heat = fire.dye.picture.sample(place).r.toVar();
+    const fold = smoothstep(0.04, 0.42, heat).mul(float(1).sub(smoothstep(0.55, 1.5, heat).mul(0.65)));
+    light.addAssign(u.palette(float(0.83)).mul(fold).mul(kickAt(place)).mul(1.4));
     const wet = mix(float(0.62), float(0.22), depth);
     light.mulAssign(select(above, 1, wet));
     // Warm air and a dark wall behind, brighter where the fire below is loud.
@@ -164,7 +201,6 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     light.assign(mix(light, u.palette(mouth.mul(0.6).add(0.12)).mul(mouth.mul(1.1).add(0.12)), pipe));
     // The afterglow moves along with the fire, or anything quick would leave a row of copies behind. But where
     // the fire is broad and hot it lags a little, so that whole sheets of it do not flicker. The torn tongues stay sharp.
-    const heat = fire.dye.picture.sample(place).r;
     const carried = fire.flow.picture.sample(place).xy.mul(mix(1, 0.5, smoothstep(0.35, 0.8, heat))).mul(u.dt).div(vec2(u.aspect, 1)).mul(vec2(1, select(above, line, 0)));
     return vec4(mix(canvas.picture.sample(at.sub(carried)).rgb, light.clamp(0, 8), fresh), 1);
   })() as Node;
@@ -174,10 +210,6 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let first = true;
   const notes = new Notes();
   let lastDrop = 0;
-  let lastKick = 0;
-  let kicks = 0;
-  let puff = 0;
-  let puffAgo = 9;
   let sinceDrop = 9;
 
   return {
@@ -186,15 +218,10 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
       drift.value = drifted.move(m.dt * (0.5 + 0.9 * m.intensity) * calm);
-      // Never more than two or three puffs a second, however fast the drums are: more would flicker.
-      puffAgo += m.dt;
-      if (m.kick > lastKick + 0.25 && puffAgo > 0.55) {
-        spot.value = 0.1 + 0.8 * ((kicks++ * 0.618034) % 1);
-        puffAgo = 0;
-        puff = m.kick * (0.25 + 0.75 * m.intensity) * calm;
-      }
-      lastKick = m.kick;
-      fuel.value = puff * Math.exp(-puffAgo / 0.13);
+      burners.step(m, calm);
+      spot.value = burners.spot;
+      fuel.value = burners.fuel;
+      boost.value = burners.boost;
       sinceDrop = m.drop > lastDrop + 0.3 ? 0 : Math.min(9, sinceDrop + m.dt);
       lastDrop = m.drop;
       // Half a second of fuel, let in quickly and shut off slowly.
@@ -207,7 +234,7 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       seed.value = (seed.value + 1) % 997;
       fire.step(renderer);
       renderer.compute(settle);
-      fresh.value = first ? 1 : afterglow(m.dt, 0.17);
+      fresh.value = first ? 1 : afterglow(m.dt, 0.12);
       first = false;
       canvas.advance(renderer, () => {
         quad.render(renderer);
@@ -232,6 +259,8 @@ export const createBlaze: SceneFactory = ({ uniforms: u, quality }): Scene => {
       fire.dispose();
       draw.dispose();
       glint.dispose();
+      settle.dispose();
+      sparks.value.dispose();
     },
   };
 };

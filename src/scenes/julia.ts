@@ -1,13 +1,15 @@
+import { dFdx as across, dFdy as down } from 'three/tsl';
 import { NodeMaterial, QuadMesh, Vector2, type WebGPURenderer } from 'three/webgpu';
-import { Fn, Break, If, Loop, abs, atan, cos, exp, float, fract, length, log, max, min, mix, pow, sin, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, Break, If, Loop, abs, atan, cos, exp, float, fract, length, log, max, min, mix, pow, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
-import { cycle, turnHue } from '../render/colour';
+import { cycle, tameRed, turnHue } from '../render/colour';
 import { Feedback, afterglow } from '../render/feedback';
 import type { Node } from '../render/tsl';
 import { Snares } from './drums';
 import type { Scene, SceneFactory } from './scene';
-import { Tune, singerColour } from './tune';
+import { Tune } from './tune';
 
+const [dFdx, dFdy] = [across, down] as unknown as ((of: Node) => Node)[];
 const TAU = Math.PI * 2;
 /** How far out a point must get to count as gone. Large, so that the picture inside each cell is whole. */
 const ESCAPE = 12;
@@ -36,7 +38,12 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const spin = uniform(0);
   const zoom = uniform(1);
   const fresh = uniform(1);
-  const depth = uniform(0.5);
+  /** The note holds a level curve of the Julia set. A kick sends a second curve outward. */
+  const note = uniform(new Vector2());
+  const kick = uniform(new Vector2());
+  let lastKick = 0;
+  let kickAge = 1;
+  let kickStrength = 0;
 
   const draw = new NodeMaterial();
   draw.fragmentNode = Fn(() => {
@@ -63,14 +70,14 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const away = abs(r.sub(u.waveLoop(t).mul(0.2).mul(u.level.mul(0.6).add(0.5)).add(0.62)));
       const wide = slope.mul(pixel).mul(1.2).add(0.011).toVar();
       const line = exp(away.div(wide).mul(away.div(wide)).negate()).mul(float(0.011).div(wide).clamp(0, 1));
-      sound.addAssign(cycle(u, step.mul(0.11).add(t).add(u.flow.turns(0.05))).mul(line).mul(exp(step.mul(-0.16))));
+      sound.addAssign(cycle(u, step.mul(0.11).add(t).add(u.flow.turns(0.05))).mul(line).mul(exp(step.mul(-0.29))));
       // The thread is drawn at one place on the ring and carried around it from there.
       const age = fract(t.sub(0.25)).toVar();
       const sung = tune.at(age.mul(ONCE)).toVar();
       const off = abs(r.sub(sung.y.mul(0.34).add(0.62)));
       const core = wide.add(sung.x.mul(0.018).sub(0.007)).add(tune.justNow.mul(exp(age.mul(-9))).mul(0.03)).toVar();
       const bright = exp(square(off.div(core)).negate()).add(exp(off.div(core).mul(-0.9)).mul(0.22)).mul(float(0.026).div(core).clamp(0, 1));
-      thread.addAssign(bright.mul(sung.x).mul(sung.z).mul(age.oneMinus()).mul(exp(step.mul(-0.2))).mul(step.lessThan(7).select(1, 0)));
+      thread.addAssign(bright.mul(sung.x).mul(sung.z).mul(age.oneMinus()).mul(exp(step.mul(-0.36))).mul(step.lessThan(5).select(1, 0)));
       If(r.greaterThan(ESCAPE), () => { Break(); });
     });
     Loop(steps, () => {
@@ -83,7 +90,7 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const r = length(z);
     const smooth = n.sub(log(log(max(r, 1.01)).div(Math.log(ESCAPE))).div(Math.LN2)).toVar();
     // The last step out always lands between ESCAPE and its square: that ring is unrolled to hold the picture.
-    const inside = z.div(r).mul(pow(max(log(max(r, 1)).div(Math.log(ESCAPE)).sub(1), 0), 0.75)).mul(0.5);
+    const inside = z.div(max(r, 1e-6)).mul(pow(max(log(max(r, 1)).div(Math.log(ESCAPE)).sub(1), 0), 0.75)).mul(0.5);
     const nested = canvas.picture.sample(inside.div(vec2(u.aspect, 1)).add(0.5)).rgb;
 
     const pitch = smooth.mul(0.05).clamp(0, 1);
@@ -92,13 +99,29 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const outer = turnHue(cycle(u, smooth.mul(0.045).sub(u.flow.turns(0.06))), sin(smooth.mul(0.21)).mul(0.6))
       .mul(heard.mul(0.95).add(0.1)).mul(far.oneMinus().mul(0.8).add(0.02));
     const core = u.palette(nearest.mul(0.8)).mul(exp(nearest.mul(-3)).mul(0.6).add(0.02));
-    const picture = mix(core, outer.add(nested.mul(depth).mul(far.oneMinus().mul(0.75).add(0.1))), gone).add(sound.mul(u.level.mul(0.5).add(0.45))).toVar();
-    picture.addAssign(mix(singerColour(u), u.palette(1), thread.min(1)).mul(thread).mul(1.2));
+    // Let the small, nested copies keep their own detail without filling the centre with light.
+    const picture = mix(core, outer.mul(0.62).add(nested.mul(far.oneMinus()).mul(0.48)), gone)
+      .add(sound.mul(u.level.mul(0.32).add(0.31))).toVar();
+
+    // Equal escape times form paired curls around the lobes. Scale the pen by the local slope so
+    // a note stays legible in either lobe, and stop drawing where the folds are smaller than a pixel.
+    const slopeHere = length(vec2(dFdx(smooth), dFdy(smooth))).toVar();
+    const pen = slopeHere.mul(u.resolution.y).clamp(2, 60).toVar();
+    const clear = smoothstep(0.3, 0.055, slopeHere).mul(gone);
+    const ribbon = (level: Node, width: Node): Node => {
+      const d = abs(smooth.sub(level)).div(pen.mul(width));
+      return exp(square(d).negate()).add(exp(d.mul(-0.32)).mul(0.19)).mul(clear);
+    };
+    const lead = ribbon(note.x, tune.justNow.mul(0.0035).add(0.004));
+    const singer = vec3(u.singer);
+    picture.addAssign(singer.mul(lead.mul(1.35).add(thread.mul(0.53))).mul(note.y));
+    const crest = ribbon(kick.x, float(0.004)).add(ribbon(kick.x.add(0.42), float(0.002)).mul(0.52));
+    picture.addAssign(u.palette(0.86).mul(crest).mul(kick.y).mul(1.4));
     // Bright places are held back rather than cut off, or copies of copies would all turn white.
     picture.mulAssign(max(picture.r, max(picture.g, picture.b)).mul(1.1).add(0.55));
     const peak = max(picture.r, max(picture.g, picture.b));
     const held = picture.div(peak.sub(0.5).max(0).mul(0.55).add(1));
-    return vec4(mix(canvas.picture.sample(uv()).rgb, held, fresh), 1);
+    return vec4(mix(canvas.picture.sample(uv()).rgb, tameRed(held), fresh), 1);
   })() as Node;
   const quad = new QuadMesh(draw);
   let place = -1;
@@ -121,7 +144,17 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       morph = Math.min(1, morph + m.dt / 6);
       const k = morph * morph * (3 - 2 * morph);
       tune.hear(m);
-      wander += m.dt * (0.05 + 0.12 * m.intensity + 0.2 * tune.strength) * u.motion.value;
+      const motion = u.motion.value;
+      note.value.set(4.5 - tune.height * 1.65 * motion, tune.sure);
+      kickAge = Math.min(1, kickAge + m.dt);
+      if (m.kick > 0.35 && m.kick > lastKick + 0.25 && kickAge > 0.26) {
+        kickStrength = m.kick;
+        kickAge = 0;
+      }
+      lastKick = m.kick;
+      const age = Math.min(1, kickAge / 0.46);
+      kick.value.set(5.6 - age * 4.3 * motion, (1 - age * age) * kickStrength * motion);
+      wander += m.dt * (0.05 + 0.1 * m.intensity + 0.14 * tune.strength) * u.motion.value;
       const turn = (from[0] + (to[0] - from[0]) * k + Math.sin(wander) * 0.018 + tune.height * 0.011 * u.motion.value) * TAU;
       // Bass pushes the point away from the set, and the pattern opens up.
       const out = from[1] + (to[1] - from[1]) * k + (0.02 * m.bass + 0.03 * m.drop + 0.012 * tune.struck + 0.006 * tune.height) * u.motion.value;
@@ -132,10 +165,9 @@ export const createJulia: SceneFactory = ({ uniforms: u, quality }): Scene => {
       c.value.y += (y - c.value.y) * (fresh.value >= 1 ? 1 : follow);
       // The snare knocks the ring round which it all turns to one side.
       snares.strikes(m);
-      spin.value = Math.sin(wander * 0.6) * 0.9 + (tune.height * 0.22 + snares.jolt * 0.05) * u.motion.value;
-      zoom.value = 2.45 - 0.5 * Math.sin(wander * 0.9) - 0.1 * m.intensity - 0.12 * tune.struck * u.motion.value;
-      depth.value = 0.85;
-      fresh.value = Math.max(fresh.value >= 1 ? 1 : 0, afterglow(m.dt, 0.13));
+      spin.value = Math.sin(wander * 0.6) * 0.9 + (tune.height * 0.15 + snares.jolt * 0.05) * u.motion.value;
+      zoom.value = 3.24 - 0.18 * Math.sin(wander * 0.9) - 0.08 * m.intensity - 0.08 * tune.struck * motion;
+      fresh.value = Math.max(fresh.value >= 1 ? 1 : 0, afterglow(m.dt, 0.061));
       canvas.advance(renderer, () => quad.render(renderer));
       fresh.value = 0;
     },

@@ -20,6 +20,24 @@ const KINDS: [feed: number, die: number][] = [
   [0.046, 0.063], // threads
 ];
 
+/** Radius scale for a fresh growth ring. Between counted beats, only an isolated kick without a grid can seed one. */
+export class ReefSeeds {
+  private beat: number | null = null;
+  private lastKick = 0;
+  private since = 9;
+
+  step(m: Pick<MusicState, 'beatCount' | 'kick' | 'dt' | 'locked'>, motion: number): number {
+    const counted = this.beat !== m.beatCount;
+    const hit = m.kick > 0.4 && m.kick > this.lastKick + 0.25;
+    this.lastKick = m.kick;
+    this.beat = m.beatCount;
+    this.since = Math.min(9, this.since + m.dt);
+    if (!counted && (m.locked || !hit || this.since < 0.34)) return 0;
+    this.since = 0;
+    return counted ? 1 : (0.5 + 0.35 * m.kick) * motion;
+  }
+}
+
 /**
  * Living coral: two chemicals, one eating the other, by Gray and Scott's rule. Which creature grows depends on two
  * numbers that the music moves. The whole dish slowly spreads outward, so there is always new room to grow into.
@@ -119,7 +137,7 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** Steps still to take before the dish looks alive. A few a frame, so nothing stalls. */
   let early = 0;
   let lastWidth = 0;
-  let beat = -1;
+  const seeds = new ReefSeeds();
   let phrase = -1;
   let sowed = 0;
   let lastNote = 0;
@@ -142,12 +160,12 @@ export const createCoral: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const now: number[] = kind.value.toArray();
       kind.value.fromArray(now.map((v, i) => v + (target[i] - v) * ease));
       drop.value.z = 0;
-      if (m.beatCount !== beat) {
-        beat = m.beatCount;
+      const scale = seeds.step(m, u.motion.value);
+      if (scale > 0) {
         sowed++;
         const a = sowed * 2.39996;
         const r = 0.12 + 0.3 * ((sowed * 0.618) % 1);
-        drop.value.set(Math.cos(a) * r * u.aspect.value, Math.sin(a) * r, 0.5 + 0.5 * m.level, 0.02 + 0.06 * m.bass);
+        drop.value.set(Math.cos(a) * r * u.aspect.value, Math.sin(a) * r, 0.5 + 0.5 * m.level, (0.02 + 0.06 * m.bass) * scale);
       }
       sway = (sway + m.dt * 0.35 * u.motion.value) % (Math.PI * 2);
       stand.value = 0.3 * Math.sin(sway) * u.aspect.value;

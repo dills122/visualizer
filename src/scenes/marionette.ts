@@ -343,9 +343,9 @@ export const createMarionette: SceneFactory = ({ uniforms: u, quality }): Scene 
       }
       const fell = m.drop > 0.95 && dropped < 0.9;
       dropped = m.drop;
-      const kick = m.kick > kicked + 0.2 && m.kick > 0.45;
+      const kick = m.kick > kicked + 0.2 && m.kick > 0.45 ? m.kick : 0;
       kicked = m.kick;
-      const clap = snares.strikes(m) !== 0;
+      const clap = snares.strikes(m) ? m.snare : 0;
       const note = notes.begins(m);
       struck.value = note ? 1 : struck.value * Math.exp(-dt / 0.22);
       sings.value = follow(sings.value, Math.min(1, m.lead * 1.5), dt, 0.05, 0.4);
@@ -353,7 +353,7 @@ export const createMarionette: SceneFactory = ({ uniforms: u, quality }): Scene 
       sea.value = (sea.value + dt * (0.12 + 1.7 * m.bass + 0.6 * m.intensity * Math.min(1, m.level * 2) + 1.3 * sings.value) * calm) % (Math.PI * 200);
 
       const cue: Cue = {
-        dt, bpm: m.bpm, beatPhase: m.beatPhase, locked: m.locked, kicked: kick, clapped: clap, dropped: fell, bass: m.bass, high: m.high,
+        dt, bpm: m.bpm, beatPhase: m.beatPhase, locked: m.locked, kick, clap, dropped: fell, bass: m.bass, high: m.high,
         sings: Math.min(1, m.lead * 1.5), struck: struck.value, height: height.value, level: m.level, intensity: m.intensity, move, calm,
       };
       // The others are there for the big parts only.

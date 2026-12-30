@@ -55,17 +55,19 @@ export class Growth {
     this.most = most;
   }
 
-  step(dt: number, { level, intensity, drop, phrase }: Weather): { steps: number; broke: boolean } {
+  step(dt: number, { level, intensity, drop, phrase }: Weather): { steps: number; broke: boolean; thawed: boolean } {
     const full = this.grown >= this.most;
     const dropped = drop > this.lastDrop + 0.3 && this.grown > 40;
     const turned = this.lastPhrase !== null && phrase !== this.lastPhrase;
     this.lastDrop = drop;
     this.lastPhrase = phrase;
     this.waited = full ? this.waited + dt : 0;
-    if (dropped || (full && (turned || this.waited > 24))) {
+    // Time alone can make room for another crystal, but only the music should throw shards.
+    const broke = dropped || (full && turned && level > 0.04);
+    if (broke || this.waited > 24) {
       this.grown = 0;
       this.owed = 0;
-      return { steps: 0, broke: true };
+      return { steps: 0, broke, thawed: !broke };
     }
     // Quick at first, so that there is soon something to see.
     const hurry = 1 + 2.5 * Math.max(0, 1 - this.grown / (this.most * 0.3));
@@ -73,6 +75,6 @@ export class Growth {
     const steps = Math.min(Math.floor(this.owed), this.most - this.grown);
     this.owed -= Math.floor(this.owed);
     this.grown += steps;
-    return { steps, broke: false };
+    return { steps, broke: false, thawed: false };
   }
 }

@@ -27,6 +27,22 @@ const top = (net: Net, side: -1 | 1, age = 0) =>
   Array.from({ length: 200 }, (_, i) => (side * i) / 199).reduce((best, s) => (net.at(s, age).height > net.at(best, age).height ? s : best), 0);
 
 describe('the net', () => {
+  test('sending only changed rows reproduces the whole net, including across wraps', () => {
+    const copy = new Float32Array(ACROSS * MOMENTS * 2);
+    let sent = 0;
+    const net = new Net((rows, start) => {
+      copy.set(rows.subarray(start, start + ACROSS * 2), start);
+      sent++;
+    });
+    const m = { ...quiet(), ...sounds([440]) };
+    for (const dt of [0, 1 / 60, 1 / 24, (MOMENTS - 3) / RATE, 0.1, 1 / 30]) {
+      sent = 0;
+      net.update({ ...m, dt });
+      expect(copy).toEqual(net.rows);
+      expect(sent).toBeLessThanOrEqual(1 + Math.ceil(dt * RATE));
+    }
+  });
+
   test('is flat in silence', () => {
     const net = new Net();
     hear(net, {}, 2);

@@ -2,7 +2,7 @@ import { id3v2 } from './id3';
 import { label, little, type Pieces, type Span } from './pieces';
 import { Findings, MOST_TEXT, unknown, type Tags } from './text';
 
-const ITEMS: Record<string, 'title' | 'artist'> = { INAM: 'title', IART: 'artist' };
+const ITEMS: Record<string, keyof Tags> = { INAM: 'title', IART: 'artist', IGNR: 'genre' };
 
 /** Reads the tags of a WAV file, which some programs write in its own way and others as ID3. */
 export async function wav(pieces: Pieces): Promise<Tags> {

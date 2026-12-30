@@ -132,21 +132,3 @@ function areaOver(film: [time: number, ...unknown[]][], view: Turn[][], atLeast:
   }
   return atLeast;
 }
-
-/** A smaller share of the picture than this may linger without anyone noticing. */
-const SEEN = 0.05;
-
-/**
- * What the guard did to a film, from the share of the picture that it held at every moment: in how many of the frames
- * it held anything, how much at worst, and for how many seconds on end it held enough to be seen.
- */
-export function holding(film: [time: number, share: number][]): { frames: number; worst: number; longest: number } {
-  let [held, worst, longest, from] = [0, 0, 0, null as number | null];
-  for (const [i, [t, share]] of film.entries()) {
-    if (share > 0) held++;
-    worst = Math.max(worst, share);
-    from = share >= SEEN ? from ?? t : null;
-    if (from !== null) longest = Math.max(longest, (film[i + 1]?.[0] ?? t) - from);
-  }
-  return { frames: held / film.length, worst, longest };
-}

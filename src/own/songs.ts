@@ -2,7 +2,8 @@ import { beside, type Song } from '../songs';
 import { fromName } from './name';
 import { describe } from './tags';
 
-const shown = ({ title, artist }: { title: string; artist?: string }) => ({ title, credit: artist ? [artist] : [] });
+const shown = ({ title, artist, genre }: { title: string; artist?: string; genre?: string }) =>
+  ({ title, credit: artist ? [artist] : [], ...(genre && { genre }) });
 
 /** A folder may hold hundreds of songs in a format that the browser does not know. */
 const MOST_IN_A_ROW = 20;

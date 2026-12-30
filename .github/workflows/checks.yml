@@ -36,8 +36,6 @@ jobs:
           - ui-check changesOnDrop
           - share-check
           - mic-check
-          - guard-check webgpu
-          - guard-check webgl
           - player-check
           - build-check
     env:

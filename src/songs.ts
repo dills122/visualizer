@@ -6,6 +6,7 @@ export type Credit = (string | { text: string; href: string })[];
 /** Something the player can play. */
 export interface Song {
   title: string;
+  genre?: string;
   credit: Credit;
   /** Its place in the page's own list of tracks, if it is one of them. */
   listed?: number;
@@ -18,6 +19,7 @@ export interface Song {
 /** The tracks that come with the page. */
 export const BUNDLED: readonly Song[] = TRACKS.map((track, listed) => ({
   title: track.title,
+  genre: track.genre,
   credit: [{ text: track.artist, href: track.source }, ', ', { text: licenseName(track.license), href: licenseUrl(track.license) }],
   listed,
   url: () => import.meta.env.BASE_URL + track.file,

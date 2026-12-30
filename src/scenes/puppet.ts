@@ -16,9 +16,9 @@ export interface Cue {
   bpm: number;
   beatPhase: number;
   locked: boolean;
-  /** Whether a kick, a snare or a drop begins in this frame. */
-  kicked: boolean;
-  clapped: boolean;
+  /** Strength at the start of a kick or snare, zero between hits. */
+  kick: number;
+  clap: number;
   dropped: boolean;
   bass: number;
   high: number;
@@ -230,8 +230,10 @@ export class Puppet {
   private energy = 0;
   private quietFor = 0;
   private clap = 9;
+  private clapStrength = 0;
   private jump = 9;
   private stamp = 9;
+  private stampStrength = 0;
   private foot = 0;
   private woke = 9;
   private blinkIn = 2;
@@ -308,10 +310,17 @@ export class Puppet {
     }
     const sleep = smooth(this.asleep);
 
-    if (cue.clapped && this.clap > 0.3 && sleep < 0.2) this.clap = 0;
+    if (cue.clap && this.clap > 0.3 && sleep < 0.2) {
+      this.clap = 0;
+      this.clapStrength = cue.clap;
+    }
     if (cue.dropped && this.jump > 1 && cue.calm > 0.6) this.jump = 0;
-    if (cue.kicked && this.stamp > 0.25) [this.stamp, this.foot] = [0, 1 - this.foot];
-    if (cue.kicked) this.at.tuft.knock(this.foot ? 2.2 : -2.2);
+    if (cue.kick && this.stamp > 0.25) {
+      this.stamp = 0;
+      this.stampStrength = cue.kick;
+      this.foot = 1 - this.foot;
+    }
+    if (cue.kick) this.at.tuft.knock((this.foot ? 2.2 : -2.2) * cue.kick * cue.calm);
     if (cue.struck > 0.95) this.at.neck.knock(0.35 * cue.calm);
 
     const want = this.wants(cue);
@@ -322,12 +331,24 @@ export class Puppet {
     want.hands[teller] = [mix(want.hands[teller][0], (teller ? 1 : -1) * 0.145, tells), mix(want.hands[teller][1], 0.03 + 0.11 * height, tells)];
     want.hands[1 - teller] = [mix(want.hands[1 - teller][0], (teller ? -1 : 1) * 0.02, tells * 0.8), mix(want.hands[1 - teller][1], -0.02, tells * 0.8)];
     want.tilt += 0.1 * s * height * (teller ? -1 : 1);
-    // A clap: hands meet in front of the chest.
-    const clap = this.clap < 0.17 ? 1 : 0;
-    if (clap) want.hands = [[-0.013, -0.04], [0.013, -0.04]];
-    // Each kick puts a foot down.
-    const stamp = this.stamp < 0.12 ? (0.12 - this.stamp) / 0.12 : 0;
-    want.hip[1] -= 0.016 * stamp * (0.4 + cue.bass) * cue.calm;
+    // A light tap interrupts less of the dance than a full clap at the chest.
+    if (this.clap < 0.17) {
+      const reach = this.clapStrength * cue.calm;
+      for (let i = 0; i < 2; i++) {
+        const hand = want.hands[i];
+        hand[0] = mix(hand[0], i ? 0.013 : -0.013, reach);
+        hand[1] = mix(hand[1], -0.04, reach);
+      }
+    }
+    // Land on the kick, then let that foot rebound before the next step.
+    if (this.stamp < 0.24) {
+      const weight = this.stampStrength * cue.calm;
+      const stamp = weight * Math.max(0, 1 - this.stamp / 0.12);
+      const rebound = weight * Math.max(0, 1 - Math.abs(this.stamp - 0.16) / 0.08);
+      want.hip[1] -= 0.016 * stamp * (0.4 + cue.bass);
+      const foot = want.feet[this.foot];
+      foot[1] = foot[1] * (1 - stamp) + 0.028 * rebound;
+    }
     // A jump: down, up with everything flung out, and down on bent knees.
     const air = this.jump > 0.1 && this.jump < 0.72 ? Math.sin((Math.PI * (this.jump - 0.1)) / 0.62) : 0;
     if (this.jump < 0.1) want.hip[1] -= 0.09;

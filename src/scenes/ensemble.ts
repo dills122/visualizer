@@ -12,6 +12,8 @@ import { Notes } from './singer';
 
 /** What becomes of the light that the tones leave behind. Each phrase of the music has one of these. */
 const AFTERLIVES = 3;
+/** Alignment can put the music just before phrase zero. The trails still need a decay mode. */
+export const trailMode = (phrase: number): number => ((phrase % AFTERLIVES) + AFTERLIVES) % AFTERLIVES;
 /** Feathers in each wing. The nth is as long as the nth overtone of the voice is loud. */
 const FEATHERS = 11;
 /** Stands in the place of a width, on sparks that are the singer's. */
@@ -204,7 +206,9 @@ export const createEnsemble: SceneFactory = ({ uniforms: u, quality }): Scene =>
       seats.seat(m);
       for (let i = 0; i < seated.length; i++) seated[i] = DataUtils.toHalfFloat(seats.places[i]);
       plan.needsUpdate = true;
-      ways.forEach((way, i) => { way.value += ((m.phrase % AFTERLIVES === i ? 1 : 0) - way.value) * glide(0.8); });
+      const mode = trailMode(m.phrase);
+      const fade = glide(0.8);
+      ways.forEach((way, i) => { way.value += ((mode === i ? 1 : 0) - way.value) * fade; });
       snares.strikes(m);
       jolt.value = snares.jolt;
       throwDice.value = (throwDice.value + 104_729) % 16_777_216;

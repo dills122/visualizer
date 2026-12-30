@@ -7,7 +7,7 @@ Dozens of scenes follow the tempo, the beat, the pitch and the shape of a song.
 
 ## Your own music
 
-Drop songs, or a folder of them, anywhere on the page, or choose “play your own” to pick them. They play in order, folder by
+Drop songs, or a folder of them, anywhere on the page, or choose “Play your music” to pick them. They play in order, folder by
 folder, and take the place of the tracks in the list. Titles and artists come from the files themselves, or else from their
 names. The files are not sent anywhere, and the page forgets them when it is closed.
 
@@ -19,14 +19,14 @@ and passed over.
 In Chrome or Edge on a computer, the scenes can follow whatever plays in another tab, such as YouTube:
 
 1. Start the music in its own tab.
-2. On the page, choose “follow another tab”, pick that tab, and leave the switch for its sound on.
+2. On the page, choose “Share tab audio”, pick that tab, and leave the switch for its sound on.
 
 The page listens and draws. It records nothing, sends nothing, and leaves the other tab as it is. On Windows and ChromeOS,
 sharing the entire screen with its sound lets it follow a music app as well.
 
 ## Or from the room, through the microphone
 
-This needs no particular browser, and is offered on phones too. Choose “use the microphone” and put the device where it can
+This needs no particular browser, and is offered on phones too. Choose “Use microphone” and put the device where it can
 hear the music. Anything plugged into the computer works as well, such as an audio interface or a mixer: with several inputs,
 the page lists them under the title.
 
@@ -37,12 +37,31 @@ more than about four seconds sounds like a fan to it.
 
 ## The scenes
 
+Press **S** while playing for six quick picks. If the current scene is outside that set, it takes the last slot.
+Choose **View all** for a full-screen gallery over the running visualizer. Browse by family, search by name, or choose a music
+genre to see the best matches first. Hover over a preview or focus it with the keyboard to see the scene’s three genre
+suggestions in order. The previews are stills so only the main visualizer needs to render.
+
+Choosing a scene returns to the quick picks and turns Auto off. Press **A** to turn it back on.
+**Escape** closes the gallery without changing scenes. Press it again to hide the quick picks.
+
+With **Auto** on, the scene list shows the style guiding the next change. A recognized genre from the track list
+or a file tag guides three out of four picks. Auto favors the highest-ranked matches and uses the fourth pick to explore
+other scenes. It avoids the last ten scenes across track changes. Filtering the gallery leaves Auto unchanged.
+
+For untagged files, shared tabs and microphones, **Auto guess** uses rhythm, bass balance, percussion, melody and dynamics
+already measured in the browser. It listens in ten-second windows and takes two agreeing windows to change an existing guess.
+An estimate guides two of four picks, with one ordinary shuffle and one pick outside the suggestions. Short introductions,
+hybrid songs and half-time rhythms can be ambiguous. **Auto · Shuffle** means there is no current match. Audio stays on the
+device. The genre only influences the next scene, leaving each scene's response to the music intact.
+
 | Classics | How the originals worked, rebuilt |
 |---|---|
 | Warp | MilkDrop: the last frame is warped, dimmed and drawn over with the live sound |
 | Phosphor | Geiss: pure brightness, smeared along one flow after another, then coloured |
 | Scope | AVS superscopes, the sound wound around globes, tunnels and knots, and WhiteCap: nets that it runs through, folding from hills into a ring, a funnel, a cloth or a pair of lips, with the left speaker on the left and a ridge for whoever sings |
 | Range | Windows Media Player's bars, as a landscape that remembers |
+| Archive (Beta) | A memory of the PlayStation 2 startup. Kicks build glass towers, bass fills capacitors, snares lift roofs and hi-hats brighten the highest bands. Melody picks out spires by pitch. Districts follow phrases, with swells guiding the scene when the beat is unclear. Reduced motion keeps the camera overhead. |
 | Readout | The little spectrum displays of the old players, grown to fill the window: bars with falling caps, mist, flames, stripes, a voiceprint and lamps, each turning into the next |
 | Magnet | Magnetosphere, once the iTunes visualizer: charged motes round magnets, drawn in seven ways, from field lines to cut paper |
 | Ensemble | Synaesthesia: every tone is a star, as high as it sounds, where its instrument stands between the speakers. The singer is a bird, with a feather for each overtone |
@@ -67,7 +86,8 @@ more than about four seconds sounds like a fan to it.
 
 | Matter | |
 |---|---|
-| Swarm, Dahlia, Ink | Particles, a flower and fluid |
+| Swarm | A cloud that braids into streams in a breakdown and spirals through a vortex at the drop |
+| Dahlia, Ink | A flower and fluid |
 | Ferro | Ferrofluid spikes over hidden magnets |
 | Sand | Cymatics: sand gathering where a sounding plate stands still |
 | Coral | Two chemicals growing coral, cells and mazes |
@@ -76,9 +96,9 @@ more than about four seconds sounds like a fan to it.
 | Blaze | A row of burners, one for each pitch, with real fire and smoke |
 | Plasma | A plasma globe where the lead climbs the glass, kicks gather the filaments and drops break them free |
 | Magma | A lake of magma whose crust cracks to the bass and shatters at a drop |
-| Frost | A snow crystal that remembers the music it froze to, and shatters at a drop |
+| Frost | A snow crystal that branches as it grows, remembers the music it froze to and breaks into prisms and ice dust |
 | Mercury | Weightless liquid metal that takes one form after another and mirrors itself |
-| Cascade | A fountain that plays the song, with the singer as the tall jet in the middle and a geyser at a drop |
+| Cascade | A fountain with the singer in the middle, lit mist and a crown of arching jets that opens wider with the bass |
 | Slime | Three colonies of slime mould, spinning nets of veins that a drop blows apart |
 | Silk | Ribbons of shot silk in still air, for the quiet parts. The one in front hangs from the tune |
 | Aurora | Northern lights over water, for the quiet parts |
@@ -134,6 +154,10 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
 - `src/music/tracker.ts` lines those features up with what is reaching the listener's ears, so visuals can
   allow for slow wireless headphones, as far as the browser reports their delay. It also limits full-screen
   flashes to three a second and counts 32-beat phrases from the first sound or the latest drop.
+- The player and scene list start independently of the graphics engine. The production build splits out Three.js
+  so it can stay cached across changes to scenes. Swarm can draw while one background request loads all the
+  other scenes. Early manual picks stay queued until that request finishes. Auto then prepares the likely
+  next scenes as usual, without fetching JavaScript on the beat.
 - `src/scenes/` has one file per scene. A scene sees only `MusicState` and draws into its own texture.
 - `src/render/uniforms.ts` gives every scene the last four seconds of sound: `heard(pitch, age)`, `heardSoftly(pitch, age)`
   and the live curve `wave(at)`. `sung(age)` is the melody itself, how strong and how high, and `sungSmoothly(age)` the
@@ -147,25 +171,27 @@ sound ─► Analyzer ─► MusicTracker ─► MusicState ─► scenes ─►
   and colours, keep a scene from ever seeming to repeat.
 - `src/render/stage.ts` blends scenes and applies glow, tone and grain. It keeps the last five scenes in memory,
   and builds the next one in the background (`rehearse.ts`) while the current one plays.
-- `src/render/guard.ts` watches every frame just before it is shown. Where a large part of the picture is about to flash a
-  fourth time within a second, which can set off seizures (WCAG 2.3.1), it lets that part linger until the flashing is over:
-  what is new fades in slowly over what was there.
-  So the limit holds for any scene, palette and sound, not only for those that were measured.
+  Each graded frame goes straight to the screen. The music tracker limits its flash signal, but rapid changes
+  from scene motion and overlapping particles can still appear in the picture.
 - `src/show.ts` draws every frame, lowers the resolution if the machine cannot keep up, and starts again if the
   graphics driver restarts.
-- `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat. The order is
-  shuffled, and scenes marked `calm` are never chosen for a drop.
+- `src/director.ts` decides when to change scene: on phrases, on drops, or every 45 seconds without a beat. The rankings in
+  `src/music/fit.ts` guide the shuffle, and scenes marked `calm` are never chosen for a drop. Swarm, Frost and Cascade keep their scene and palette
+  for four seconds on a drop so the spiral, shattering ice or fountain can unfold. Auto then takes the next beat, or a
+  fresh kick or snare without a beat grid. If nothing arrives within a second, the change expires. Choosing a scene,
+  turning off Auto, seeking or starting another song cancels the wait.
 - `src/audio/share.ts` asks the browser for the sound of another tab, and `microphone.ts` for the microphone.
 - `src/audio/room.ts` is for sound that comes through a microphone. It tells music from the noise of a room by how much the
   sound changes, not by how loud it is, and takes away the echo before the analyzer looks for hits.
-- `src/own/` plays the listener's own files. `collect.ts` finds the songs in a drop and `tags.ts` reads their titles, a few
+- `src/own/` plays the listener's own files. `collect.ts` finds the songs in a drop and `tags.ts` reads titles, artists and genre tags, a few
   kilobytes of each. A file is not opened until its song plays or comes into view in the list, so thousands cost little.
   Nothing in a file is believed: every read is checked against its real size, and there is a limit to how much is read.
 
-**To add a scene**, write a `SceneFactory` and list it in `src/scenes/index.ts`. Give the singer something of their own to
+**To add a scene**, add its three genre suggestions and a listening cue to `src/music/fit.ts`. Put a 16:9 still in `src/ui/previews/<name>.jpg` under the renderer name.
+List the scene in `src/scenes/index.ts` and register its `SceneFactory` in `src/scenes/factories.ts`. Give the singer something of their own to
 move, apart from what the kick moves. Then look at it on both backends with `npm run shoot`, and measure its flashing
-with `npm run shoot -- --scene NAME --flash --bare`, which leaves out the guard: what stays below a quarter there is never
-darkened. `node tools/answers.mjs --scene NAME` gives a hint how much it answers to singing. Read time from `u.clock` and `u.flow` with
+with `npm run shoot -- --scene NAME --flash`. `node tools/answers.mjs --scene NAME` gives a hint how much it answers
+to singing. Read time from `u.clock` and `u.flow` with
 `angle(rate)`, `turns(rate)` or `hand(rate, round)`, which come round again where nobody sees it: a plain count of seconds
 gets too coarse for graphics cards within hours, and motion begins to jerk. `test/scenes.test.ts` plays every scene for
 twelve hours and says which numbers grow.
@@ -184,14 +210,14 @@ of one and finds the beat afresh.
 | `npm run check:share` | Follows the music in one real browser tab from another: tempo, timing, starting and stopping |
 | `npm run check:mic` | Listens through a pretended microphone to music across a room: tempo, timing, the choice of input, letting go |
 | `npm run check:build` | The production build plays a track |
-| `npm run check:guard` | Strobes are held back without going dark, and slower beats, small lights and swells are left as they are |
 | `npm run check:long` | Changes scenes for a long time, and watches that nothing piles up in memory |
 | `npm run shoot -- --scene ink --at break,drop` | Saves pictures of a scene at chosen moments, in `shots/` |
 | `node tools/watch.mjs --track 0 --from 14` | Saves pictures of the page playing a bundled track, in `shots/` |
 | `node tools/listen.mjs song.mp3` | Prints the tempo, energy and drops heard in any audio file (needs ffmpeg) |
 | `npm run shoot -- --scene ink --track 7 --at 30,95` | Draws one scene at chosen seconds of a bundled track, in `shots/` |
 | `node tools/clip.mjs --scene ink --track 7 --from 37` | Films a scene following a bundled track, with sound, in `shots/` (needs ffmpeg) |
-| `npm run shoot -- --scene ink --flash` | Measures flashing, and flashing in pure red, against the limits in WCAG 2.3.1, under a very fast beat, or a bundled track with `--track 0 --from 37`. `--bare` leaves out the guard |
+| `npm run shoot -- --scene ink --flash` | Measures flashing, including pure red, under a very fast beat or a bundled track with `--track 0 --from 37` |
+| `node tools/bench.mjs --scene swarm,aurora` | Times scene draws in installed Chrome. See the [scene lab](docs/scene-lab.md) for the full catalog and how to read the results. |
 | `node tools/answers.mjs --scene ink` | Measures how much a scene moves with someone who sings, or with `--voice drums` |
 
 The browser checks use Playwright, which `npm install` adds. It needs its own browser once:
@@ -209,9 +235,9 @@ what has passed on `next`.
 
 ## Not tested yet
 
-Everything so far ran in Chromium on Linux, drawing without a graphics card. These are still open:
+The automated checks use Chromium with software rendering. A separate Chrome run on an Apple M1 Max measured the scene catalog with WebGPU and sampled playback on both graphics backends. These are still open.
 
-- speed and smoothness on real graphics cards, laptops and phones, and how long the page takes to start on them
+- sustained playback, transitions and startup on more graphics cards, laptops and phones
 - Safari and Firefox
 - timing through real wireless headphones: browsers differ in how well they report the delay
 - the microphone in real rooms and on real phones: so far there is only a simulated phone, with echo, noise and no deep
@@ -229,8 +255,8 @@ More places for the music to come from. They are listed under
 
 ## Credits
 
-Tracks and their licenses, and the people whose ideas the scenes build on, are listed in [CREDITS.md](CREDITS.md), which
-the page also shows under “Credits”. The typeface is
+Open **Credits** for a short thank-you list. Choose **Full credits and licenses** for track sources, scene influences
+and individual licenses. The attributions are also in [CREDITS.md](CREDITS.md). The typeface is
 [Archivo](https://github.com/Omnibus-Type/Archivo), under the SIL Open Font License.
 
 ## License

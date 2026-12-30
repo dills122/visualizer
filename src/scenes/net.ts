@@ -53,6 +53,10 @@ export class Net {
   private written = 0;
   private pending = 0;
 
+  /** Notify the renderer only about rows that have changed, including the
+   * unfinished one. The offset counts values in rows, even across a wrap. */
+  constructor(private readonly onRow?: (rows: Float32Array, offset: number) => void) {}
+
   update(m: MusicState): void {
     this.listen(m);
     this.lift(m);
@@ -128,5 +132,6 @@ export class Net {
   private weave(): void {
     const from = ((this.written + 1) % MOMENTS) * ACROSS;
     for (let i = 0; i < ACROSS; i++) this.rows.set([this.level[i], this.sung[i]], (from + i) * 2);
+    this.onRow?.(this.rows, from * 2);
   }
 }

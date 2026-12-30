@@ -133,12 +133,12 @@ async function wholePage() {
   const listOpen = () => page.evaluate(() => document.body.classList.contains('library-open'));
   const live = () => page.evaluate(() => streams.map((s) => s.getTracks().every((t) => t.readyState === 'live')));
   const none = async () => (await live()).every((on) => !on);
-  const use = () => page.getByRole('button', { name: 'use the microphone' }).click();
+  const use = () => page.getByRole('button', { name: 'Use microphone' }).click();
   const listening = () => until(async () => await page.locator('.deck').isVisible() && await button() === 'Stop listening' && !(await listOpen()), 20000);
-  const fits = () => page.evaluate(() => [...document.querySelectorAll('#ui button, #ui p, #ui select')].every((e) => { const r = e.getBoundingClientRect(); return r.width === 0 || (r.left > -1 && r.right < innerWidth + 1); }));
+  const fits = () => page.evaluate(() => [...document.querySelectorAll('#ui button, #ui p, #ui [role=listbox]')].every((e) => { const r = e.getBoundingClientRect(); return r.width === 0 || (r.left > -1 && r.right < innerWidth + 1); }));
   await page.waitForTimeout(1000);
   await page.screenshot({ path: 'shots/mic-idle.png' });
-  check('it is offered beside the tracks', /or use the microphone/.test(await text('.lead')), await text('.lead'));
+  check('it is offered beside the tracks', await page.getByRole('button', { name: 'Use microphone' }).isVisible(), await text('.lead'));
 
   for (const [answer, name, said] of [
     ['NotAllowedError', 'saying no', /stays off/], ['NotFoundError', 'having no microphone', /No microphone/], ['NotReadableError', 'a microphone in use elsewhere', /Another app/],
@@ -154,7 +154,7 @@ async function wholePage() {
   check('and that the microphone is on, with nothing recorded or sent', /microphone is on.*Nothing is recorded or sent/.test(await credit()), await credit());
   check('it hears when there is no music', await until(async () => /no music/.test(await credit()), 30000), await credit());
   check('and when there is', await until(async () => !/no music/.test(await credit()), 30000), await credit());
-  check('the inputs can be chosen from', await page.locator('.choice option').count() === 3 && await page.locator('.choice').isVisible(), await text('.choice'));
+  check('the inputs can be chosen from', await page.locator('.choice [role=option]').count() === 3 && await page.locator('.choice').isVisible(), await text('.choice'));
   await page.mouse.move(400, 300);
   await page.waitForTimeout(700);
   await page.screenshot({ path: 'shots/mic-listening.png' });
@@ -164,12 +164,17 @@ async function wholePage() {
   await page.mouse.move(200, 300);
   await page.waitForTimeout(700);
   await page.screenshot({ path: 'shots/mic-listening-phone.png' });
-  check('nor at 390, with a list of inputs that a finger can hit', await fits() && await page.locator('.choice select').evaluate((e) => e.getBoundingClientRect().height >= 36));
+  check('nor at 390, with a list of inputs that a finger can hit', await fits() && await page.locator('.choice [role=combobox]').evaluate((e) => e.getBoundingClientRect().height >= 36));
 
-  const using = () => page.evaluate(() => document.querySelector('.choice select').selectedOptions[0].textContent);
-  await page.locator('.choice select').selectOption({ label: 'Fake Audio Input 2' });
+  const using = () => page.evaluate(() => document.querySelector('.choice [role=combobox]').textContent);
+  await page.locator('.choice [role=combobox]').click();
+  check('the input list opens above the player on a phone', await fits() && await page.locator('.choice [role=listbox]').evaluate((e) => {
+    const rect = e.getBoundingClientRect();
+    return rect.height > 0 && rect.top >= 0 && rect.bottom <= document.querySelector('.choice button').getBoundingClientRect().top;
+  }));
+  await page.getByRole('option', { name: 'Fake Audio Input 2', exact: true }).click();
   check('choosing another input moves to it, and lets go of the first', await until(async () => await using() === 'Fake Audio Input 2' && (await live()).join() === 'false,true'), `${await using()}, ${await live()}`);
-  await page.locator('.choice select').focus();
+  await page.locator('.choice [role=combobox]').focus();
   const scene = await text('.scene span');
   await page.keyboard.press(']');
   await page.waitForTimeout(200);
@@ -203,7 +208,7 @@ async function wholePage() {
   await page.goto(`${server.url}__frame`);
   const inside = page.frameLocator('iframe');
   await inside.locator('.library ol button').first().waitFor({ state: 'attached' });
-  check('a page shown inside another that forbids it does not offer it', await inside.getByRole('button', { name: 'use the microphone' }).count() === 0);
+  check('a page shown inside another that forbids it does not offer it', await inside.getByRole('button', { name: 'Use microphone' }).count() === 0);
   await browser.close();
 }
 

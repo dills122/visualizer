@@ -56,6 +56,24 @@ describe('Platter accents', () => {
     expect(high.all).toBeGreaterThan(low.all * 1.5);
   });
 
+  test('snares lift only the peak markers, without adding lights or moving the bars', () => {
+    const rest = draw(0, heard()).solid;
+    for (const jolt of [-1, 1]) {
+      const hit = draw(0, heard({ jolt })).solid;
+      expect(hit.count).toBe(rest.count);
+      let moved = 0;
+      for (let i = 0; i < rest.count * 3 * Kit.STRIDE; i += Kit.STRIDE) {
+        const distance = Math.hypot(...[0, 1, 2].map((k) => hit.numbers[i + k] - rest.numbers[i + k]));
+        if (distance === 0) continue;
+        expect(rest.numbers[i + 3]).toBeCloseTo(1.14);
+        expect(distance).toBeLessThan(0.025);
+        expect(hit.numbers[i + 5]).toBe(rest.numbers[i + 5]);
+        moved++;
+      }
+      expect(moved).toBeGreaterThan(0);
+    }
+  });
+
   test('the pitch crest travels out along the spiral', () => {
     const radius = (height: number) => {
       // Look straight down so perspective cannot shift the apparent radius.
@@ -219,6 +237,21 @@ describe('choosing', () => {
     expect(best(-1)).toBe(0);
     expect(best(1)).toBe(GROUPS - 1);
     expect(Math.max(...sharesOfVoice(0.3, 0))).toBe(0);
+  });
+
+  test('every pitch belongs to a single group, from the deepest to the highest', () => {
+    const spectrum = new Float32Array(64);
+    let previous = 0;
+    for (let i = 0; i < spectrum.length; i++) {
+      spectrum[i] = 1;
+      const groups = loudness(spectrum);
+      spectrum[i] = 0;
+      const group = groups.findIndex((level) => level > 0);
+      expect(groups.filter((level) => level > 0)).toHaveLength(1);
+      expect([previous, previous + 1]).toContain(group);
+      previous = group;
+    }
+    expect(previous).toBe(GROUPS - 1);
   });
 
   test('groups of pitches go from deep to high', () => {

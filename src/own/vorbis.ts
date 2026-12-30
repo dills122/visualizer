@@ -1,7 +1,7 @@
 import { big, label, little, Pieces, type Span } from './pieces';
 import { Findings, MOST_TEXT, utf8, type Tags } from './text';
 
-const NAMES: Record<string, 'title' | 'artist' | 'band'> = { TITLE: 'title', ARTIST: 'artist', ALBUMARTIST: 'band' };
+const NAMES: Record<string, keyof Tags | 'band'> = { TITLE: 'title', ARTIST: 'artist', ALBUMARTIST: 'band', GENRE: 'genre' };
 
 /** Reads the comments of a FLAC file that begins at `start`. */
 export async function flac(pieces: Pieces, start = 0): Promise<Tags> {

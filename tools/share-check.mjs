@@ -132,7 +132,7 @@ async function wholePage() {
   const button = () => page.locator('.main').getAttribute('aria-label');
   const listOpen = () => page.evaluate(() => document.body.classList.contains('library-open'));
   const sharing = () => page.evaluate(() => window.shared.getAudioTracks()[0].readyState === 'live');
-  const share = () => page.getByRole('button', { name: 'follow another tab' }).click({ timeout: 20000 });
+  const share = () => page.getByRole('button', { name: 'Share tab audio' }).click({ timeout: 20000 });
   const following = () => until(async () => await page.locator('.deck').isVisible() && await button() === 'Stop listening' && !(await listOpen()), 20000);
   await page.waitForTimeout(1000);
   await page.screenshot({ path: 'shots/share-idle.png' });
@@ -183,7 +183,7 @@ async function wholePage() {
     navigator.mediaDevices.getDisplayMedia = async (options) => (window.shared = await real(options));
   });
   await mute.goto(`${server.url}?backend=webgl`);
-  await mute.getByRole('button', { name: 'follow another tab' }).click({ timeout: 20000 });
+  await mute.getByRole('button', { name: 'Share tab audio' }).click({ timeout: 20000 });
   check('if the sound cannot be used, the tab is let go', await until(() => mute.evaluate(() => window.shared?.getAudioTracks()[0].readyState === 'ended' && document.body.classList.contains('library-open') && document.querySelector('.deck').hidden && document.querySelector('.notice').textContent !== '')));
   await mute.close();
 
@@ -194,7 +194,7 @@ async function wholePage() {
   await elsewhere.addInitScript(() => { delete window.CaptureController; });
   await elsewhere.goto(`${server.url}?backend=webgl`);
   await elsewhere.waitForSelector('.library ol button');
-  check('a browser that cannot share sound names one that can', await elsewhere.getByRole('button', { name: 'follow another tab' }).count() === 0 && /Chrome/.test(await elsewhere.locator('.library').textContent()));
+  check('a browser that cannot share sound names one that can', await elsewhere.getByRole('button', { name: 'Share tab audio' }).count() === 0 && /Chrome/.test(await elsewhere.locator('.library').textContent()));
   await browser.close();
 }
 

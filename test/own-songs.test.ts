@@ -121,3 +121,10 @@ describe('the song beside another', () => {
     expect(beside(songs(1), 0, 1)).toBe(0);
   });
 });
+
+test('a lazy genre tag reaches the song even if it was the first one played', async () => {
+  const songs = new OwnSongs([tagged('song.flac', 'GENRE=Rap')], () => {});
+  expect(songs.list[0].genre).toBeUndefined();
+  await songs.look(0);
+  expect(songs.list[0].genre).toBe('Rap');
+});

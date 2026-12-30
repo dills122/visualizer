@@ -7,13 +7,11 @@ import { Trace } from '../render/trace';
 import { heightAt } from '../render/voice';
 import type { Node } from '../render/tsl';
 import { Snares } from './drums';
-import type { Scene, SceneFactory } from './scene';
+import type { Scene, SceneContext, SceneFactory } from './scene';
 import { Notes } from './singer';
 
 const COLUMN = 0.36;
 const ROW = 0.42;
-/** Seconds of music between one row of bars and the next. */
-const ROW_SECONDS = 0.16;
 /** Rows that go by before the first comes round again. */
 const ROUND = 4096;
 /** The size of the sun, and the seconds the lights take to go as far as the screen is high. */
@@ -21,8 +19,19 @@ const SUN = 0.17;
 const CROSSING = 2;
 /** The horizon, down from the top of the view. */
 const HORIZON = 0.42;
+const RISE = 0.075;
+const STRIPES = 34;
+const DRIFT = 0.25;
 /** Seconds over which the light of the nearest bars runs together. */
 const BLUR = 0.035;
+
+export function rangeGrid(quality: SceneContext['quality']) {
+  const columns = quality === 'high' ? 72 : 48;
+  const rows = quality === 'high' ? 44 : 34;
+  // A row travels the full depth in the four seconds of music held by MusicUniforms.
+  // Count the last row's fractional slide too, so it never samples beyond the history.
+  return { columns, rows, rowSeconds: 4 / rows };
+}
 
 /**
  * "Bars and waves", grown into a country. Each row of bars is a moment of the music, and holds still
@@ -30,8 +39,7 @@ const BLUR = 0.035;
  * throws a ring off it, and the tune goes out to both sides as northern lights that hang from the melody.
  */
 export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
-  const columns = quality === 'high' ? 72 : 48;
-  const rows = quality === 'high' ? 44 : 34;
+  const { columns, rows, rowSeconds } = rangeGrid(quality);
   const travelled = uniform(0);
   /** The snare slides every other row against the next, and they spring back. */
   const knocked = uniform(0);
@@ -49,7 +57,7 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const across = column.add(0.5).div(columns).mul(2).sub(1);
   const pitch = pow(abs(across), 0.85).mul(0.96);
   // Heard slightly before it is drawn, so the front row can grow into place.
-  const age = slid.mul(ROW_SECONDS);
+  const age = slid.mul(rowSeconds);
   const loud = u.heardSoftly(pitch, age);
   const rise = smoothstep(0, 1.6, slid);
   const valley = smoothstep(0.05, 0.45, abs(across)).mul(0.65).add(0.35);
@@ -101,9 +109,9 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const horizon = exp(abs(p.y).mul(-7));
     // A low sun that swells with the bass.
     const size = u.heardSoftly(0.05, 0.05).mul(0.06).add(SUN);
-    const r = length(p.add(vec2(0, 0.075)));
+    const r = length(p.add(vec2(0, RISE)));
     const disc = smoothstep(size.add(0.004), size.sub(0.004), r);
-    const slats = smoothstep(0.35, 0.5, abs(fract(p.y.mul(34).add(u.clock.turns(0.25))).sub(0.5)).add(smoothstep(0.03, -0.16, p.y).mul(0.5)));
+    const slats = smoothstep(0.35, 0.5, abs(fract(p.y.mul(STRIPES).add(u.clock.turns(DRIFT))).sub(0.5)).add(smoothstep(0.03, -0.16, p.y).mul(0.5)));
     const sun = mix(u.palette(0.62), u.palette(0.95), smoothstep(0.06, -0.24, p.y)).mul(disc).mul(slats).mul(0.9);
     const halo = u.palette(0.5).mul(exp(r.sub(size).max(0).mul(-6))).mul(0.35);
     const star = pow(hash(floor(screenUV.x.mul(u.resolution.x).div(2)).add(floor(screenUV.y.mul(u.resolution.y).div(2)).mul(4099))), 900).mul(smoothstep(0, -0.3, p.y)).mul(u.high.mul(0.8).add(0.3));
@@ -161,9 +169,14 @@ export const createRange: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   return {
     name: 'range',
+    get exit() {
+      // Freeze the dark gaps in the disc when they start to open.
+      const phase = (u.clock.now * DRIFT) % 1 - HORIZON * STRIPES;
+      return { kind: 'sunset' as const, y: HORIZON - RISE, stripes: STRIPES, phase };
+    },
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
-      travelled.value = (travelled.value + m.dt / ROW_SECONDS) % ROUND;
+      travelled.value = (travelled.value + m.dt / rowSeconds) % ROUND;
       snares.strikes(m);
       knocked.value = snares.jolt * u.motion.value;
       sinceNote.value = notes.begins(m) ? 0 : Math.min(9, sinceNote.value + m.dt);

@@ -8,6 +8,8 @@ import type { Rgb } from './palette';
 import { DYES, PALETTES, dyes, singerOf } from './palette';
 
 const BINS = 64;
+const BASS_BINS = 16; // The first 16 log bands span 30–144 Hz.
+const TUNE_STRIDE = 8; // Two RGBA texels per moment.
 const ROWS = 256;
 const ROWS_PER_SECOND = 60;
 const SOFT_ROWS = 15;
@@ -51,8 +53,8 @@ export class MusicUniforms {
   private readonly rows = new Uint16Array(BINS * ROWS * 2);
   private readonly recent = Array.from({ length: SOFT_ROWS }, () => new Float32Array(BINS));
   private readonly historyTexture: DataTexture;
-  /** For each moment: how strongly something sang and how high, and both again as a smooth line. */
-  private readonly tuneRows = new Uint16Array(ROWS * 4);
+  /** First texel: the singer's strength and pitch, and both again as a smooth line. Second: bass in red. */
+  private readonly tuneRows = new Uint16Array(ROWS * TUNE_STRIDE);
   private readonly tune = Array.from({ length: ROWS }, () => ({ lead: 0, pitch: 0.4 }));
   private readonly tuneTexture: DataTexture;
   private readonly wavePoints = new Uint16Array(WAVE_POINTS);
@@ -72,7 +74,7 @@ export class MusicUniforms {
     t.needsUpdate = true;
     this.historyTexture = t;
 
-    const s = new DataTexture(this.tuneRows, 1, ROWS, RGBAFormat, HalfFloatType);
+    const s = new DataTexture(this.tuneRows, 2, ROWS, RGBAFormat, HalfFloatType);
     s.magFilter = s.minFilter = LinearFilter;
     s.wrapT = RepeatWrapping;
     s.needsUpdate = true;
@@ -84,7 +86,11 @@ export class MusicUniforms {
     this.waveTexture = w;
   }
 
-  /** May change at any time. Scenes ease over to it. */
+  /** The listener's choice takes effect immediately, even while motion is easing. */
+  get reducedMotion(): boolean {
+    return this.wantedMotion < 1;
+  }
+
   set reducedMotion(wanted: boolean) {
     this.wantedMotion = wanted ? 0.45 : 1;
   }
@@ -109,12 +115,22 @@ export class MusicUniforms {
       this.written++;
       this.recent[this.written % SOFT_ROWS].set(m.spectrum);
       const row = (this.written % ROWS) * BINS * 2;
+      let bassPeak = 0;
+      let bassSum = 0;
       for (let i = 0; i < BINS; i++) {
         let sum = 0;
         for (const past of this.recent) sum += past[i];
+        const soft = sum / SOFT_ROWS;
         this.rows[row + i * 2] = DataUtils.toHalfFloat(m.spectrum[i]);
-        this.rows[row + i * 2 + 1] = DataUtils.toHalfFloat(sum / SOFT_ROWS);
+        this.rows[row + i * 2 + 1] = DataUtils.toHalfFloat(soft);
+        if (i < BASS_BINS) {
+          bassPeak = Math.max(bassPeak, soft);
+          bassSum += soft;
+        }
       }
+      // A single clear pitch carries the pulse. A broad kick fills it out without stacking the bands.
+      const pulse = 0.8 * bassPeak + 0.2 * (bassSum / BASS_BINS);
+      this.tuneRows[(this.written % ROWS) * TUNE_STRIDE + 4] = DataUtils.toHalfFloat(pulse);
       this.historyTexture.needsUpdate = true;
       this.addTune(m.lead, m.pitch);
     }
@@ -136,7 +152,7 @@ export class MusicUniforms {
       }
       const count = ago + reach - Math.max(0, ago - reach) + 1;
       const now = this.tune[moment(ago)];
-      this.tuneRows.set([now.lead, now.pitch, strength / count, height / (strength + 1e-4 * count)].map(DataUtils.toHalfFloat), moment(ago) * 4);
+      this.tuneRows.set([now.lead, now.pitch, strength / count, height / (strength + 1e-4 * count)].map(DataUtils.toHalfFloat), moment(ago) * TUNE_STRIDE);
     }
     this.tuneTexture.needsUpdate = true;
   }
@@ -165,8 +181,11 @@ export class MusicUniforms {
   /** The same as a flowing line, for drawing: it glides from note to note, and over the gaps between syllables. */
   sungSmoothly = (age: Node): Node => this.tuneAt(age).ba;
 
+  /** Bass averaged over the same quarter second as heardSoftly, one lookup even inside a ray march. */
+  bassSoftly = (age: Node): Node => (texture(this.tuneTexture, vec2(0.75, this.rowAt(age))) as Node).level(0).r;
+
   private tuneAt(age: Node): Node {
-    return (texture(this.tuneTexture, vec2(0.5, this.rowAt(age))) as Node).level(0);
+    return (texture(this.tuneTexture, vec2(0.25, this.rowAt(age))) as Node).level(0);
   }
 
   /** The sound itself as a curve, -1..1, from its start at 0 to its end at 1. Works in vertex and fragment shaders. */

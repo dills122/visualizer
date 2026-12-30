@@ -59,8 +59,27 @@ describe('Growth', () => {
     expect(run(g, 0.1, { level: 0.5, intensity: 0.5, drop: 0, phrase: 2 }).breaks).toBe(1);
   });
 
-  it('lets a full-grown crystal go in time, even if the phrases never change', () => {
+  it.each([0, 0.1, 0.5])('thaws on a timeout at level %s, then regrows without a shatter', (level) => {
     const g = new Growth(200);
-    expect(run(g, 90, { level: 0.1, intensity: 0, drop: 0, phrase: 0 }).breaks).toBeGreaterThan(0);
+    const weather = { level, intensity: 0, drop: 0, phrase: 0 };
+    for (let i = 0; i < 15 * 60 && g.grown < 200; i++) g.step(1 / 60, weather);
+    expect(run(g, 23, weather).breaks).toBe(0);
+    expect(g.grown).toBe(200);
+    let thaws = 0;
+    for (let i = 0; i < 120; i++) {
+      const now = g.step(1 / 60, weather);
+      expect(now.broke).toBe(false);
+      if (now.thawed) thaws++;
+    }
+    expect(thaws).toBe(1);
+    expect(g.grown).toBeGreaterThan(0);
+    expect(g.grown).toBeLessThan(200);
+  });
+
+  it('ignores a silent phrase change and still shatters on the next drop', () => {
+    const g = new Growth(200);
+    run(g, 15);
+    expect(run(g, 0.2, { level: 0, intensity: 0, drop: 0, phrase: 1 }).breaks).toBe(0);
+    expect(g.step(1 / 60, { level: 0.8, intensity: 1, drop: 1, phrase: 2 }).broke).toBe(true);
   });
 });

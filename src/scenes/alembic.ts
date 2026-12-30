@@ -231,6 +231,7 @@ export const createAlembic = ({ uniforms: u, quality }: SceneContext, fixed: Fix
   let newest = 0;
   let turn = 0;
   let since = 9;
+  let sustained = false;
   const CORNERS = [5, 7, 3, 8, 12, 6, 14, 9];
   const set = (glass: Node, { sides, rim, copies, chess }: Mirror) => glass.value.set(sides, rim, copies, Number(chess));
 
@@ -266,7 +267,11 @@ export const createAlembic = ({ uniforms: u, quality }: SceneContext, fixed: Fix
       treble.value = (treble.value + m.dt * (0.1 + 1.3 * m.high) * calm) % TAU;
       tune.hear(m);
       sings.value = Math.min(1, tune.strength * 1.6);
-      if (tune.struck === 1 || (sings.value > 0.3 && since > 1.3)) {
+      // A smooth entrance may have no note attack. Wait for a breath before another swell.
+      const swell = !sustained && sings.value > 0.3;
+      if (swell) sustained = true;
+      if (sings.value < 0.15) sustained = false;
+      if ((tune.struck === 1 || swell) && since >= 0.4) {
         // Each syllable is a flower of its own, that opens inside the last one and in its gaps. High ones are slender.
         since = 0;
         turn = 1 - turn;
@@ -276,9 +281,16 @@ export const createAlembic = ({ uniforms: u, quality }: SceneContext, fixed: Fix
       }
       since += m.dt;
       flowers.forEach(({ value }, i) => {
-        // It leaps open and then goes on slowly, and whoever still sings keeps the newest one lit.
-        value.x = Math.min(3, value.x + m.dt * (3.6 * Math.exp(-value.x * 3) + 0.32) * calm);
-        value.z *= Math.exp(-m.dt / (i === newest ? 0.7 + 1.5 * sings.value : 0.75));
+        // The newest petals follow a held note's volume and pitch. Older flowers drift out.
+        const held = i === newest && value.z > 0;
+        const drift = held ? (0.8 + 0.5 * sings.value - value.x) * 0.6 : 0.32;
+        value.x = Math.min(3, value.x + m.dt * (3.6 * Math.exp(-value.x * 3) + drift) * calm);
+        if (held) {
+          const follow = 1 - Math.exp(-m.dt / 0.22);
+          value.y += (0.78 - 0.24 * tune.height - value.y) * follow;
+          heights[i].value += (tune.height - heights[i].value) * follow;
+          value.z += (0.5 * sings.value ** 2 - value.z) * (1 - Math.exp(-m.dt / 0.75));
+        } else value.z *= Math.exp(-m.dt / 0.75);
       });
       snares.strikes(m);
       knock.value = snares.jolt * u.motion.value;
