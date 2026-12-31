@@ -533,7 +533,8 @@ export const createRails: SceneFactory = ({ uniforms: u, quality }): Scene => {
       renderer.setRenderTarget(target);
       renderer.render(graph, camera);
       renderer.setRenderTarget(null);
-      fresh.value = begun ? afterglow(m.dt, 0.03) : 1;
+      // Soften rapid contrast changes when several bright gates pass the camera in succession.
+      fresh.value = begun ? afterglow(m.dt, 0.085) : 1;
       rush.value = m.dt * speed * 0.007 * calm;
       begun = true;
       canvas.advance(renderer, () => blurQuad.render(renderer));
