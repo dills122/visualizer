@@ -163,6 +163,8 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let from: Wave[] = FIGURES[0];
   let to: Wave[] = FIGURES[0];
   let morph = 1;
+  let tilt = 0;
+  let diagonal = 0;
   let turn = 0;
   let frame = 0;
   let pixels = 1;
@@ -181,14 +183,23 @@ export const createSand: SceneFactory = ({ uniforms: u, quality }): Scene => {
       }
       morph = Math.min(1, morph + m.dt / 1.6);
       const k = morph * morph * (3 - 2 * morph);
+      // Low and high sounds favour perpendicular waves. Mids favour the diagonals.
+      // Change the weighting gently so grains can collect along the standing waves.
+      const calm = u.motion.value;
+      const settleBands = 1 - Math.exp(-m.dt / 0.18);
+      tilt += (0.48 * (m.bass - m.high) * calm - tilt) * settleBands;
+      diagonal += (0.32 * (m.mid - 0.5 * (m.bass + m.high)) * calm - diagonal) * settleBands;
       const still: Wave = [0, 0, 0, 0];
       (waves as { value: Vector4 }[]).forEach((wave, i) => {
         // A wave that is only in one of the figures swells or dies where it stands.
         const a = from[i] ?? [...(to[i] ?? still).slice(0, 2), 0, 0];
         const b = to[i] ?? [...(from[i] ?? still).slice(0, 2), 0, 0];
-        wave.value.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k);
+        const x = a[0] + (b[0] - a[0]) * k;
+        const y = a[1] + (b[1] - a[1]) * k;
+        // Twice the wave angle gives the same weight to a wave and its reflection through the origin.
+        const weight = 1 + ((x * x - y * y) * tilt + 2 * x * y * diagonal) / Math.max(1, x * x + y * y);
+        wave.value.set(x, y, (a[2] + (b[2] - a[2]) * k) * weight, a[3] + (b[3] - a[3]) * k);
       });
-      const calm = u.motion.value;
       turn += m.dt * (0.1 + 0.12 * m.intensity) * calm;
       lean.value = Math.sin(turn) * 0.32;
       shake.value = (0.35 + 0.9 * m.level + 0.6 * m.drop) * (0.4 + 0.6 * calm);

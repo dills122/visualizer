@@ -106,7 +106,10 @@ export const createBulb: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // It is heavier than the belt, and glides from note to note.
       leaning += (tune.height * tune.sure - leaning) * (1 - Math.exp(-m.dt / 0.14));
       note.value = leaning * HIGH;
-      swell.value = (0.22 * tune.strength + 0.16 * tune.struck) * tune.sure * calm;
+      // The kick flexes the existing belt. Squaring its envelope halves the release time to 80 ms.
+      const voice = (0.22 * tune.strength + 0.16 * tune.struck) * tune.sure;
+      const kick = 0.058 * m.kick * m.kick * (1 - voice);
+      swell.value = (voice + kick) * calm;
       slim.value = 0.12 * tune.strength * tune.sure * calm;
       room.value = Math.max(1, 1 - slim.value + swell.value) ** 2;
       wring.value = leaning * 1.4 * calm;

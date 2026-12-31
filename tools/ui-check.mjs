@@ -85,13 +85,72 @@ async function desktop() {
   await page.keyboard.press('s');
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'shots/ui-scenes.png' });
-  await page.locator('[data-scene=dahlia]').click();
-  check('S lists the scenes, and clicking one shows it', await until(async () => (await pressed()) === 'Dahlia'));
-  await page.locator('[data-scene=swarm]').click();
-  check('the list stays open to try another', await until(async () => (await pressed()) === 'Swarm') && await page.evaluate(() => document.body.classList.contains('scenes-open')));
+  const genre = page.locator('#genre [role=combobox]');
+  const options = page.locator('#genre [role=listbox]');
+  const filter = async (name) => {
+    await genre.click();
+    await options.getByRole('option', { name, exact: true }).click();
+  };
+  const quick = page.locator('.picker [data-scene]');
+  const all = page.locator('#catalog [data-scene]');
+  check('six quick picks include the current scene and load before the gallery', await quick.count() === 6
+    && await text(page, '.picker [aria-pressed=true]') === 'Ink' && await all.count() === 0);
+  await page.locator('.browse').focus();
+  await page.keyboard.press('Enter');
+  const count = await all.count();
+  check('the entire catalog opens above the quick picks', count > 40 && await page.locator('#catalog').isVisible()
+    && await page.locator('.picker').isHidden());
+  await page.screenshot({ path: 'shots/ui-gallery.png' });
+  await genre.click();
+  check('the genre list opens and the current choice is checked', await options.isVisible()
+    && await options.locator('[role=option]').count() === 9 && await text(page, '#genre [aria-selected=true]') === 'All genres');
+  await page.keyboard.press('End');
   await page.keyboard.press('Escape');
-  check('Escape closes the list', await page.evaluate(() => !document.body.classList.contains('scenes-open')));
+  check('Escape dismisses only the choices and cancels navigation', await options.isHidden()
+    && await genre.isVisible() && await genre.textContent() === 'All genres');
+  await filter('Hip-hop');
+  check('clicking an option closes the list and updates the label', await options.isHidden() && await genre.textContent() === 'Hip-hop');
+  check('genre suggestions keep the current scene and beta titles', (await pressed()) === 'Ink'
+    && await text(page, '#catalog h3') === 'Best match' && await text(page, '#catalog [data-scene=platter]') === 'Helix Beta');
+  await page.locator('[data-family=Classics]').click();
+  const search = page.locator('.search input');
+  await search.pressSequentially('arch');
+  check('typing a scene name respects both filters and ignores playback shortcuts', (await pressed()) === 'Ink'
+    && await all.count() === 1 && await all.textContent() === 'Archive Beta'
+    && (await page.locator('.auto').getAttribute('aria-pressed')) === 'false');
+  await search.fill('nothing here');
+  await page.locator('.no-scenes button').click();
+  check('clear filters restores the full gallery', await all.count() === count);
+  await genre.focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  check('keyboard selection commits the highlighted genre', await genre.textContent() === 'Acoustic & folk' && await options.isHidden());
+  check('changing genre hides unrelated suggestions without switching scenes', await page.locator('#catalog [data-scene=ink]').count() === 0
+    && (await pressed()) === 'Ink');
+  await page.locator('#catalog [data-scene=dahlia]').focus();
+  check('keyboard focus previews the three music suggestions', await text(page, '.music-fit strong') === 'Dahlia'
+    && await page.locator('.music-fit span').count() === 3);
+  await page.keyboard.press('Enter');
+  check('choosing a scene returns to the quick picks with the new scene in view', await until(async () => (await pressed()) === 'Dahlia')
+    && await page.locator('#catalog').isHidden() && await text(page, '.picker [aria-pressed=true]') === 'Dahlia');
+  await page.locator('.picker [data-scene=swarm]').click();
+  check('the short list stays open to try another', await until(async () => (await pressed()) === 'Swarm')
+    && await page.evaluate(() => document.body.classList.contains('scenes-open')));
+  await page.locator('.browse').focus();
+  await page.keyboard.press('Enter');
+  await filter('All genres');
+  check('all genres restores the full list and the chosen scene', await all.count() === count
+    && await page.locator('#catalog [data-scene=swarm]').getAttribute('aria-pressed') === 'true');
+  await genre.focus();
+  await page.keyboard.press('Escape');
+  check('Escape returns focus from the gallery to View all', await until(() => page.locator('.browse').evaluate((b) => document.activeElement === b), 1000));
+  await page.keyboard.press('Escape');
+  check('Escape closes the short list', await page.evaluate(() => !document.body.classList.contains('scenes-open')));
   await page.keyboard.press('a');
+  check('browsing other genres does not retune Auto', (await text(page, '.auto-genre')) === 'Auto · Electronic');
   check('A turns automatic changes back on', (await page.locator('.auto').getAttribute('aria-pressed')) === 'true');
   await page.keyboard.press('p');
   check('P plays the previous track', await until(async () => (await text(page, '.now .title')) === 'Steady House'));
@@ -146,6 +205,12 @@ async function phone() {
   const page = await open(390, 844);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'shots/ui-phone-idle.png' });
+  await page.locator('[data-do=credits]').click();
+  await page.locator('[data-do=full]').click();
+  await page.locator('.names summary').last().click();
+  check('phone credits fit and keep navigation available', await page.locator('.names').evaluate((e) => e.scrollWidth <= e.clientWidth)
+    && await page.locator('.credits-head').evaluate((e) => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().right <= innerWidth));
+  await page.locator('[data-do=close]').click();
   check('nothing runs off the side at 390, idle', (await overflow(page)).length === 0, (await overflow(page)).join());
   await page.locator('.library ol button').nth(1).click();
   await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause');
@@ -155,6 +220,11 @@ async function phone() {
   await press(page, page.locator('[data-do=scenes]'));
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'shots/ui-phone-scenes.png' });
+  await press(page, page.locator('.browse'));
+  await page.locator('#genre [role=combobox]').click();
+  await page.getByRole('option', { name: 'Ambient', exact: true }).click();
+  check('the last genre is reachable on a phone', await text(page, '#genre [role=combobox]') === 'Ambient');
+  await page.locator('.dismiss').click();
   check('nothing runs off the side at 390, choosing a scene', (await overflow(page)).length === 0, (await overflow(page)).join());
   await page.keyboard.press('Escape');
   await page.close();
@@ -171,13 +241,31 @@ async function mouseThenKeyboard() {
     Object.defineProperty(navigator, 'wakeLock', { value: { async request() { window.locks++; return lock(); } } });
   }, strict);
   const credits = page.locator('[data-do=credits]');
+  const dialog = page.locator('.credits');
+  const full = dialog.getByRole('button', { name: 'Full credits and licenses' });
+  const names = dialog.locator('.names');
   await credits.click();
-  check('credits name the artists and carry the licenses', await page.locator('dialog').evaluate((d) => d.open && ['FoxSynergy', '160 kbps', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE'].every((w) => d.textContent.includes(w))));
+  check('credits open with a short list and name each musician once', await full.isVisible() && await names.isHidden()
+    && await text(page, '.artists') === 'Test Signal and Nobody.' && await dialog.evaluate((d) => d.offsetHeight < 480));
   await page.screenshot({ path: 'shots/ui-credits.png' });
+  await full.click();
+  check('the full list includes the artists, sources and licenses', await names.isVisible() && await names.locator('details').count() === 5
+    && await names.evaluate((d) => ['FoxSynergy', '160 kbps', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE'].every((w) => d.textContent.includes(w)))
+    && await names.locator('a').first().getAttribute('href') === 'https://opengameart.org/content/electric-exodus');
+  await page.screenshot({ path: 'shots/ui-full-credits.png' });
   await page.keyboard.press('Space');
-  check('shortcuts rest while the credits are open', await page.locator('.deck').isHidden());
+  check('shortcuts rest while the credits are open', await dialog.isVisible() && await page.locator('.deck').isHidden());
+  await names.locator('summary').first().click();
+  check('the individual license can be read', await names.locator('pre').first().isVisible());
+  await dialog.getByRole('button', { name: 'Back to short credits' }).click();
+  check('back returns focus to the summary action', await full.evaluate((b) => document.activeElement === b));
+  await page.keyboard.press('Enter');
+  check('the full list starts at the top again', await names.isVisible() && await names.evaluate((d) => d.scrollTop === 0));
   await page.keyboard.press('Escape');
-  check('Escape closes the credits', await page.locator('dialog').evaluate((d) => !d.open));
+  check('Escape closes the credits', await dialog.isHidden());
+  await credits.click();
+  check('reopening credits starts with the summary', await full.isVisible() && await names.isHidden());
+  await dialog.getByRole('button', { name: 'Close credits' }).click();
 
   await page.locator('.library ol button').nth(0).click();
   check('sound starts from one click under the browser\'s own rules', await playing(page) && await until(async () => (await at(page)) > 0.3, 20000));
@@ -311,7 +399,7 @@ async function manyScenes() {
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; Object.defineProperty(navigator, 'gpu', { value: undefined }); });
   await page.route('**/src/scenes/index.ts*', async (route) => {
     const response = await route.fetch();
-    const extra = `SCENES.push(...[...Array(50 - SCENES.length)].map((_, i) => ({ name: 'scene' + (10 + i), group: ["Matter", "Classics", "Trips"][i % 3], make: SCENES[0].make })));`;
+    const extra = `SCENES.push(...[...Array(50 - SCENES.length)].map((_, i) => ({ name: 'scene' + (10 + i), group: ["Matter", "Classics", "Trips"][i % 3] })));`;
     await route.fulfill({ response, body: `${await response.text()}\n${extra}` });
   });
   await page.goto(server.url);
@@ -322,17 +410,18 @@ async function manyScenes() {
     document.body.classList.replace('library-open', 'scenes-open');
     document.querySelector('.library').inert = true;
     document.querySelector('.picker').inert = false;
+    document.querySelector('.browse').click();
   });
-  for (const [width, height] of [[1440, 900], [1366, 768], [1024, 768], [1280, 640], [960, 560], [844, 390], [667, 375], [390, 844], [360, 640]]) {
+  for (const [width, height] of [[1440, 900], [1366, 768], [1024, 768], [1280, 640], [960, 560], [844, 390], [667, 375], [390, 844], [360, 640], [320, 568]]) {
     await page.setViewportSize({ width, height });
-    await page.waitForTimeout(400);
-    const missed = await page.evaluate(() => [...document.querySelectorAll('.picker button')].filter((b) => {
-      b.scrollIntoView({ block: 'nearest' }); // only phones held upright should need it
+    await page.waitForTimeout(200);
+    const missed = await page.evaluate(() => [...document.querySelectorAll('#results [data-scene]')].filter((b) => {
+      b.scrollIntoView({ block: 'nearest' });
       const r = b.getBoundingClientRect();
       return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== b;
     }).map((b) => b.textContent));
-    const scrolls = await page.evaluate(() => { const e = document.querySelector('.picker'); return e.scrollHeight > e.clientHeight + 1; });
-    check(`50 scenes can be picked at ${width} by ${height}`, missed.length === 0 && (!scrolls || height > width), `${missed.join() || 'all'}${scrolls ? ', scrolling' : ''}`);
+    const total = await page.locator('#results [data-scene]').count();
+    check(`50 scenes can be picked at ${width} by ${height}`, total === 50 && missed.length === 0, missed.join());
   }
   await page.close();
 }
@@ -344,7 +433,7 @@ async function trackList() {
     return [r.top + 4, r.bottom - 4].some((y) => document.elementFromPoint(r.left + 12, y)?.closest('button') !== b);
   }).map((b) => b.querySelector('.title').textContent));
   const page = await open(1920, 1080, () => {}, browser, null);
-  for (const [width, height] of [[1920, 1080], [1440, 900], [1024, 768], [1280, 640], [844, 390], [390, 844]]) {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 820], [1024, 768], [1280, 640], [844, 390], [390, 844], [320, 600]]) {
     await page.setViewportSize({ width, height });
     // The player takes up room below the list once something plays. On phones the list then scrolls.
     const small = Math.min(width, height) < 460;
@@ -353,6 +442,12 @@ async function trackList() {
     await page.locator('.library').evaluate((e) => { e.scrollTop = 0; });
     await page.screenshot({ path: `shots/ui-tracks-${width}.png` });
     const size = `${width} by ${height}`;
+    const sources = await page.locator('.ways button').evaluateAll((buttons) => buttons.map((b) => {
+      const r = b.getBoundingClientRect();
+      return r.height >= 44 && b.scrollWidth <= b.clientWidth && r.left >= 0 && r.right <= innerWidth
+        && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === b;
+    }));
+    check(`audio sources are visible and tappable at ${size}`, sources.length === 3 && sources.every(Boolean));
     const first = await covered(page);
     if (width > 460) check(`every track can be seen at ${size}`, first.length === 0, first.join());
     await player(true);
@@ -381,8 +476,8 @@ const way = (page, name) => page.locator('.ways button:visible', { hasText: name
 async function ownFiles() {
   const page = await open(1440, 900);
   const file = (name, buffer = long) => ({ name, mimeType: '', buffer });
-  const tagged = Buffer.concat([long, chunk('LIST', latin('INFO'), chunk('INAM', utf8('Título')), chunk('IART', utf8('Bänd')))]);
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), way(page, 'play your own').click()]);
+  const tagged = Buffer.concat([long, chunk('LIST', latin('INFO'), chunk('INAM', utf8('Título')), chunk('IART', utf8('Bänd')), chunk('IGNR', utf8('Rap')))]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), way(page, 'Play your music').click()]);
   await chooser.setFiles([
     file('10 - Band - Ten.wav'), file('cover.jpg'), file('03 - Nobody - Broken.mp3', Buffer.from('not music at all')),
     file('02 - Band - Two.wav'), file('01.wav', short), file('04.wav', tagged),
@@ -391,9 +486,11 @@ async function ownFiles() {
   check('the next follows at the end of one, with title and artist from its name', await plays(page, 'Two') && (await text(page, '.credit')) === 'Band', await title(page));
   await page.keyboard.press('n');
   check('a file that cannot be played is named and passed over', await until(async () => (await notice(page)) === 'This browser cannot play “Broken”.') && await plays(page, 'Título'), await notice(page));
+  check('a local genre tag guides Auto when the file metadata arrives', await until(async () => (await text(page, '.auto-genre')) === 'Auto · Hip-hop'));
   check('title and artist come from the tags where there are any', (await text(page, '.credit')) === 'Bänd', await text(page, '.credit'));
   await page.keyboard.press('p');
   check('P passes over it as well', await plays(page, 'Two'), await title(page));
+  check('the next untagged file starts fresh', (await text(page, '.auto-genre')) === 'Auto · Shuffle');
   await page.keyboard.press('t');
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'shots/ui-own.png' });
@@ -403,14 +500,14 @@ async function ownFiles() {
   check('one can be picked from it', await plays(page, 'Ten') && await libraryIs(page, false), await title(page));
 
   await page.keyboard.press('t');
-  await way(page, 'go back').click();
+  await way(page, 'Back to tracks').click();
   await page.locator('.library > ol button').nth(1).click();
   check('the tracks of the page are one step away', await until(async () => (await title(page)).startsWith('Song With')) && await playing(page), await title(page));
   await page.keyboard.press('p');
   check('and then N and P go through those', await until(async () => (await title(page)) === 'Steady House'), await title(page));
   await page.keyboard.press('t');
-  await way(page, 'play your own').click();
-  check('“play your own” brings back the songs chosen before, none of them marked', (await rows(page)).length === 5 && await page.locator('.own [aria-current]').count() === 0);
+  await way(page, 'Play your music').click();
+  check('“Play your music” brings back the songs chosen before, none of them marked', (await rows(page)).length === 5 && await page.locator('.own [aria-current]').count() === 0);
   await page.close();
 }
 
@@ -441,7 +538,7 @@ async function ownDrops() {
   await page.locator('[data-do=credits]').click();
   await drag('dragEnter', 'notes.txt');
   await drag('dragOver', 'notes.txt');
-  check('files held over the page are invited in, even over the credits', await invited(true) && await page.locator('dialog').evaluate((d) => !d.open));
+  check('files held over the page are invited in, even over the credits', await invited(true) && await page.locator('.credits').evaluate((d) => !d.open));
   await page.screenshot({ path: 'shots/ui-own-drop.png' });
   await page.locator('.invitation').dispatchEvent('dragleave');
   check('and the invitation goes when they leave', await invited(false));
@@ -460,8 +557,8 @@ async function ownDrops() {
   check('the page stays where it is', page.url() === address);
 
   await page.keyboard.press('t');
-  await way(page, 'go back').click();
-  await way(page, 'follow another tab').click();
+  await way(page, 'Back to tracks').click();
+  await way(page, 'Share tab audio').click();
   const following = await until(async () => /^Following/.test(await title(page)));
   await drag('dragEnter', 'Album/2 Second.wav');
   await drag('drop', 'Album/2 Second.wav');
@@ -495,10 +592,38 @@ async function changesOnDrop() {
   await until(async () => (await page.locator('.main').getAttribute('aria-label')) === 'Pause', 20000);
   // The test song drops at 30 seconds.
   await page.locator('.seek').evaluate((e) => { e.value = 12; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
-  // As long as the song takes to get there, which is long on a slow machine
-  const past = async () => { const [minutes, seconds] = (await text(page, '.time')).split(':'); return minutes * 60 + parseInt(seconds, 10) >= 35; };
-  await until(async () => (await showing(page)) !== 'Swarm' || (await past()), 80000);
-  check('the scene changes by itself on the drop', (await showing(page)) !== 'Swarm', `at ${await text(page, '.time')}`);
+  // Browse a single result while Auto prepares a different scene. The filter must never limit its pool.
+  await page.keyboard.press('s');
+  await page.locator('.browse').click();
+  await page.locator('#genre [role=combobox]').click();
+  await page.getByRole('option', { name: 'Hip-hop', exact: true }).click();
+  await page.locator('.search input').fill('Swarm');
+  const automatic = async () => (await page.locator('.auto').getAttribute('aria-pressed')) === 'true'
+    && (await text(page, '.auto-genre')) === 'Auto · Electronic';
+  check('opening and filtering the gallery leaves Auto on the track genre', await automatic()
+    && await page.locator('#results [data-scene]').count() === 1);
+  // Follow the song clock, even on a machine too slow to draw every frame.
+  const past = async (at) => Number(await page.locator('.seek').inputValue()) >= at;
+  const changed = async () => (await showing(page)) !== 'Swarm';
+  const reached = await until(async () => (await changed()) || (await past(33)), 80000);
+  check('Swarm stays through the first three seconds of the drop', reached && !(await changed()), `at ${await text(page, '.time')}`);
+  const scripts = [];
+  page.on('request', (request) => { if (request.resourceType() === 'script') scripts.push(request.url()); });
+  await until(async () => (await changed()) || (await past(37)), 20000);
+  check('Auto changes scene after Swarm opens out', await changed(), `at ${await text(page, '.time')}`);
+  check('Auto switches without fetching scene code on the beat', scripts.length === 0, scripts.join(', '));
+  check('Auto keeps playing through a filtered gallery without moving the search', await automatic()
+    && await page.locator('#catalog').isVisible() && (await page.locator('.search input').inputValue()) === 'Swarm'
+    && await page.locator('#results [aria-pressed=true]').count() === 0);
+  await page.locator('.dismiss').click();
+  check('the quick picks follow Auto', await text(page, '.picker [aria-pressed=true]') === await showing(page)
+    && await page.locator('.picker [data-scene]').count() === 6);
+  await page.locator('.browse').click();
+  await page.locator('#results [data-scene=swarm]').click();
+  check('manually choosing a gallery scene takes over from Auto', await until(async () => !(await changed()))
+    && await page.locator('.auto').getAttribute('aria-pressed') === 'false');
+  await page.locator('.auto').click();
+  check('Auto resumes with the track genre after a manual choice', await automatic());
   await page.close();
 }
 

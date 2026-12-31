@@ -1,5 +1,5 @@
 import { NodeMaterial, QuadMesh, Vector2, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, cos, dot, exp, float, floor, fract, hash, length, max, mix, normalize, pow, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
+import { Fn, Loop, abs, cos, dot, exp, float, floor, fract, hash, length, max, mix, normalize, pow, sin, smoothstep, square, uniform, uv, vec2, vec3, vec4 } from '../render/tsl';
 import type { MusicState } from '../music/tracker';
 import { Clock } from '../render/clock';
 import { turnHue } from '../render/colour';
@@ -40,7 +40,7 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const ray = normalize(vec3(p.x, p.y.add(0.04), 1.05)).toVar();
     const sum = vec3(0).toVar();
     const rise = max(ray.y.add(0.05), 0.02);
-    for (let i = 0; i < layers; i++) {
+    Loop(layers, ({ i }: { i: Node }) => {
       // Sheets of sky, one above another. Together they make the curtains stand.
       const h = float(i).add(jitter).div(layers).toVar();
       const at = ray.xz.div(rise).mul(h.mul(0.62).add(0.55)).add(drift).mul(1.05).toVar();
@@ -55,7 +55,7 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const tone = u.palette(mix(0.62, 0.3, h).add(heard.mul(0.14)));
       const colour = turnHue(tone, h.mul(1.1).sub(0.3));
       sum.addAssign(colour.mul(thin).mul(foot).mul(mix(1, streak, float(0.55).mul(soft))).mul(heard.mul(1.7).add(0.35)));
-    }
+    });
     sum.mulAssign(smoothstep(0, 0.16, ray.y).mul(10.5 / layers));
     const night = u.palette(exp(max(p.y, 0).mul(-3.2)).mul(0.15).add(0.02)).mul(0.55);
     return sum.add(night);
@@ -134,6 +134,7 @@ export const createAurora: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   return {
     name: 'aurora',
+    exit: { kind: 'curtain', shore: 1 - SHORE },
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.4 + 0.6 * u.motion.value;

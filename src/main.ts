@@ -2,10 +2,11 @@ import { InUse, NoMicrophone, ROOM_DELAY, hearing, inputs, openMicrophone } from
 import { Player } from './audio/player';
 import { NoSound, TAB_DELAY, shareSound, sharing } from './audio/share';
 import { Director } from './director';
+import type { Genre } from './music/fit';
+import { GenreListener, genreOf } from './music/genre';
 import { MusicTracker } from './music/tracker';
 import { OwnMusic } from './own/music';
 import { SCENES } from './scenes';
-import { runShow } from './show';
 import { BUNDLED, beside, type Song } from './songs';
 import { TRACKS } from './tracks';
 import { Awake } from './ui/awake';
@@ -20,6 +21,10 @@ const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'); // which may 
 const player = new Player();
 const tracker = new MusicTracker({ get reducedMotion() { return lessMotion.matches; } });
 const director = new Director(SCENES);
+const listener = new GenreListener();
+let tag: string | undefined;
+let tagged: Genre | null = null;
+let inferred: Genre | null = null;
 const awake = new Awake(navigator.wakeLock, document);
 let songs: readonly Song[] = BUNDLED;
 let current: number | null = null;
@@ -32,15 +37,15 @@ let input: string | undefined;
 const hears = sharing(window as unknown as Parameters<typeof sharing>[0]);
 const own = new OwnMusic({ play: playList, show: (list) => ui.showInstead(list), refresh, notice: (text) => ui.notice(text) });
 const ways: Way[] = [
-  { text: 'play your own', go: () => own.open() },
-  ...(hears === 'yes' ? [{ text: 'follow another tab', go: () => void followTab() }] : []),
-  ...(hearing(window as unknown as Parameters<typeof hearing>[0]) ? [{ text: 'use the microphone', go: () => void listen() }] : []),
+  { icon: 'files', text: 'Play your music', detail: 'Choose audio files or drop them here', go: () => own.open() },
 ];
-const hint = {
-  yes: 'For another tab, such as YouTube, start the music there first, then share that tab with its sound.',
-  'other browser': 'Chrome and Edge on a computer can also follow another tab, such as YouTube.',
-  no: '',
-}[hears];
+if (hears === 'yes') {
+  ways.push({ icon: 'tab', text: 'Share tab audio', detail: 'Start playback, then share with sound', go: () => void followTab() });
+}
+if (hearing(window as unknown as Parameters<typeof hearing>[0])) {
+  ways.push({ icon: 'mic', text: 'Use microphone', detail: 'Listen to music playing around you', go: () => void listen() });
+}
+const hint = hears === 'other browser' ? 'To share tab audio, use Chrome or Edge on a computer.' : '';
 
 const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, TRACKS, SCENES, {
   pick: (i) => playList(BUNDLED, i),
@@ -183,7 +188,15 @@ function fullscreen(): void {
 }
 
 function refresh(): void {
+  // A local file's tags can arrive after playback starts. Only consult the current source.
+  const genre = player.following || current === null ? undefined : songs[current].genre;
+  if (tag !== genre) {
+    tag = genre;
+    tagged = genreOf(tag);
+  }
+  director.setGenre(tagged ?? inferred, !tagged && !!inferred);
   ui.render({
+    genre: tagged ?? inferred, estimated: !tagged && !!inferred,
     showing: elsewhere ? { title: elsewhere.title, credit: [player.playing ? elsewhere.playing : elsewhere.quiet], live: true, choice: elsewhere.choice }
       : current === null ? null : songs[current],
     playing: player.playing, position: player.position, duration: player.duration,
@@ -193,8 +206,21 @@ function refresh(): void {
   awake.set(player.playing);
 }
 
-player.onReset = (to) => tracker.reset(to);
+player.onReset = (to) => {
+  tracker.reset(to);
+  director.cancelDrop();
+  listener.reset();
+  inferred = null;
+  refresh();
+};
 player.onFrames = (frames) => {
+  if (!tagged) {
+    const guess = listener.listen(frames);
+    if (inferred !== guess) {
+      inferred = guess;
+      refresh();
+    }
+  }
   tracker.add(frames);
   if (document.hidden || tracker.behind) tracker.keepUp(player.heardTime, player.songTime);
 };
@@ -219,9 +245,9 @@ player.addEventListener('deaf', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || ui.creditsOpen) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || ui.creditsOpen || ui.galleryOpen) return;
   const target = e.target as Element;
-  if (target.matches?.('select')) return;
+  if (target.closest?.('.dropdown')) return;
   const onVolume = target.matches?.('.volume input');
   const onButton = target.matches?.('button, a');
   const keys: Record<string, () => void> = {
@@ -249,11 +275,17 @@ window.addEventListener('keydown', (e) => {
 });
 
 refresh();
-runShow({
-  player, tracker, director, get reducedMotion() { return lessMotion.matches; },
-  forceWebGL: params.get('backend') === 'webgl',
-  onScene: (accent) => { ui.setAccent(accent); refresh(); },
-}).catch((error) => {
+// The controls and audio are usable even while the graphics engine is loading.
+async function startVisuals(): Promise<never> {
+  const { runShow } = await import('./show');
+  return runShow({
+    player, tracker, director, get reducedMotion() { return lessMotion.matches; },
+    forceWebGL: params.get('backend') === 'webgl',
+    onScene: (accent) => { ui.setAccent(accent); refresh(); },
+  });
+}
+
+startVisuals().catch((error) => {
   console.error(error);
   ui.notice('The visuals stopped, or this browser cannot draw them. Reload the page, or try a current version of Chrome, Edge, Safari or Firefox.', { stay: true });
 });

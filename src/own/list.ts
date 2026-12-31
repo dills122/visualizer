@@ -1,4 +1,5 @@
 import type { Song } from '../songs';
+import { icons } from '../ui/icons';
 
 interface Actions {
   pick(at: number): void;
@@ -20,8 +21,11 @@ export class SongList {
     this.element.className = 'own';
     this.element.innerHTML = `
       <div class="lead">
-        <h2>Your music</h2><span class="count"></span>. <span class="ways"><button type="button">Choose others</button>, or
-        <button type="button">go back to the page’s tracks</button></span>.
+        <div class="ways">
+          <button type="button">${icons.files}Choose other files</button>
+          <button type="button">${icons.arrow}Back to tracks</button>
+        </div>
+        <h2>Your music <span class="count"></span></h2>
       </div>
       <ol></ol>`;
     const [others, back] = this.element.querySelectorAll('button');
@@ -46,7 +50,7 @@ export class SongList {
   fill(songs: readonly Song[]): void {
     this.watcher.disconnect();
     this.current = null;
-    this.count.textContent = `, ${songs.length.toLocaleString('en')} ${songs.length === 1 ? 'song' : 'songs'}`;
+    this.count.textContent = `${songs.length.toLocaleString('en')} ${songs.length === 1 ? 'song' : 'songs'}`;
     this.rows.replaceChildren(...songs.map((song, at) => {
       const row = document.createElement('li');
       row.dataset.at = String(at);

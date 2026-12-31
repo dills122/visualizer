@@ -1,10 +1,13 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './style.css';
 import credits from '../../CREDITS.md?raw';
+import type { Genre } from '../music/fit';
 import type { Entry } from '../scenes';
 import type { Credit } from '../songs';
 import type { Track } from '../tracks';
 import { parseCredits } from './credits';
+import { Dropdown } from './dropdown';
+import { ScenePicker } from './scene-picker';
 import { icons } from './icons';
 import { LICENSES } from './licenses';
 
@@ -40,9 +43,10 @@ export interface Choice {
   options: { name: string; inUse: boolean; pick(): void }[];
 }
 
-/** Somewhere else for the music to come from, as it reads after “Pick a track, ”. */
 export interface Way {
+  icon: 'files' | 'tab' | 'mic';
   text: string;
+  detail: string;
   go(): void;
 }
 
@@ -54,13 +58,11 @@ export interface UiState {
   volume: number;
   scene: string;
   auto: boolean;
+  genre: Genre | null;
+  estimated: boolean;
 }
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const label = ({ name, title, beta }: Entry) => {
-  const text = title ?? name[0].toUpperCase() + name.slice(1);
-  return beta ? `${text} <small>Beta</small>` : text;
-};
 
 function link(href: string, text: string): HTMLAnchorElement {
   const a = document.createElement('a');
@@ -73,7 +75,9 @@ function link(href: string, text: string): HTMLAnchorElement {
 
 /** Track list, player and messages. Holds no state of its own beyond what is showing. */
 export class Ui {
-  private readonly $: (selector: string) => HTMLElement;
+  private readonly $: <T extends HTMLElement = HTMLElement>(selector: string) => T;
+  private readonly picker: ScenePicker;
+  private readonly inputs: Dropdown;
   private hideTimer = 0;
   private noticeTimer = 0;
   private state: UiState | null = null;
@@ -82,7 +86,6 @@ export class Ui {
   private instead: HTMLElement | null = null;
 
   constructor(private readonly root: HTMLElement, tracks: Track[], scenes: readonly Entry[], actions: UiActions, ways: Way[] = [], hint = '') {
-    const groups = [...new Set(scenes.map((s) => s.group))];
     root.innerHTML = `
       <header>
         <h1>Visualizer</h1>
@@ -90,16 +93,20 @@ export class Ui {
       </header>
       <section class="library" aria-labelledby="pick">
         <div class="lead">
-          <h2 id="pick">Pick a track</h2><span class="ways"></span><span class="hint"></span>
+          <div class="ways" role="group" aria-label="Audio sources"></div>
+          <p class="hint"></p>
+          <h2 id="pick">Pick a track</h2>
         </div>
         <ol></ol>
       </section>
       <section class="picker" id="scenes" aria-label="Scenes">
-        ${groups.map((group, i) => `
-        <div role="group" aria-labelledby="group${i}">
-          <h2 id="group${i}">${group}</h2>
-          <div class="choices">${scenes.filter((s) => s.group === group).map((s) => `<button type="button" data-scene="${s.name}">${label(s)}</button>`).join('')}</div>
-        </div>`).join('')}
+        <div class="picker-head">
+          <h2>Scenes</h2><span class="auto-genre"></span>
+          <button type="button" class="browse" aria-label="View all ${scenes.length} scenes" aria-haspopup="dialog" aria-controls="catalog">
+            View all ${scenes.length} ${icons.arrow}
+          </button>
+        </div>
+        <div class="choices"></div>
       </section>
       <p class="notice" role="status"></p>
       <section class="deck" aria-label="Player" hidden>
@@ -110,7 +117,7 @@ export class Ui {
         <div class="now">
           <p class="title"></p>
           <p class="credit"></p>
-          <label class="choice" hidden><span></span> <select></select></label>
+          <div class="choice" hidden><span></span><div id="audio-input"></div></div>
         </div>
         <div class="transport">
           <button type="button" data-do="previous" aria-label="Previous track">${icons.previous}</button>
@@ -126,21 +133,54 @@ export class Ui {
         </div>
       </section>
       <dialog class="credits" aria-labelledby="credits">
-        <h2 id="credits">Credits and licenses</h2>
-        <div class="names"></div>
-        <pre></pre>
-        <button type="button" data-do="close" class="text">Close</button>
+        <div class="credits-head">
+          <button type="button" data-do="back" aria-label="Back to short credits" hidden>${icons.arrow}</button>
+          <h2 id="credits">Special thanks</h2>
+          <button type="button" data-do="close" aria-label="Close credits">${icons.close}</button>
+        </div>
+        <div class="thanks">
+          <dl>
+            <dt>Music</dt>
+            <dd class="artists"></dd>
+            <dt>Visual inspiration</dt>
+            <dd>Ryan Geiss, Nullsoft, Jeff Minter, and the artists and developers behind the classic visualizers.</dd>
+            <dt>Graphics and type</dt>
+            <dd>The three.js contributors and the Archivo type designers.</dd>
+          </dl>
+          <button type="button" data-do="full">Full credits and licenses ${icons.arrow}</button>
+        </div>
+        <div class="names" role="region" aria-label="All credits" tabindex="0" hidden></div>
+      </dialog>
+      <dialog id="catalog" class="catalog" aria-labelledby="catalog-name">
+        <div class="catalog-head">
+          <h2 id="catalog-name">Scenes <span class="result-count" role="status"></span></h2>
+          <label class="search">${icons.search}<input type="search" placeholder="Search" aria-label="Search scenes" aria-controls="results" /></label>
+          <div class="music-filter" id="genre"></div>
+          <button type="button" class="dismiss" aria-label="Close gallery" autofocus>${icons.close}</button>
+        </div>
+        <div class="families" role="group" aria-label="Visual family"></div>
+        <div id="results"></div>
+        <div class="music-fit" role="group" aria-label="Suggested genres in order"></div>
       </dialog>`;
-    this.$ = (selector) => root.querySelector<HTMLElement>(selector)!;
+    this.$ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
 
-    this.$('.ways').append(...ways.flatMap(({ text, go }, i) => {
+    this.picker = new ScenePicker(this.$('.picker'), this.$<HTMLDialogElement>('#catalog'), scenes);
+    this.$('.ways').append(...ways.map(({ icon, text, detail, go }) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = text;
+      button.innerHTML = icons[icon];
+      button.append(text);
+      const description = document.createElement('small');
+      description.id = `hint-${icon}`;
+      description.textContent = detail;
+      button.title = detail;
+      button.setAttribute('aria-label', text);
+      button.setAttribute('aria-describedby', description.id);
+      button.append(description);
       button.addEventListener('click', go);
-      return [i === ways.length - 1 ? ', or ' : ', ', button];
+      return button;
     }));
-    this.$('.hint').textContent = hint && `. ${hint}`;
+    this.$('.hint').textContent = hint;
 
     const list = this.$('ol');
     tracks.forEach((track, i) => {
@@ -165,16 +205,19 @@ export class Ui {
       previous: () => actions.step(-1), next: () => actions.step(1), toggle: () => actions.toggle(),
       auto: () => actions.auto(), fullscreen: () => actions.fullscreen(), library: () => this.showLibrary(!this.libraryOpen),
       scenes: () => this.showScenes(!this.scenesOpen),
-      credits: () => this.dialog.showModal(), close: () => this.dialog.close(),
+      credits: () => { this.showCredits(false); this.dialog.showModal(); },
+      full: () => this.showCredits(true), back: () => this.showCredits(false), close: () => this.dialog.close(),
     };
     root.addEventListener('click', (e) => {
       const button = (e.target as Element).closest<HTMLElement>('button[data-do], button[data-scene]');
-      if (button?.dataset.scene) actions.scene(button.dataset.scene);
-      else if (button?.dataset.do) does[button.dataset.do]();
+      if (button?.dataset.scene) {
+        actions.scene(button.dataset.scene);
+        this.picker.close();
+      } else if (button?.dataset.do) does[button.dataset.do]();
     });
     this.$('[data-do="fullscreen"]').hidden = !document.fullscreenEnabled;
 
-    this.fillCredits();
+    this.$('.artists').textContent = new Intl.ListFormat('en').format(new Set(tracks.map((t) => t.artist))) + '.';
     this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.dialog.close(); });
 
     const seek = this.$('.seek') as HTMLInputElement;
@@ -183,20 +226,17 @@ export class Ui {
     const volume = this.$('.volume input') as HTMLInputElement;
     volume.addEventListener('input', () => actions.volume(Number(volume.value)));
 
-    const choice = this.$('.choice select') as HTMLSelectElement;
-    choice.addEventListener('change', () => {
-      const options = this.state?.showing?.choice?.options ?? [];
-      const wanted = options[choice.selectedIndex];
-      choice.selectedIndex = options.findIndex((o) => o.inUse); // until the other one really is
-      choice.blur();
-      wanted?.pick();
+    this.inputs = new Dropdown(this.$('#audio-input'), 'Audio input', (index) => {
+      this.state?.showing?.choice?.options[index]?.pick();
     });
 
     // A control clicked with a mouse or finger should not keep the keyboard, or the shortcuts would act on it.
-    root.addEventListener('pointerup', () => setTimeout(() => {
+    root.addEventListener('pointerup', () => {
       const focused = document.activeElement;
-      if (focused instanceof HTMLElement && root.contains(focused) && !focused.closest('dialog, select')) focused.blur();
-    }));
+      if (!(focused instanceof HTMLElement) || !root.contains(focused) || focused.closest('dialog, .dropdown')) return;
+      // A dialog or keyboard navigation can move focus before the click finishes.
+      setTimeout(() => { if (document.activeElement === focused) focused.blur(); });
+    });
     for (const name of ['pointermove', 'pointerdown', 'keydown', 'focusin'] as const) {
       window.addEventListener(name, () => this.wake());
     }
@@ -216,8 +256,12 @@ export class Ui {
     return this.dialog.open;
   }
 
+  get galleryOpen(): boolean {
+    return this.picker.open;
+  }
+
   private get dialog(): HTMLDialogElement {
-    return this.$('dialog') as HTMLDialogElement;
+    return this.$('.credits');
   }
 
   showLibrary(open: boolean): void {
@@ -225,7 +269,10 @@ export class Ui {
     document.body.classList.toggle('library-open', open);
     this.$('.library').inert = !open;
     this.$('[data-do="library"]').setAttribute('aria-expanded', String(open));
-    if (open) this.showScenes(false);
+    if (open) {
+      this.showScenes(false);
+      if (!this.instead) this.$('.library').scrollTop = 0;
+    }
     this.wake();
   }
 
@@ -244,6 +291,8 @@ export class Ui {
     if (open && !this.state?.showing) return; // the button for it is not showing yet
     document.body.classList.toggle('scenes-open', open);
     this.$('.picker').inert = !open;
+    if (open) this.picker.showQuickPicks();
+    else this.picker.close();
     this.$('[data-do="scenes"]').setAttribute('aria-expanded', String(open));
     if (open) this.showLibrary(false);
     this.wake();
@@ -262,12 +311,14 @@ export class Ui {
     }
     if (before?.playing !== next.playing) this.wake();
     if (before?.scene !== next.scene || before?.auto !== next.auto) {
-      for (const b of this.root.querySelectorAll<HTMLElement>('[data-scene]')) {
-        const selected = b.dataset.scene === next.scene;
-        b.setAttribute('aria-pressed', String(selected));
-        if (selected) this.$('.scene span').textContent = b.textContent;
-      }
+      this.$('.scene span').textContent = this.picker.select(next.scene);
       this.$('.auto').setAttribute('aria-pressed', String(next.auto));
+    }
+    if (!before || before.auto !== next.auto || before.genre !== next.genre || before.estimated !== next.estimated) {
+      const status = !next.genre ? 'Auto · Shuffle' : next.estimated ? 'Auto guess · ' + next.genre : 'Auto · ' + next.genre;
+      this.$('.auto-genre').textContent = next.auto ? status : '';
+      this.$('.auto').title = next.auto ? status : 'Turn on automatic scene changes';
+      this.$('.auto').setAttribute('aria-description', this.$('.auto').title);
     }
     const seek = this.$('.seek') as HTMLInputElement;
     if (!this.scrubbing) {
@@ -311,21 +362,44 @@ export class Ui {
   }
 
   private offer(choice?: Choice): void {
+    this.inputs.close();
     this.$('.choice').hidden = !choice;
     if (!choice) return;
     this.$('.choice span').textContent = choice.label;
-    this.$('.choice select').replaceChildren(...choice.options.map(({ name, inUse }) => new Option(name, '', inUse, inUse)));
+    this.inputs.setOptions(choice.options.map((o) => o.name), choice.options.findIndex((o) => o.inUse));
   }
 
-  private fillCredits(): void {
-    const names = parseCredits(credits).map(({ kind, parts }) => {
-      const p = document.createElement('p');
-      p.className = kind;
-      p.append(...parts.map((part) => (typeof part === 'string' ? part : link(part.href, part.text))));
-      return p;
-    });
-    this.$('.names').replaceChildren(...names);
-    this.$('dialog pre').textContent = LICENSES.map(({ name, text }) => `${name}\n\n${text}`).join('\n\n\n');
+  private showCredits(full: boolean): void {
+    const names = this.$('.names');
+    if (full && !names.hasChildNodes()) this.fillCredits(names);
+    this.dialog.classList.toggle('full', full);
+    this.$('#credits').textContent = full ? 'Credits and licenses' : 'Special thanks';
+    this.$('[data-do="back"]').hidden = !full;
+    this.$('.thanks').hidden = full;
+    names.hidden = !full;
+    (full ? names : this.$('.thanks')).scrollTop = 0;
+    if (this.dialog.open) (full ? names : this.$('[data-do="full"]')).focus();
+  }
+
+  private fillCredits(names: HTMLElement): void {
+    for (const { kind, parts } of parseCredits(credits)) {
+      const row = document.createElement(kind === 'heading' ? 'h3' : 'p');
+      row.className = kind;
+      row.append(...parts.map((part) => (typeof part === 'string' ? part : link(part.href, part.text))));
+      names.append(row);
+    }
+    const heading = document.createElement('h3');
+    heading.textContent = 'Licenses';
+    names.append(heading);
+    for (const { name, text } of LICENSES) {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = name;
+      const license = document.createElement('pre');
+      license.textContent = text;
+      details.append(summary, license);
+      names.append(details);
+    }
   }
 
   /** Shows the controls, and hides them again once the music is playing and nobody is using them. */
@@ -333,8 +407,8 @@ export class Ui {
     document.body.classList.remove('hushed');
     clearTimeout(this.hideTimer);
     this.hideTimer = window.setTimeout(() => {
-      const inUse = this.root.querySelector(':focus-visible, select:focus') !== null;
-      if (this.state?.playing && !this.libraryOpen && !this.creditsOpen && !inUse) document.body.classList.add('hushed');
+      const inUse = this.root.querySelector(':focus-visible, .dropdown [aria-expanded=true]') !== null;
+      if (this.state?.playing && !this.libraryOpen && !this.creditsOpen && !this.galleryOpen && !inUse) document.body.classList.add('hushed');
     }, document.body.classList.contains('scenes-open') ? HIDE_LIST_AFTER : HIDE_AFTER);
   }
 }

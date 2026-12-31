@@ -39,7 +39,12 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
   const { player, tracker, director } = o;
   let stop: (reason: unknown) => void;
   const stopped = new Promise<unknown>((resolve) => { stop = resolve; });
-  const stage = await Stage.create(canvas, { forceWebGL: o.forceWebGL, reducedMotion: o.reducedMotion, onLost: (reason) => stop(reason) });
+  const stage = await Stage.create(canvas, {
+    firstScene: director.scene, forceWebGL: o.forceWebGL, reducedMotion: o.reducedMotion, onLost: (reason) => stop(reason),
+  });
+  // Keep drawing the opening scene while the rest load. A manual pick stays queued in the director.
+  let ready = false;
+  stage.ready.then(() => { ready = true; }, (reason) => stop(reason));
   const governor = new QualityGovernor({ min: 0.45, max: 1 });
   let scale = 1;
   const fit = () => {
@@ -59,10 +64,9 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
     const ms = now - last;
     last = now;
     const music = tracker.update(player.heardTime, ms / 1000, player.songTime);
-    const change = player.playing || !director.auto ? director.update(music, ms / 1000) : null;
+    const change = ready && (player.playing || !director.auto) ? director.update(music, ms / 1000) : null;
     if (change) {
-      stage.setScene(change.scene, change.blend);
-      fade.start(change.palette, change.blend);
+      stage.setScene(change.scene, change.blend, () => fade.start(change.palette, change.blend));
       o.onScene(css(PALETTES[change.palette].stops[3]));
     }
     const stops = fade.advance(music.dt);
@@ -72,7 +76,7 @@ async function perform(canvas: HTMLCanvasElement, fade: PaletteFade, o: ShowOpti
 
     if (frames++ === 0) shownSince = performance.now();
     // Whatever may come next is built ahead of time, so the change to it does not stutter.
-    const missing = director.auto && frames % 12 === 0 ? director.upcoming.find((name) => !stage.isReady(name)) : undefined;
+    const missing = ready && director.auto && frames % 12 === 0 ? director.upcoming.find((name) => !stage.isReady(name)) : undefined;
     if (missing) {
       stage.prepare(missing, music);
       settling = 1000;

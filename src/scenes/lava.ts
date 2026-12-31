@@ -7,7 +7,7 @@ import { SWIRL2_ROUND, grain, swirl2 } from '../render/noise';
 import type { Node } from '../render/tsl';
 import { Notes } from './notes';
 import type { Scene, SceneFactory } from './scene';
-import { Block, SKIN, TANK, Wax, hotness, type Warmth } from './wax';
+import { Block, FloorHeat, SKIN, TANK, Wax, hotness, type Warmth } from './wax';
 
 const smooth = (x: number): number => x * x * (3 - 2 * x);
 
@@ -182,13 +182,8 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
   })() as Node;
   const quad = new QuadMesh(draw);
 
-  const warmth: Warmth = { heat: (x) => 0.36 + 0.75 * loud(Math.abs(x) * 12) + 0.25 * drive, kick: 0, boil: 0, pace: 1 };
-  /** How loud each pitch has been lately. Low notes heat the middle of the floor, high notes the ends. */
-  const across = new Float32Array(16);
-  const loud = (at: number): number => {
-    const i = Math.min(14, Math.floor(at));
-    return across[i] + (across[i + 1] - across[i]) * Math.min(1, at - i);
-  };
+  const floor = new FloorHeat();
+  const warmth: Warmth = { heat: (x) => 0.36 + 0.75 * floor.at(x) + 0.25 * drive, kick: 0, boil: 0, pace: 1 };
   /** What the singer has: one large blob that rides up and down on the tune, and a small one let go with each note. */
   const song = Array.from({ length: 6 }, () => ({ x: 0, y: -1, z: 0.34, r: 0, vx: 0 }));
   const notes = new Notes();
@@ -204,8 +199,7 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
-      const ease = 1 - Math.exp(-m.dt / 0.5);
-      for (let i = 0; i < across.length; i++) across[i] += (m.spectrum[i * 4] - across[i]) * ease;
+      floor.step(m.spectrum, m.dt);
       drive = m.intensity;
       warmth.kick = m.kick * (0.3 + 0.7 * m.intensity) * calm;
       warmth.boil = m.drop * calm;
@@ -215,10 +209,11 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // The pool swells where the floor is hottest, jumps a little with each kick, and throws up columns at a drop.
       const time = u.clock.now;
       // One after the other, and never quite in the same places.
-      const spouts = [-1.05, 0.12, 1.15].map((x, i) => [
-        x + 0.35 * Math.sin(time * 0.37 + i * 2.1),
-        1.45 * smooth(Math.min(1, Math.max(0, surge.value * 1.7 - 0.3))) * (1 - 0.22 * ((i * 2) % 3)) * calm,
-      ]);
+      const rise = 1.45 * smooth(Math.min(1, Math.max(0, surge.value * 1.7 - 0.3)));
+      const spouts = rise === 0 ? [] : [-1.05, 0.12, 1.15].map((x, i) => ({
+        at: x + 0.35 * Math.sin(time * 0.37 + i * 2.1),
+        tall: rise * (1 - 0.22 * ((i * 2) % 3)) * calm,
+      }));
       const [voice, ...beads] = song;
       const quick = 1 - Math.exp(-m.dt / 0.09);
       const loudness = Math.min(1, m.lead * 1.4);
@@ -242,13 +237,20 @@ export const createLava: SceneFactory = ({ uniforms: u, quality }): Scene => {
       burning.value += (wanted - burning.value) * (1 - Math.exp(-m.dt / 0.12));
       // A snare makes the pool stand up in small points.
       const crisp = 0.085 * m.snare * calm;
+      // The block visits the pool in rows. Each point in a row shares the same two waves.
+      let lastZ = NaN, shift = 0, ripple = 0;
       block.fill(wax, (x, z) => {
+        if (z !== lastZ) {
+          lastZ = z;
+          shift = 0.12 * Math.sin(z * 3 + time);
+          ripple = Math.cos(z * 17);
+        }
         const lean = 0.05 * Math.sin(x * 2.3 + time * 0.31) * Math.cos(z * 3 - time * 0.23 + x);
-        const hot = Math.max(0, hotness(x + 0.12 * Math.sin(z * 3 + time), wax.time));
+        const hot = Math.max(0, hotness(x + shift, wax.time));
         let thrown = 0;
-        for (const [at, tall] of spouts) thrown = Math.max(thrown, tall * Math.exp(-((x - at) ** 2 + z * z) / 0.045));
-        return 0.13 + lean + 0.1 * loud(Math.abs(x) * 6) + 0.1 * m.kick * calm * hot + thrown
-          + crisp * Math.sin(x * 21) * Math.cos(z * 17);
+        for (const { at, tall } of spouts) thrown = Math.max(thrown, tall * Math.exp(-((x - at) ** 2 + z * z) / 0.045));
+        return 0.13 + lean + 0.1 * floor.at(x / TANK.wide) + 0.1 * m.kick * calm * hot + thrown
+          + crisp * Math.sin(x * 21) * ripple;
       }, song);
       solid.needsUpdate = true;
 

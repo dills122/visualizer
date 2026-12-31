@@ -292,3 +292,16 @@ describe('files that cannot be trusted', () => {
     }
   });
 });
+
+test('text genre tags work in the same file formats as song titles', async () => {
+  expect(await read(id3(2, frame(2, 'TCO', text.latin('Rap'))), music)).toEqual({ genre: 'Rap' });
+  expect(await read(id3(4, frame(4, 'TCON', text.utf8('K-Pop'))), music)).toEqual({ genre: 'K-Pop' });
+  expect(await read(latin('fLaC'), flacBlock(4, comments('genre=Country'), true))).toEqual({ genre: 'Country' });
+  const opus = [bytes('OpusHead', new Uint8Array(11)), bytes('OpusTags', comments('GENRE=Techno')), music];
+  expect(await read(ogg(7, opus))).toEqual({ genre: 'Techno' });
+  const list = box('ilst', box('\xa9gen', box('data', big(1), big(0), utf8('Jazz'))));
+  const start = box('ftyp', latin('M4A '), big(0));
+  expect(await read(start, box('moov', box('udta', box('meta', big(0), list))))).toEqual({ genre: 'Jazz' });
+  const info = chunk('LIST', latin('INFO'), chunk('IGNR', latin('Metal\0')));
+  expect(await read(latin('RIFF'), little(4 + info.length), latin('WAVE'), info)).toEqual({ genre: 'Metal' });
+});

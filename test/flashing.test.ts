@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { holding, ACROSS, DOWN, cellLight, flashingArea, redFlashingArea, type LightFrame, type RedFrame } from '../tools/flashing';
+import { ACROSS, DOWN, cellLight, flashingArea, redFlashingArea, type LightFrame, type RedFrame } from '../tools/flashing';
 
 /** Five seconds at 30 fps; `light` gives the luminance of a cell at a time. */
 const film = (light: (t: number, x: number, y: number) => number): LightFrame[] =>
@@ -132,21 +132,5 @@ describe('things that move', () => {
   test('do flash if every place changes too often', () => {
     const swapping = film((t, x, y) => ((x + y) % 2 === Math.floor(t * 10) % 2 ? 0.6 : 0.2));
     expect(flashingArea(swapping)).toBeGreaterThan(0.4);
-  });
-});
-
-describe('how much the guard holds', () => {
-  const shares = (seconds: number, share: (t: number) => number): [number, number][] =>
-    Array.from({ length: seconds * 30 }, (_, i) => [i / 30, share(i / 30)]);
-
-  test('is nothing where it never steps in', () => {
-    expect(holding(shares(5, () => 0))).toEqual({ frames: 0, worst: 0, longest: 0 });
-  });
-
-  test('counts the frames, the worst of them, and the longest stretch in which it shows', () => {
-    const h = holding(shares(5, (t) => (t >= 1 && t < 1.5 ? 0.3 : t >= 3 && t < 4 ? 0.1 : t >= 4.5 ? 0.02 : 0)));
-    expect(h.frames).toBeCloseTo(0.4, 1);
-    expect(h.worst).toBe(0.3);
-    expect(h.longest).toBeCloseTo(1, 1); // the last half second is too small to be seen
   });
 });

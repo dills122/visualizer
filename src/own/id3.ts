@@ -1,9 +1,9 @@
 import { big, label, Pieces, type Span } from './pieces';
 import { Findings, MOST_TEXT, tidy, unknown, utf16, utf16big, utf8, type Tags } from './text';
 
-const FRAMES: Record<string, 'title' | 'artist' | 'band'> = {
-  TIT2: 'title', TPE1: 'artist', TPE2: 'band',
-  TT2: 'title', TP1: 'artist', TP2: 'band',
+const FRAMES: Record<string, keyof Tags | 'band'> = {
+  TIT2: 'title', TCON: 'genre', TPE1: 'artist', TPE2: 'band',
+  TT2: 'title', TCO: 'genre', TP1: 'artist', TP2: 'band',
 };
 const DECODERS = [unknown, utf16, utf16big, utf8];
 /** Tags changed as a whole have to be read as a whole. Without a large cover they are far smaller than this. */

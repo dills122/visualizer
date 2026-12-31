@@ -44,7 +44,7 @@ export const createDahlia: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const chance = fract(angle.mul(13.37));
 
   // Every petal that moves shows a bright tip against a dark base, so quick movement flickers.
-  const kick = u.heardSoftly(float(0.05), out.mul(0.95));
+  const kick = u.bassSoftly(out.mul(0.95));
   const voice = u.heardSoftly(chance.mul(0.7).add(0.2), out.mul(0.6));
   const swing = kick.mul(0.22);
 

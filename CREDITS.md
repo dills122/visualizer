@@ -1,5 +1,7 @@
 # Credits
 
+## Music
+
 Thank you to the artists who share this music.
 
 - **[Electric Exodus](https://opengameart.org/content/electric-exodus)** by FoxSynergy. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
@@ -19,6 +21,8 @@ Thank you to the artists who share this music.
 
 Changes: each track was converted to 160 kbps MP3 and its volume was adjusted. Licenses were read on the linked
 pages on 27 and 28 December 2026.
+
+## Visual inspiration
 
 The scenes were written for this project, on ideas other people worked out and shared:
 
@@ -70,9 +74,11 @@ The scenes were written for this project, on ideas other people worked out and s
   along threads after James Kajiya and Timothy Kay.
 - Plasma: the globe Nikola Tesla first lit, and Bill Parker later made.
 
+## Graphics and type
+
 Graphics: [three.js](https://github.com/mrdoob/three.js) by the three.js authors, MIT License.
 
 Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo) by The Archivo Project Authors, SIL Open Font License 1.1.
 
-Their licenses, and those of MilkDrop, Geiss and Advanced Visualization Studio, are printed in full at the end of
-the credits on the page. This project is not affiliated with any program, company or person named here.
+Their licenses, and those of MilkDrop, Geiss and Advanced Visualization Studio, are available in full under Licenses.
+This project is not affiliated with any program, company or person named here.

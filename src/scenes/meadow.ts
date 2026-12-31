@@ -79,7 +79,7 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const q = vec2(p.x.div(size).add(crossing.x), p.y.sub(HORIZON).div(size).add(0.42)).toVar();
       const highest = grow.add(1).mul(0.85).add(0.45);
       If(q.y.lessThan(highest), () => {
-        const heave = u.heardSoftly(0.06, age).toVar();
+        const heave = u.bassSoftly(age).toVar();
         const hill = (x: Node): Node => sin(x.mul(1.3).add(id.mul(2.1))).mul(0.09).add(sin(x.mul(2.9).add(id)).mul(0.045))
           .add(sin(x.mul(4).sub(time.mul(1.5)).add(id)).mul(heave).mul(0.035)).sub(square(x).mul(0.02));
 
@@ -94,7 +94,9 @@ export const createMeadow: SceneFactory = ({ uniforms: u, quality }): Scene => {
           const near = depth.div(0.26).clamp(0, 1.5).toVar();
           const lane = q.x.sub(crossing.y.mul(near)).div(near.mul(0.09).add(0.17)).toVar();
           If(abs(lane).lessThan(1.14), () => {
-            const paving = u.dye(floor(lane.add(1).mul(2.5)).mul(0.2)).mul(0.75).mul(u.heardSoftly(abs(lane).min(1).mul(0.6), age).mul(0.7).add(0.55));
+            // The middle stripe by our feet catches the kick before it rolls over the hills.
+            const stepLight = smoothstep(0.21, 0.16, abs(lane)).mul(smoothstep(1.6, 0.6, t)).mul(u.kick).mul(u.motion);
+            const paving = u.dye(floor(lane.add(1).mul(2.5)).mul(0.2)).mul(0.75).mul(u.heardSoftly(abs(lane).min(1).mul(0.6), age).mul(0.7).add(0.55).add(stepLight.mul(0.35)));
             ground.assign(mix(ground, outline, smoothstep(1.14, 1.08, abs(lane))));
             ground.assign(mix(ground, paving, smoothstep(1.01, 0.97, abs(lane))));
           });

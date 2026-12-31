@@ -169,10 +169,10 @@ const paint = (tone: number, turn: number, light: number, voice = 0): Paint => (
 
 /** How loud each group of pitches is. */
 export function loudness(spectrum: Float32Array): number[] {
-  const each = (spectrum.length - 4) / GROUPS;
+  const each = spectrum.length / GROUPS;
   return Array.from({ length: GROUPS }, (_, g) => {
     let [sum, most] = [0, 0];
-    const [from, to] = [Math.round(1 + g * each), Math.round(1 + (g + 1) * each)];
+    const [from, to] = [Math.round(g * each), Math.round((g + 1) * each)];
     for (let i = from; i < to; i++) { sum += spectrum[i]; most = Math.max(most, spectrum[i]); }
     return 0.5 * (sum / (to - from)) + 0.5 * most;
   });
@@ -275,6 +275,7 @@ export const PATTERNS: readonly Pattern[] = [
       return (k, h) => {
         const t = h.time;
         const spin = 0.32 * t + 0.8;
+        const snap = Math.abs(h.jolt);
         const turns = 1.87 + 0.19 * Math.sin(0.43 * t) * h.calm;
         const start = 0.062, end = 0.411;
         // Leave enough space for a fully raised column on the near edge.
@@ -360,7 +361,8 @@ export const PATTERNS: readonly Pattern[] = [
             const bright = 0.43 + 0.29 * level + 0.32 * (j / 10) + 0.14 * pulse + 0.24 * voice;
             light(j, 0.8 * Math.min(1, size - j), paint(colour + j * 0.014 + 0.22 * pulse * j / 10, -2.25 * arc + 0.08 * j, bright, voice));
           }
-          light(10 * peaks[i] + 0.42, 0.51, paint(1.14, 0, 0.62 + 0.58 * pulse, voice * 0.44), z + rise(peaks[i]));
+          // On the snare the peak lights spring one tick ahead, leaving the measured peaks intact.
+          light(10 * peaks[i] + 0.42 + snap, 0.51, paint(1.14, 0, 0.62 + 0.58 * pulse, voice * 0.44), z + rise(peaks[i]) + 0.008 * snap);
         }
       };
     },

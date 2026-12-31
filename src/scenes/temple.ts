@@ -81,7 +81,7 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const found = vec3(0).toVar();
     Loop(steps, () => {
       found.assign(map(eye.add(ray.mul(travelled)), travelled));
-      const beat = u.heardSoftly(0.05, travelled.div(PULSE));
+      const beat = u.bassSoftly(travelled.div(PULSE));
       haze.addAssign(square(beat).mul(0.0016).div(abs(found.x).add(0.012)).mul(exp(travelled.mul(-0.3))));
       If(found.x.lessThan(travelled.mul(0.0011).add(0.0003)).or(travelled.greaterThan(11)), () => { Break(); });
       travelled.addAssign(found.x.mul(0.8));
@@ -106,7 +106,9 @@ export const createTemple: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Heard over a third of a second more, since whole halls light up with it.
     const heavy = (pitch: Node): Node => [0, 0.12, 0.24, 0.36].map((later) => u.heardSoftly(pitch, age.add(later))).reduce((a, b) => a.add(b)).div(4);
     const voice = heavy(level.mul(0.75).add(0.05)).toVar();
-    c.addAssign(turnHue(u.palette(0.82), level.mul(1.4).sub(0.5)).mul(line).mul(square(voice).mul(1.5).add(0.2)));
+    // Only the nearby seams catch the attack. The haze takes the slower pulse down the hall.
+    const strike = u.kick.mul(u.motion).mul(smoothstep(2.5, 0.4, travelled)).mul(0.14);
+    c.addAssign(turnHue(u.palette(0.82), level.mul(1.4).sub(0.5)).mul(line).mul(square(voice).mul(1.5).add(0.2).add(strike)));
     // Panels in the great halls light up with the notes that passed them.
     const tile = floor(at.mul(TILES)).toVar();
     tile.z.assign(floor(mod(tile.z.add(0.5), ROUND * TILES))); // from the middle of a tile, so rounding cannot pick its neighbour

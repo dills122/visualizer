@@ -30,10 +30,12 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const fresh = uniform(1);
   const spin = uniform(0);
   const zoom = uniform(1);
+  const brokenZoom = uniform(1);
   /** The singer's halo: how wide, how strong, seconds since the last note, and how strong that was. */
   const halo = uniform(new Vector4(0.2, 0, 9, 0));
-  /** Seconds since the last crystal broke. */
+  /** Both kinds of departing crystal fade away. Only shattered ice flies apart. */
   const since = uniform(9);
+  const flightAge = uniform(9);
   /** How plainly the falling ones are seen. They copy a crystal once it is worth copying. */
   const shown = uniform(0);
 
@@ -56,11 +58,23 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // What touches ice holds on to its damp, so as far as the rest of the air can tell it is dry.
     const damp = around().reduce((sum: Node, c) => sum.add(c.r.mul(c.a.oneMinus())), float(0)).div(6);
     const free = here.r.mul(here.a.oneMinus()).toVar();
-    const next = free.add(damp.sub(free).mul(reach.mul(0.5))).add(here.r.add(feed).mul(here.a)).min(3).toVar();
+    // In hex coordinates, the largest distance is the ring, the smallest is the distance
+    // to the nearest spoke. Side branches leave a spoke at 60 degrees, on alternate long
+    // and short ribs. Only cells in contact with the crystal can collect the extra frost.
+    const p = uv().mul(cells).floor().toVar();
+    const q = p.sub(cells / 2);
+    const axes = abs(vec3(q, q.x.add(q.y))).div(cells).toVar();
+    const ring = max(axes.x, max(axes.y, axes.z));
+    const off = min(axes.x, min(axes.y, axes.z));
+    const root = ring.sub(off).mul(38).toVar();
+    const limb = floor(root.add(0.5));
+    const span = min(limb.mul(0.022), cos(limb.mul(Math.PI)).mul(0.018).add(0.053));
+    const rib = smoothstep(0.19, 0.04, abs(root.sub(limb))).mul(smoothstep(span.add(0.008), span, off));
+    const rime = rib.mul(tone.mul(0.04).add(0.061)).mul(smoothstep(1, 0.94, here.r));
+    const next = free.add(damp.sub(free).mul(reach.mul(0.5))).add(here.r.add(feed).add(rime).mul(here.a)).min(3).toVar();
     const froze = next.greaterThanEqual(1).and(here.r.lessThan(1));
     const kept = select(froze, vec2(tone, u.level), here.gb).toVar();
     // The air at the edge of the grid never runs dry.
-    const p = uv().mul(cells).floor().toVar();
     const border = step(p.x.min(p.y), 0.5).max(step(cells - 1.5, p.x.max(p.y)));
     const seed = step(length(uv().mul(cells).sub(cells / 2 + 0.5)), 0.6);
     return vec4(mix(vec3(mix(next, float(DAMP), border), kept), vec3(mix(float(DAMP), float(1.4), seed), tone, 0.5), start), 1);
@@ -86,7 +100,7 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** From a place on the crystal to a place on its grid. */
   const grid = (p: Node): Node => vec2(p.x.sub(p.y.div(Math.sqrt(3))), p.y.mul(2 / Math.sqrt(3))).mul(0.475).add(0.5);
 
-  const pieces = shards(high ? 15 : 11);
+  const pieces = shards(high ? 21 : 15);
   const geometry = new BufferGeometry();
   const flat = (f: (p: (typeof pieces)[number], i: number) => number[]) => pieces.flatMap((p) => [0, 1, 2].flatMap((i) => f(p, i)));
   geometry.setAttribute('position', new Float32BufferAttribute(flat((p, i) => [...p.corners[i], 0]), 3));
@@ -99,7 +113,9 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const luck = middle.z;
     // Only when it really breaks do its edges catch the light: at every snare that would flash.
     const apart = shatters ? smoothstep(0, 0.05, age) : float(0);
-    const turnBy = age.mul(luck.sub(0.5)).mul(7);
+    // A fracture travels from the seed outwards. Debris keeps a little of the crystal's spin.
+    const flight = shatters ? age.sub(length(middle.xy).mul(0.22)).max(0) : age;
+    const turnBy = flight.mul(luck.sub(0.5)).mul(9);
     const roll = (v: Node, a: Node): Node => vec2(v.x.mul(cos(a)).sub(v.y.mul(sin(a))), v.x.mul(sin(a)).add(v.y.mul(cos(a))));
     const place = Fn(() => {
       const local = positionGeometry.xy.sub(middle.xy);
@@ -108,10 +124,11 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const l = roll(local, axis).toVar();
       const tip = vec3(roll(vec2(l.x, l.y.mul(cos(turnBy))), axis.negate()), l.y.mul(sin(turnBy))).toVar();
       const r = length(middle.xy).toVar();
-      const out = middle.xy.div(max(r, 0.02)).mul(fract(luck.mul(17)).mul(0.9).add(0.35)).mul(float(1).sub(exp(age.mul(-1.3)))).mul(0.95);
-      const p = vec3(middle.xy.add(out), 0).add(tip).toVar();
+      const impulse = float(1).sub(exp(flight.mul(-1.7)));
+      const out = middle.xy.div(max(r, 0.02)).mul(fract(luck.mul(17)).mul(1.06).add(0.19)).mul(impulse);
+      const p = vec3(roll(middle.xy.add(out), flight.mul(luck.mul(0.32).add(0.18))), 0).add(tip).toVar();
       const lie = roll(p.xy, spin).toVar();
-      const near = p.z.add(fract(luck.mul(31)).sub(0.25).mul(age).mul(0.75)).toVar();
+      const near = p.z.add(fract(luck.mul(31)).sub(0.25).mul(flight).mul(0.75)).toVar();
       // The whole crystal rocks a little, so that light runs over its faces.
       near.addAssign(lie.x.mul(sin(u.clock.angle(0.33))).mul(0.16).add(lie.y.mul(cos(u.clock.angle(0.27))).mul(0.16)));
       const seen = lie.mul(size).div(near.mul(-0.55).add(1).max(0.18));
@@ -142,6 +159,11 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       // Clear ice shows the lights behind it from somewhere else, each colour from a slightly different place.
       const aside = n.xy.add(own.sub(0.5).mul(apart)).toVar();
       const through = night(p.add(aside.mul(0.7)), float(1.2)).mul(steep.mul(1.2).add(0.2)).toVar();
+      // Split the rim into colours along the local normal. Reuse the bevel samples for the red
+      // and blue edges so the separation follows fine branches as well as broken faces.
+      const prism = dot(slope, vec2(cos(spin), sin(spin))).mul(2.4).clamp(-1, 1).toVar();
+      const glass = vec3(prism.max(0), steep.mul(0.38), prism.negate().max(0));
+      through.addAssign(glass.mul(u.heardSoftly(0.72, r.mul(0.32)).add(0.65)).mul(apart.mul(0.5).add(0.82)));
       // Ice between crossed polarisers: its thickness turns into bands of colour that follow every ridge.
       const thick = read(0, 0).sub(0.88).add(read(3, 0).add(read(-3, 0)).add(read(0, 3)).add(read(0, -3)).sub(0.88 * 4).mul(0.35)).toVar();
       const band = turnHue(cycle(u, thick.mul(0.42).add(r.mul(0.55)).sub(u.flow.turns(0.035)).add(own.mul(apart).mul(0.4))), thick.mul(0.5).sub(0.45)).toVar();
@@ -158,8 +180,8 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       body.addAssign(mix(vec3(0.7), u.palette(0.95), 0.6).mul(edge).mul(0.8));
       // Broken edges catch the light.
       const border = min(corner.x, min(corner.y, corner.z));
-      body.addAssign(mix(vec3(1), cycle(u, own.mul(3)), 0.5).mul(exp(border.mul(-34))).mul(apart).mul(1.1));
-      const gone = smoothstep(3.4, 1.2, age);
+      body.addAssign(mix(vec3(1), cycle(u, own.mul(3)), 0.5).mul(exp(border.mul(-24))).mul(apart).mul(1.7));
+      const gone = smoothstep(3.1, 0.85, shatters ? since : age).mul(apart.mul(-0.28).add(1));
       const glare = facing.abs().oneMinus().mul(apart).mul(0.8);
       return vec4(body.add(u.palette(0.95).mul(glare)), solid.mul(0.9).mul(gone));
     })() as Node;
@@ -174,7 +196,7 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** Whole. Not a plain number: a shader compiler may work those out by rules of its own. */
   const whole = uniform(0);
   const now = crystal(ice.picture, whole, zoom, false);
-  const old = crystal(brokenPicture, since, zoom, true);
+  const old = crystal(brokenPicture, flightAge, brokenZoom, true);
   // Others like it, further off or nearer, falling and turning over.
   const few = high ? 26 : 16;
   const flakes = new NodeMaterial();
@@ -214,6 +236,30 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const storm = new Graph();
   storm.add(fallen);
 
+  // Ice dust shears off the six arms. Fine grains travel furthest and fade first.
+  const dust = new NodeMaterial();
+  dust.transparent = true;
+  dust.blending = AdditiveBlending;
+  dust.depthTest = dust.depthWrite = false;
+  const grain = luck(13);
+  const life = grain.mul(1.8).add(1.55);
+  dust.vertexNode = Fn(() => {
+    const t = since.div(life).min(1);
+    const angle = floor(luck(11).mul(6)).mul(Math.PI / 3).add(spin)
+      .add(luck(12).sub(0.5).mul(t.mul(2.6).add(0.2))).add(t.mul(0.75));
+    const radius = luck(14).mul(0.29).add(float(1).sub(exp(t.mul(-4))).mul(luck(15).mul(0.62).add(0.27)));
+    const centre = vec2(cos(angle), sin(angle)).mul(radius).mul(brokenZoom).sub(vec2(0, square(t).mul(0.58)));
+    const size = pow(grain, 6).mul(0.009).add(0.0035);
+    return vec4(centre.add(positionGeometry.xy.mul(size)).mul(vec2(float(2).div(u.aspect), 2)), 0, 1);
+  })();
+  const spark = varying(mix(u.palette(0.57), u.palette(1), grain).mul(smoothstep(0, 0.16, since)).mul(smoothstep(1, 0.2, since.div(life))));
+  const star = abs(spread);
+  dust.fragmentNode = vec4(spark.mul(exp(star.x.mul(star.y).mul(-54))).mul(smoothstep(1, 0, length(star))), 1);
+  const powder = new Mesh(card, dust);
+  (powder as unknown as { count: number }).count = high ? 1350 : 650;
+  powder.frustumCulled = false;
+  storm.add(powder);
+
   const keep = new NodeMaterial();
   keep.fragmentNode = vec4(ice.picture.sample(uv()).rgb, 1);
   const keepQuad = new QuadMesh(keep);
@@ -232,7 +278,14 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // Sharp and warm on the inside, soft and blue without, as in the sky.
     const ring = exp(square(off.div(thin)).negate()).add(exp(off.max(0).mul(-24)).mul(smoothstep(-0.01, 0.004, off)).mul(0.36)).mul(halo.y);
     const hue = turnHue(u.palette(0.8), off.mul(16).clamp(-0.6, 1.4).add(1.3));
-    now.addAssign(hue.mul(ring).mul(0.8));
+    // Six faint shafts behind the ridges, with the singer's halo visible between them.
+    const ray = p.div(r.max(0.001));
+    const along = abs(ray.x.mul(cos(spin)).add(ray.y.mul(sin(spin))));
+    const across = abs(ray.y.mul(cos(spin)).sub(ray.x.mul(sin(spin))));
+    const shaft = max(along, along.mul(0.5).add(across.mul(Math.sqrt(3) / 2)));
+    const rays = pow(shaft.min(1), 72).mul(exp(r.mul(-4.8))).mul(halo.y.mul(0.46).add(0.22));
+    now.addAssign(u.palette(0.68).mul(rays));
+    now.addAssign(hue.mul(ring).mul(0.34));
     const gone = halo.x.add(halo.z.mul(0.42));
     now.addAssign(turnHue(u.palette(0.8), 1.9).mul(exp(square(r.sub(gone).div(0.008)).negate())).mul(exp(halo.z.mul(-3.6))).mul(halo.w).mul(0.45));
     const sun = length(vec2(abs(p.x).sub(halo.x), p.y)).toVar();
@@ -245,26 +298,31 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
   let growth = new Growth(cells * 2.6);
   let first = true;
   let copied = false;
+  let thawing = false;
   let early = cells;
 
   return {
     name: 'frost',
+    exit: { kind: 'crystal', get angle() { return spin.value; } },
     get output(): Texture { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = u.motion.value;
-      const { steps, broke } = growth.step(m.dt, m);
+      const { steps, broke, thawed } = growth.step(m.dt, m);
       since.value = Math.min(9, since.value + m.dt * (0.4 + 0.6 * calm));
       const worth = !copied && growth.grown > cells * 1.1;
-      if (broke || worth) {
+      if (broke || thawed || worth) {
         renderer.setRenderTarget(broken);
         keepQuad.render(renderer);
         renderer.setRenderTarget(null);
         copied = true;
       }
-      if (broke) {
+      if (broke || thawed) {
+        thawing = thawed;
         since.value = 0;
+        brokenZoom.value = zoom.value;
         start.value = 1;
       }
+      flightAge.value = thawing ? 0 : since.value;
       shown.value = Math.min(1, shown.value + (copied ? m.dt / 3 : 0));
       // What the ring now freezing will remember: the loudest pitch, and how loud.
       let loudest = 0;
@@ -282,14 +340,18 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
         start.value = 0;
       }
       spin.value = (spin.value + m.dt * (0.04 + 0.1 * m.intensity) * calm) % (Math.PI * 2);
-      const wanted = 0.68 + 0.16 * Math.sin(u.clock.now * 0.11) + 0.05 * m.beatPulse * calm;
-      zoom.value += (wanted - zoom.value) * (1 - Math.exp(-m.dt / 0.15));
+      // Pull back as the arms lengthen. Keep the departing shards at their original scale.
+      const grown = Math.min(1, growth.grown / (cells * 2.6));
+      const wanted = (0.9 - 0.34 * grown + 0.04 * m.beatPulse * calm) * Math.min(1, u.aspect.value);
+      zoom.value += (wanted - zoom.value) * (first ? 1 : 1 - Math.exp(-m.dt / 0.22));
       notes.hear(m);
       const h = halo.value as Vector4;
       const quick = 1 - Math.exp(-m.dt / 0.16);
       h.set(h.x + (0.13 + 0.33 * m.pitch - h.x) * quick, h.y + (Math.min(1, m.lead * 1.4) - h.y) * quick, notes.ago, notes.strength * calm);
       // A snare cracks the crystal: its pieces start apart by a hair, and close again.
       whole.value = 0.038 * m.snare * calm;
+      powder.visible = !thawing && since.value < 3.35;
+      old.graph.visible = first || since.value < 3.1; // compile it on entry, before the first break
       raw.advance(renderer, () => {
         backQuad.render(renderer);
         const clear = renderer.autoClear;
@@ -299,13 +361,14 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
         renderer.render(old.graph, camera);
         renderer.autoClear = clear;
       });
-      fresh.value = first ? 1 : afterglow(m.dt, 0.04);
+      fresh.value = first ? 1 : afterglow(m.dt, since.value < 2.5 ? 0.024 : 0.04);
       first = false;
       canvas.advance(renderer, () => showQuad.render(renderer));
     },
     restart() {
       first = true;
       copied = false;
+      thawing = false;
       early = cells;
       shown.value = 0;
       start.value = 1;
@@ -320,7 +383,7 @@ export const createFrost: SceneFactory = ({ uniforms: u, quality }): Scene => {
       broken.setSize(cells, cells);
     },
     dispose() {
-      for (const t of [ice, broken, canvas, raw, geometry, touch, grow, back, keep, show, flakes, card, now.material, old.material]) t.dispose();
+      for (const t of [ice, broken, canvas, raw, geometry, touch, grow, back, keep, show, flakes, dust, card, now.material, old.material]) t.dispose();
     },
   };
 };

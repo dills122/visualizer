@@ -9,10 +9,10 @@ import { heightAt, held } from '../render/voice';
 import type { Node } from '../render/tsl';
 import { fieldLines, type Pole } from './field';
 import { Snares } from './drums';
+import { POLES, poleLevel } from './motes';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
 
-const POLES = 7;
 const REACH = 7;
 /** Every other magnet sends lines out, and the rest take them in. */
 const SOURCES = Math.ceil(POLES / 2);
@@ -160,7 +160,7 @@ export const createDust: SceneFactory = ({ uniforms: u, quality }): Scene => {
     width: (t, line) => float(0.0062).div(max(onScreen(t, line).z, 0.3)),
     light: (t, line) => {
       const source = floor(line.div(lines / SOURCES));
-      const pitch = source.mul(2).add(0.6).div(POLES).mul(0.8);
+      const pitch = line.div(lines - 1);
       const pulse = u.heard(pitch, t.mul(RUN));
       const w = onScreen(t, line).z;
       return turnHue(cycle(u, source.mul(0.23).add(t.mul(0.3)).add(u.flow.turns(0.02))), source.sub(1.5).mul(0.35))
@@ -194,7 +194,7 @@ export const createDust: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const t = m.flow * 0.45;
       const placed: Pole[] = [];
       for (let i = 0; i < POLES; i++) {
-        const heard = m.spectrum[Math.round(((i + 0.3) / POLES) * 50)];
+        const heard = poleLevel(m.spectrum, i, POLES);
         const r = (0.75 + 0.2 * i) * (1 + 0.5 * m.drop);
         const pole: Pole = [
           Math.sin(t * (1.1 - i * 0.09) + i * 2.4) * r * 1.25,

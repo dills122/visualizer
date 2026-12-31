@@ -6,11 +6,9 @@ import type { Node } from '../render/tsl';
 import { gold } from '../render/voice';
 import { Bath, DROP, OPS, comb, drop, place, swirl, wave, type Op } from './marbling';
 import { Snares } from './drums';
+import { PaintRhythm } from './paint';
 import type { Scene, SceneFactory } from './scene';
 import { Notes, heightOf } from './singer';
-
-/** Seconds from one fall of paint to the next, at the least. */
-const LEAST = 0.6;
 
 /** The paint a voice pours: no other drop has it. */
 const GOLD = -1;
@@ -128,10 +126,8 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
   /** The drop being sung, and how long it has been. */
   let song: Op | null = null;
   let sung = 0;
-  let beat = -1;
+  const paint = new PaintRhythm(0.6);
   let lastPhrase = -1;
-  let owed = 0;
-  let since = 0;
   let falls = 0;
   let wander = 0;
   let frame = 0;
@@ -155,7 +151,6 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   function onBeat(m: MusicState, calm: number): void {
     falls++;
-    since = 0;
     const [x, y] = somewhere(falls);
     const big = 0.075 + 0.075 * m.bass + 0.03 * m.intensity;
     const colour = falls + Math.floor(falls / 5);
@@ -179,22 +174,9 @@ export const createMarble: SceneFactory = ({ uniforms: u, quality }): Scene => {
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.35 + 0.65 * u.motion.value;
       bath ??= new Bath(Math.max(1, u.aspect.value), Math.abs(m.phrase) % 17);
-      if (beat < 0) beat = m.beatCount;
-      since += m.dt;
-      // At fast tempos every second beat is enough: the sheet is all colour, and must not churn.
-      if (m.beatCount !== beat && since > LEAST) {
-        beat = m.beatCount;
-        owed = 0;
-        onBeat(m, calm);
-      }
-      // Without a beat paint still falls, slowly, and faster for louder playing.
-      owed += m.dt * (m.locked ? 0 : 0.35 + 1.1 * m.level) * calm;
-      if (owed >= 1) {
-        owed = 0;
-        onBeat(m, calm);
-      }
+      if (paint.strikes(m, calm)) onBeat(m, calm);
       // Fine spray for the hats.
-      if (m.hat > 0.75 && !hit && since > 0.25 && since < 0.4) {
+      if (m.hat > 0.75 && !hit && paint.since > 0.25 && paint.since < 0.4) {
         falls += 0.5;
         const [x, y] = somewhere(falls * 3.7 + 0.31);
         start(drop(x, y, 0.025 + 0.03 * m.high, falls * 2), 0.25);

@@ -120,7 +120,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const bend = churn(p, float(2), [[52, 31, 0.5], [-38, 77, 0.42], [101, -44, 0.3], [60, 125, 0.22]]).mul(0.1).toVar();
     const big = plates(p.add(bend), 1, grind);
     // Heat runs outward through the cracks with the bass, from in front of the eye.
-    const pulse = u.heardSoftly(0.05, away.mul(0.16)).toVar();
+    const pulse = u.bassSoftly(away.mul(0.16)).toVar();
     const wave = exp(square(away.sub(front).div(0.9)).negate()).mul(shatter).toVar();
     const wide = churn(p, grind.mul(0.35), [[9, 5, 0.5], [-6, 13, 0.4], [17, -8, 0.3]]).x.mul(0.05).add(0.05).add(pulse.mul(0.05)).add(shatter.mul(0.035)).max(0.012).toVar();
     const gap = big.edge.sub(wide).toVar();
@@ -136,7 +136,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
     const heave = wave.mul(big.luck.y.mul(0.35).add(small.luck.y.mul(0.2)).add(0.08)).add(shatter.mul(small.luck.x.sub(0.3)).mul(0.2))
       // A snare makes loose stones hop, each by itself, while the plates lie still.
       .add(smoothstep(0.42, 0.5, small.luck.x).mul(u.snare).mul(u.motion).mul(small.luck.y.mul(0.32).add(0.14)));
-    const bob = sin(grind.mul(1.7).add(big.luck.x.mul(20))).mul(0.03).add(u.heardSoftly(0.05, away.mul(0.16).add(0.05)).mul(0.06));
+    const bob = sin(grind.mul(1.7).add(big.luck.x.mul(20))).mul(0.03).add(u.bassSoftly(away.mul(0.16).add(0.05)).mul(0.06));
     const crust = big.luck.y.mul(0.13).add(0.13).add(tilt).add(rough.mul(0.05)).add(ropes).add(heave).add(bob).max(0.03).toVar();
     // Edges are pushed up where plates have ground together.
     crust.addAssign(exp(gap.max(0).mul(-13)).mul(0.07));
@@ -164,7 +164,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
     // Smoke over the lake, lit from below.
     const drift = swirl2(vec2(ray.x.mul(2.2), ray.y.mul(4.5)), u.clock.hand(0.06, SWIRL2_ROUND)).x;
-    const glow = u.heardSoftly(0.06, 0.5).mul(0.5).add(0.3).add(shatter.mul(0.25)).toVar();
+    const glow = u.bassSoftly(0.5).mul(0.5).add(0.3).add(shatter.mul(0.25)).toVar();
     const sky = u.palette(exp(abs(ray.y).mul(-2.4)).mul(0.3).add(0.05).add(drift.mul(0.09))).mul(exp(ray.y.max(0).mul(-2.2)).mul(0.75)).mul(glow).toVar();
     const colour = vec3(sky).toVar();
     const haze = float(0).toVar();
@@ -190,7 +190,7 @@ export const createMagma: SceneFactory = ({ uniforms: u, quality }): Scene => {
         const hz = ground(place.add(vec2(0, e))).x.sub(ground(place.sub(vec2(0, e))).x);
         const n = normalize(vec3(hx.negate(), e.mul(2), hz)).toVar();
         const away = length(place.sub(vec2(0, 4.3)));
-        const pulse = u.heardSoftly(0.05, away.mul(0.16)).toVar();
+        const pulse = u.bassSoftly(away.mul(0.16)).toVar();
 
         // Crust: nearly black, glassy where it bends, lit by the cracks beside it and faintly by the sky.
         const w = place.mul(vec2(1, -1)).add(over).toVar();

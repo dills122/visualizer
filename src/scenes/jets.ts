@@ -36,6 +36,29 @@ const BURST = 1.7;
 /** Seconds over which a ring gets used to how loud its part of the sound is. */
 const USED = 5;
 
+/** A drop opens one set of nozzles. Keep their pressure and bearing fixed until the spray
+ * has landed, even as the track changes underneath it. The camera follows the flight. */
+export class Eruption {
+  age = 9;
+  power = 0;
+  angle = 0;
+  lift = 0;
+  private lastDrop = 0;
+
+  step(m: Pick<MusicState, 'dt' | 'drop' | 'bass' | 'kick'>, bearing: number): void {
+    if (m.drop > this.lastDrop + 0.3) {
+      this.age = 0;
+      this.power = Math.min(1, 0.35 + 0.5 * m.bass + 0.35 * m.kick);
+      this.angle = bearing;
+    } else {
+      this.age = Math.min(9, this.age + m.dt);
+    }
+    this.lastDrop = m.drop;
+    const rising = this.age < 2;
+    this.lift += ((rising ? 1 : 0) - this.lift) * (1 - Math.exp(-m.dt / (rising ? 0.42 : 0.95)));
+  }
+}
+
 /** How hard the water is pushed into each ring. Loud is what is louder than of late, so that a quiet song dances too. */
 export class Pressure {
   /** The speed at which water leaves each ring. */
@@ -50,7 +73,13 @@ export class Pressure {
       this.usual[ring] += (loud - this.usual[ring]) * (1 - Math.exp(-m.dt / USED));
       const against = loud / (this.usual[ring] * 1.9 + 0.06);
       const kick = ring < 2 ? m.kick * (0.55 - 0.25 * ring) : 0;
-      const wanted = Math.min(1.15, against ** 1.9 + kick) * (0.6 + 0.4 * m.intensity);
+      // Treble gives the rim a little extra lift without raising its usual pressure or moving the centre.
+      let rim = 0;
+      if (ring === RINGS.length - 1) {
+        for (let i = to; i < m.spectrum.length; i++) rim += m.spectrum[i];
+        rim *= 0.32 / (m.spectrum.length - to);
+      }
+      const wanted = Math.min(1.15, against ** 1.9 + kick + rim) * (0.6 + 0.4 * m.intensity);
       const now = this.open[ring];
       this.open[ring] = now + (wanted - now) * (1 - Math.exp(-m.dt / (wanted > now ? 0.022 : 0.16)));
       // At a drop the middle takes nearly all of it, for the first second or so.

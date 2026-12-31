@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Director, type Change, type Listing } from '../src/director';
+import { SCENES as library } from '../src/scenes';
 import type { MusicState } from '../src/music/tracker';
 
 const SCENES: Listing[] = [
@@ -163,5 +164,78 @@ describe('director', () => {
     const director = new Director(MANY);
     expect(director.beside(1)).toBe('s1');
     expect(director.beside(-1)).toBe('s17');
+  });
+});
+
+describe('scenes that finish their own drop', () => {
+  const frame = (beat: number, changes: Partial<MusicState> = {}): MusicState => ({
+    ...music(beat), beatCount: beat, beatPhase: 0, beatPulse: 1, kick: 0, snare: 0, ...changes,
+  });
+  const start = (name = 'swarm') => new Director([
+    library.find((s) => s.name === name)!,
+    { name: 'silk', group: 'a', calm: true },
+    { name: 'range', group: 'b' },
+  ], dice(1));
+
+  test.each(['swarm', 'frost', 'cascade'])('%s keeps its scene and palette through the drop, then takes a beat', (name) => {
+    const d = start(name);
+    const ready = d.upcoming;
+    expect(d.update(frame(64, { drop: 1 }), 25)).toBeNull();
+    expect(d.update(frame(65), 0.5)).toBeNull();
+    expect(d.update(frame(71), 3.4)).toBeNull();
+    expect(d.update(frame(71, { beatPhase: 0.8, kick: 1 }), 0.2)).toBeNull();
+    expect(d.scene).toBe(name);
+    expect(d.upcoming).toEqual(ready);
+    expect(d.update(frame(72), 0.1)).toEqual({ scene: 'range', blend: 0.4, palette: 1 });
+    expect(d.update(frame(73, { drop: 1 }), 0.5)).toBeNull();
+  });
+
+  test('a drop without a grid waits for a fresh drum hit, even across the drift deadline', () => {
+    const d = start();
+    const free = (kick: number, snare = 0) => frame(0, { locked: false, kick, snare });
+    expect(d.update({ ...free(1), drop: 1 }, 44)).toBeNull();
+    expect(d.update(free(0.9), 3.95)).toBeNull();
+    expect(d.update(free(0.6), 0.1)).toBeNull();
+    expect(d.update(free(0.4, 0.8), 0.2)?.scene).toBe('range');
+  });
+
+  test('a silent or stalled ending lets the pending change expire', () => {
+    const d = start();
+    d.update(frame(0, { drop: 1 }), 10);
+    expect(d.update(frame(12), 6)).toBeNull();
+    expect(d.update(frame(13), 0.5)).toBeNull();
+    expect(d.scene).toBe('swarm');
+    expect(d.update(frame(32), 10)?.blend).toBe(4);
+  });
+
+  test('manual selection interrupts the hold without spending an extra palette', () => {
+    const d = start();
+    d.update(frame(0, { drop: 1 }), 10);
+    d.auto = false;
+    d.choose('silk');
+    expect(d.update(frame(1), 0.2)).toEqual({ scene: 'silk', blend: 1.2, palette: 1 });
+    d.auto = true;
+    expect(d.update(frame(8), 4)).toBeNull();
+  });
+
+  test('turning Auto off and back on between frames cancels the hold', () => {
+    const d = start();
+    d.update(frame(0, { drop: 1 }), 10);
+    d.auto = false;
+    d.auto = true;
+    expect(d.update(frame(8), 4.1)).toBeNull();
+    expect(d.scene).toBe('swarm');
+  });
+
+  test('a new track or a seek discards the old cue', () => {
+    const d = start();
+    d.update(frame(0, { drop: 1 }), 10);
+    d.cancelDrop();
+    expect(d.update(frame(8), 4.1)).toBeNull();
+    expect(d.scene).toBe('swarm');
+  });
+
+  test('other scenes retain their quick change on a drop', () => {
+    expect(start('ink').update(frame(64, { drop: 1 }), 25)?.blend).toBe(0.4);
   });
 });

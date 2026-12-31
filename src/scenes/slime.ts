@@ -77,7 +77,7 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
     // A drop hurls everything out from the middle; it comes to rest, and starts to look for the others.
     const out = p.sub(flat().mul(0.5)).toVar();
     const hurl = blast.mul(luck(6).mul(3.2).add(0.1));
-    facing.assign(select(blast.greaterThan(0.5), atan(out.y, out.x).add(luck(7).sub(0.5).mul(0.9)), facing));
+    facing.assign(select(blast.greaterThan(0), atan(out.y, out.x).add(luck(7).sub(0.5).mul(0.9)), facing));
     thrown.assign(max(thrown.mul(exp(u.dt.mul(-2.6))), hurl));
     const pace = u.intensity.mul(0.11).add(u.bass.mul(0.08)).add(0.075).mul(u.motion).add(thrown);
     p.addAssign(vec2(cos(facing), sin(facing)).mul(pace).mul(u.dt));
@@ -212,8 +212,10 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const wanted = HABITS[((now % HABITS.length) + HABITS.length) % HABITS.length];
       const ease = 1 - Math.exp(-m.dt / 1.2);
       habit.value.fromArray(habit.value.toArray().map((v: number, i: number) => v + (wanted[i] - v) * ease));
-      blast.value = m.drop > lastDrop + 0.3 && calm === 1 ? 1 : 0;
-      front.value = m.drop > lastDrop + 0.3 ? 0 : Math.min(9, front.value + m.dt * 1.1);
+      // Stop throwing cells immediately. On the way back, ease the force in with the rest of the motion.
+      const dropped = m.drop > lastDrop + 0.3;
+      blast.value = dropped && !u.reducedMotion ? calm : 0;
+      front.value = dropped ? 0 : Math.min(9, front.value + m.dt * 1.1);
       lastDrop = m.drop;
       food.value.z *= Math.exp(-m.dt / 0.5);
       if (m.kick > lastKick + 0.25 && food.value.z < 0.35) {
@@ -262,6 +264,8 @@ export const createSlime: SceneFactory = ({ uniforms: u, quality }): Scene => {
     },
     dispose() {
       for (const t of [trail, canvas, mesh.geometry, dots, dry, show]) t.dispose();
+      crawl.dispose();
+      cells.value.dispose();
     },
   };
 };

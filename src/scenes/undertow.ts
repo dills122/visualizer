@@ -267,6 +267,7 @@ export const createUndertow = ({ uniforms: u, quality }: SceneContext, fixed: Fi
   let charted = false;
   let begun = false;
   let dropped = 0;
+  let phrase: number | null = null;
 
   const chartFlow = (renderer: WebGPURenderer, map: RenderTarget, flow: number) => {
     which.value = flow;
@@ -281,12 +282,15 @@ export const createUndertow = ({ uniforms: u, quality }: SceneContext, fixed: Fi
     update(m: MusicState, renderer: WebGPURenderer) {
       const calm = 0.4 + 0.6 * u.motion.value;
       const { flows, shapes, tables, guests } = going ??= rotas(Math.floor(m.time) * 4);
+      // Each clock sets a minimum hold. Once it expires, wait for a phrase if we can hear one.
+      const cue = !m.locked || m.bpm <= 0 || (phrase !== null && m.phrase > phrase);
+      phrase = m.phrase;
       if (m.drop > dropped + 0.3) {
-        flows.hurry(1);
+        if (flows.hurry(1)) charted = false;
         tables.hurry(1.2);
       }
       dropped = m.drop;
-      const changed = flows.move(m.dt) || !charted;
+      const changed = flows.move(m.dt, cue) || !charted;
       const [before, after] = fixed.flow === undefined ? [flows.from, flows.to] : [fixed.flow, fixed.flow];
       if (changed) {
         chartFlow(renderer, maps[0], before);
@@ -300,9 +304,9 @@ export const createUndertow = ({ uniforms: u, quality }: SceneContext, fixed: Fi
       lasts.value = between(old.lasts, now.lasts) * 1.25;
       inward.value = between(Number(old.inward), Number(now.inward));
 
-      shapes.move(m.dt);
+      shapes.move(m.dt, cue);
       [shapeFrom.value, shapeTo.value, shapeShare.value] = fixed.shape === undefined ? [shapes.from, shapes.to, shapes.share] : [fixed.shape, fixed.shape, 1];
-      tables.move(m.dt);
+      tables.move(m.dt, cue);
       [tableFrom.value, tableTo.value, tableShare.value] = fixed.table === undefined ? [tables.from, tables.to, tables.share] : [fixed.table, fixed.table, 1];
       guests.move(m.dt);
       // One guest leaves before the next comes. Past the end of the list is nobody.
@@ -339,6 +343,8 @@ export const createUndertow = ({ uniforms: u, quality }: SceneContext, fixed: Fi
     },
     restart() {
       going = null;
+      phrase = null;
+      dropped = 0;
       begun = charted = false;
     },
     resize(w: number, h: number) {

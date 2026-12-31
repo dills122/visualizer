@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { ARM, LEG, MOVES, Puppet, type Cue } from '../src/scenes/puppet';
 
-const quiet: Cue = { dt: 1 / 60, bpm: 0, beatPhase: 0, locked: false, kicked: false, clapped: false, dropped: false, bass: 0, high: 0, sings: 0, struck: 0, height: 0, level: 0.3, intensity: 0.2, move: 0, calm: 1 };
+const quiet: Cue = { dt: 1 / 60, bpm: 0, beatPhase: 0, locked: false, kick: 0, clap: 0, dropped: false, bass: 0, high: 0, sings: 0, struck: 0, height: 0, level: 0.3, intensity: 0.2, move: 0, calm: 1 };
 const play = (p: Puppet, seconds: number, cue: Partial<Cue> = {}, each: (t: number) => void = () => {}): void => {
   const { dt } = { ...quiet, ...cue };
   for (let t = 0; t < seconds; t += dt) {
     const beats = cue.bpm ? (t * cue.bpm) / 60 : 0;
-    p.update({ ...quiet, ...cue, beatPhase: beats % 1, kicked: !!cue.bpm && beats % 1 < (dt * cue.bpm) / 60 });
+    p.update({ ...quiet, ...cue, beatPhase: beats % 1, kick: cue.bpm && beats % 1 < (dt * cue.bpm) / 60 ? 1 : 0 });
     each(t);
   }
 };
@@ -49,7 +49,7 @@ describe('the puppet', () => {
     const p = new Puppet(1);
     play(p, 3, dance);
     const apart = far(p.hands[0], p.hands[1]);
-    p.update({ ...quiet, ...dance, clapped: true });
+    p.update({ ...quiet, ...dance, clap: 1 });
     let nearest = apart;
     play(p, 0.25, dance, () => { nearest = Math.min(nearest, far(p.hands[0], p.hands[1])); });
     expect(nearest).toBeLessThan(0.06);
@@ -84,7 +84,7 @@ describe('the puppet', () => {
       let n = 0;
       play(p, 12, { ...dance, move, dt }, () => {
         n++;
-        if (n % 40 === 0) p.update({ ...quiet, ...dance, move, dt, clapped: true, sings: 1, struck: 1, height: Math.sin(n) });
+        if (n % 40 === 0) p.update({ ...quiet, ...dance, move, dt, clap: 1, sings: 1, struck: 1, height: Math.sin(n) });
         if (n % 170 === 0) p.update({ ...quiet, ...dance, move, dt, dropped: true });
         for (let i = 0; i < 2; i++) {
           expect(far(p.shoulders[i], p.elbows[i])).toBeLessThan(ARM * 1.25);

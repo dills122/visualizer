@@ -89,7 +89,7 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     Loop(steps, () => {
       found.assign(map(eye.add(ray.mul(travelled))));
       // Light in the air near the walls, brightest where a beat is passing.
-      const beat = u.heardSoftly(0.05, travelled.div(PULSE_SPEED));
+      const beat = u.bassSoftly(travelled.div(PULSE_SPEED));
       glow.addAssign(pow(beat, 3).mul(0.0011).div(found.x.add(0.006)).mul(exp(travelled.mul(-0.28))));
       If(found.x.lessThan(travelled.mul(0.0012).add(0.0004)).or(travelled.greaterThan(14)), () => { Break(); });
       travelled.addAssign(found.x.mul(0.9));
@@ -107,7 +107,7 @@ export const createPassage: SceneFactory = ({ uniforms: u, quality }): Scene => 
     const mist = exp(travelled.mul(-0.24)).toVar();
     const seam = found.y;
     const tone = smoothstep(0.05, 1.1, found.z).mul(0.5).add(sin(at.z.mul(WINDING[2]).add(wound.z)).mul(0.1)).add(0.17);
-    const beatHere = u.heardSoftly(0.05, travelled.div(PULSE_SPEED)).toVar();
+    const beatHere = u.bassSoftly(travelled.div(PULSE_SPEED)).toVar();
     // Lines engraved at even depths of the folding. Each answers to its own pitch.
     const depth = log(found.z.add(0.02)).mul(2.6).toVar();
     const line = smoothstep(0.1, 0.02, abs(fract(depth).sub(0.5))).mul(exp(travelled.mul(-0.75)));

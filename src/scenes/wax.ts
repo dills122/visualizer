@@ -1,7 +1,29 @@
+import { SPECTRUM_BINS } from '../audio/types';
 import { CROWDED, HALF, Pieces, half, melt } from './pieces';
 
 /** Half the size of the lamp each way. Seen from above it is an oval. */
 export const TANK = { wide: 2.15, high: 1, deep: 0.62 };
+
+/** Low pitches warm the centre of the floor, high ones its ends. */
+export class FloorHeat {
+  private readonly across = new Float32Array(SPECTRUM_BINS / 4);
+
+  step(spectrum: Float32Array, dt: number): void {
+    const ease = 1 - Math.exp(-dt / 0.5);
+    for (let i = 0; i < this.across.length; i++) {
+      const j = i * 4;
+      const loud = (spectrum[j] + spectrum[j + 1] + spectrum[j + 2] + spectrum[j + 3]) / 4;
+      this.across[i] += (loud - this.across[i]) * ease;
+    }
+  }
+
+  /** Normalised position, -1..1. The last band covers the edge where the wax curves back in. */
+  at(x: number): number {
+    const at = Math.abs(x) * this.across.length;
+    const i = Math.min(this.across.length - 2, Math.floor(at));
+    return this.across[i] + (this.across[i + 1] - this.across[i]) * Math.min(1, at - i);
+  }
+}
 
 /** What the music does to the lamp. */
 export interface Warmth {
@@ -171,11 +193,13 @@ export class Block {
   private readonly shore: Uint8Array;
   private readonly beam: Float32Array;
   private readonly spread: Float32Array;
+  private readonly heights: Float64Array;
 
   constructor(cell: number) {
     this.across = Math.round((Block.half.x * 2) / cell);
     this.up = Math.round((Block.half.y * 2) / cell);
     this.deep = Math.round((Block.half.z * 2) / cell);
+    this.heights = Float64Array.from({ length: this.up }, (_, b) => ((b + 0.5) / this.up * 2 - 1) * Block.half.y);
     const cells = this.across * this.up * this.deep;
     this.data = new Uint16Array(cells * 4).fill(half(1));
     this.wax = new Float32Array(cells);
@@ -243,7 +267,7 @@ export class Block {
         this.shore[c * across + a] = 0;
         const top = pool(((a + 0.5) / across * 2 - 1) * x, ((c + 0.5) / deep * 2 - 1) * z) - y;
         for (let b = 0; b < up; b++) {
-          const much = Math.min(1, SKIN * 2 + (top - ((b + 0.5) / up * 2 - 1) * y) / soft);
+          const much = Math.min(1, SKIN * 2 + (top - this.heights[b]) / soft);
           if (much <= 0) break;
           if (much > SKIN) this.shore[c * across + a] = b + 1;
           const cell = (c * up + b) * across + a;
@@ -268,25 +292,25 @@ export class Block {
         const after = c < deep - 1 ? line + across : line;
         const row = (c * up + b) * across;
         for (let a = 0; a < across; a++) {
-          const here = line + a;
-          const cell = row + a;
+          const here = (line + a) | 0;
+          const cell = (row + a) | 0;
           const much = wax[cell];
           let light = 1;
           let past = 1;
           if (b > shore[here]) {
             const near = beam[a > 0 ? here - 1 : here] + beam[a < across - 1 ? here + 1 : here] + beam[before + a] + beam[after + a];
             light = beam[here] * 0.6 + near * 0.1;
-            const stopped = much > 0.15 ? (much - 0.15) * blocked : 0;
-            past = light * (1 - (stopped > 0.9 ? 0.9 : stopped)) + (1 - light) * 0.012;
+            const stopped = Math.max(0, (much - 0.15) * blocked);
+            past = light * (1 - Math.min(0.9, stopped)) + (1 - light) * 0.012;
           }
           spread[here] = past;
-          const o = cell * 4;
-          // Half floats, looked up: none of these is ever below zero.
+          const o = cell << 2;
+          // Clamp before looking up the half floats. The weighted average light is already in [0, 1].
           const thick = much * 2048;
-          data[o] = table[thick > 4096 ? 4096 : thick | 0];
+          data[o] = table[Math.min(4096, thick) | 0];
           const warm = much > 1e-4 ? (heat[cell] / much) * 4096 : 2048;
-          data[o + 1] = table[warm > 4096 ? 4096 : warm < 0 ? 0 : warm | 0];
-          data[o + 2] = table[light > 1 ? 4096 : (light * 4096) | 0];
+          data[o + 1] = table[Math.max(0, Math.min(4096, warm)) | 0];
+          data[o + 2] = table[(light * 4096) | 0];
           const own = song[cell];
           data[o + 3] = own === 0 ? 0 : table[own >= much ? 4096 : ((own / much) * 4096) | 0];
         }

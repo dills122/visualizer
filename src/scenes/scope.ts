@@ -9,6 +9,7 @@ import { heightAt } from '../render/voice';
 import type { Node } from '../render/tsl';
 import { BEND, CENTRE, TUNE_SPAN, soundsAt } from './columns';
 import { Snares } from './drums';
+import { BeatEcho } from './echo';
 import { FORMS, formAt, type Form } from './figures';
 import { ACROSS, MOMENTS, Net, RATE, SPAN } from './net';
 import type { Scene, SceneFactory } from './scene';
@@ -60,14 +61,17 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   const fade = uniform(0.9);
   const flight = new Clock();
   const notes = new Notes();
+  const echo = new BeatEcho();
   /** 1 when a note or syllable begins, then dying away. */
   const struck = uniform(0);
   const snares = new Snares();
   /** The snare rattles the lines, as it does its own wires. */
   const rattled = uniform(0);
 
-  const net = new Net();
   const woven = new Uint16Array(ACROSS * MOMENTS * 2);
+  const net = new Net((rows, start) => {
+    for (let i = start; i < start + ACROSS * 2; i++) woven[i] = DataUtils.toHalfFloat(rows[i]);
+  });
   const cloth = new DataTexture(woven, ACROSS, MOMENTS, RGFormat, HalfFloatType);
   cloth.minFilter = cloth.magFilter = LinearFilter;
   cloth.wrapS = ClampToEdgeWrapping;
@@ -218,18 +222,23 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
   }).setLayout({ name: 'scopeSpot', type: 'vec3', inputs: ['t', 'wound', 'back', 'plucked'].map((name) => ({ name, type: 'float' })) }) as Node;
   const woundAt = (copy: Node): Node => copy.add(0.5).div(COPIES);
   /** The lines of a net are closest where they are nearest. The first is the live sound. */
-  const backAt = (copy: Node): Node => pow(copy.div(COPIES - 1), 1.12);
+  // The last two lines of a net are normally lost in the distance. Bring
+  // them to the exact rows where the live edge was half a beat and a beat ago.
+  const netReply = (copy: Node): Node => copy.sub(COPIES - 3).max(0);
+  const backAt = (copy: Node): Node => mix(pow(copy.div(COPIES - 1), 1.12),
+    netReply(copy).mul(echo.half).div(SPAN), netReply(copy).min(1).mul(echo.amount));
 
   const seen = once((t: Node, copy: Node): Node => {
     const c = woundAt(copy);
     return spot(t, c, backAt(copy), sung(t, c).mul(0.5).add(sin(t.mul(TAU * 40).add(copy.mul(2))).mul(rattled).mul(0.07)).add(1));
   });
   /** A net has two colours, one near and one far, and whoever sings has another. */
-  const netLight = (t: Node, back: Node): Node => {
+  const netLight = (t: Node, back: Node, replyLight: Node = float(0)): Node => {
     const here = lifted(t, back).toVar();
     const pure = cycle(u, back.mul(0.3).add(time.turns(0.04)));
     const own = smoothstep(0.12, 0.6, here.y);
-    return mix(mix(pure, tameRed(pure), 0.6).mul(here.x.mul(0.95).add(0.11)), vec3(u.singer).mul(here.x.mul(0.7).add(0.3)), own).mul(pow(back.oneMinus(), 1.3));
+    return mix(mix(pure, tameRed(pure), 0.6).mul(here.x.mul(0.95).add(0.11)), vec3(u.singer).mul(here.x.mul(0.7).add(0.3)), own).mul(pow(back.oneMinus(), 1.3))
+      .add(vec3(u.singer).mul(replyLight).mul(here.x));
   };
   const lines = new Trace({
     uniforms: u, points: quality === 'high' ? 360 : 200, copies: COPIES,
@@ -244,7 +253,9 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       const wound = mix(pure, tameRed(pure), 0.85).mul(loud.add(runs).add(sung(t, c).mul(1.4))).mul(0.5);
       const edge = select(copy.lessThan(0.5), 1, 0);
       const live = mix(u.palette(0.93), vec3(u.singer).mul(1.2), smoothstep(0.12, 0.6, lifted(t, 0).y)).mul(0.75);
-      return mix(wound, netLight(t, backAt(copy)).mul(0.8).add(live.mul(edge)), isNet).mul(nearness(seen(t, copy).z, mix(1.7, NEAREST, isNet)));
+      const n = netReply(copy);
+      const answer = n.mul(-0.22).add(0.96).mul(n.min(1)).mul(echo.amount);
+      return mix(wound, netLight(t, backAt(copy), answer).mul(0.8).add(live.mul(edge)), isNet).mul(nearness(seen(t, copy).z, mix(1.7, NEAREST, isNet)));
     },
   });
   /** What ties the lines of a net together: each wire is one pitch, from now to long ago. */
@@ -270,21 +281,33 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       .mul(nearness(risen(t, side).z, NEAREST)).mul(netted(t)).mul(struck.mul(exp(t.mul(-9))).mul(0.7).add(0.9)),
   });
 
-  const flown = (t: Node, strand: Node): Node => {
+  // Keep three strands on the live note. The outer two follow the same
+  // pitch contour, with a little space between the lines even on a held note.
+  const answer = (strand: Node): Node => select(strand.lessThan(0.5), 1, select(strand.greaterThan(STRANDS - 1.5), 2, 0));
+  const flown = once((t: Node, strand: Node): Node => {
+    const lag = answer(strand).mul(echo.half);
     const age = t.mul(TAIL);
-    const tune = u.sungSmoothly(age);
-    const a = flight.angle(FLIGHT).sub(age.mul(u.motion).mul(FLIGHT));
-    const apart = strand.sub((STRANDS - 1) / 2).mul(tune.x.mul(struck.mul(0.05).add(0.04)).add(0.006));
-    return view(vec3(cos(a).mul(1.15), heightAt(tune.y).mul(0.7).add(0.15).add(apart), sin(a).mul(1.15)));
-  };
+    const tune = u.sungSmoothly(age.add(lag));
+    const a = flight.angle(FLIGHT).sub(age.add(lag.mul(0.28)).mul(u.motion).mul(FLIGHT));
+    const spread = strand.sub((STRANDS - 1) / 2);
+    const apart = spread.mul(tune.x.mul(struck.mul(0.05).add(0.04)).add(0.006));
+    const split = answer(strand).min(1).mul(echo.amount);
+    const y = heightAt(tune.y).mul(0.7).add(0.15).add(mix(apart, spread.mul(0.105), split.mul(u.motion)));
+    return view(vec3(cos(a).mul(1.15), y, sin(a).mul(1.15)));
+  });
   const voice = new Trace({
     uniforms: u, points: quality === 'high' ? 240 : 160, copies: STRANDS,
     place: (t, strand) => flown(t, strand).xy,
     width: (t, strand) => float(0.0055).div(flown(t, strand).z),
     light: (t, strand) => {
-      const loud = u.sungSmoothly(t.mul(TAIL)).x;
-      const head = struck.mul(exp(t.mul(-14))).mul(1.5);
-      return mix(u.palette(0.92), u.palette(0.7), t.mul(2).min(1)).mul(loud).mul(square(t.oneMinus()).add(head))
+      const n = answer(strand);
+      const split = n.min(1).mul(echo.amount);
+      const loud = u.sungSmoothly(t.mul(TAIL).add(n.mul(echo.half))).x;
+      const head = mix(struck.mul(1.5), n.mul(-0.5).add(1.65), split).mul(exp(t.mul(-14)));
+      const live = mix(u.palette(0.92), u.palette(0.7), t.mul(2).min(1));
+      const other = mix(vec3(u.singer), live, 0.17).mul(n.mul(-0.54).add(1.91));
+      const colour = mix(live, other, split);
+      return colour.mul(loud).mul(square(t.oneMinus()).add(head))
         .mul(nearness(flown(t, strand).z).min(1.3)).mul(0.7).mul(mix(netFrom, netTo, morph).oneMinus());
     },
   });
@@ -302,6 +325,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
 
   return {
     name: 'scope',
+    exit: { kind: 'wave' },
     get output() { return canvas.texture; },
     update(m: MusicState, renderer: WebGPURenderer) {
       if (m.phrase !== phrase && morph.value >= 1) {
@@ -315,6 +339,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       morph.value = Math.min(1, morph.value + m.dt / 3);
       time.now += m.dt * (0.35 + 1.1 * m.intensity + 0.4 * m.lead + 1.5 * m.drop) * u.motion.value;
       flight.now += m.dt * u.motion.value;
+      echo.update(m);
       snares.strikes(m);
       rattled.value = snares.jolt * u.motion.value;
       struck.value = notes.begins(m) ? 1 : struck.value * Math.exp(-m.dt / 0.22);
@@ -330,7 +355,6 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       mouth.value += (0.07 + 0.34 * m.lead + 0.12 * struck.value - mouth.value) * (1 - Math.exp(-m.dt / 0.07));
 
       net.update(m);
-      for (let i = 0; i < woven.length; i++) woven[i] = DataUtils.toHalfFloat(net.rows[i]);
       cloth.needsUpdate = true;
       head.value = net.head;
       fade.value = Math.exp(-m.dt * 17);
@@ -343,6 +367,7 @@ export const createScope: SceneFactory = ({ uniforms: u, quality }): Scene => {
       });
       ready = true;
     },
+    restart() { echo.reset(); },
     resize(width: number, height: number) {
       canvas.fit(width, height, height);
     },

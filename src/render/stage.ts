@@ -1,10 +1,10 @@
 import { HalfFloatType, NodeMaterial, NoToneMapping, QuadMesh, RenderPipeline, RenderTarget, WebGPURenderer } from 'three/webgpu';
-import { Fn, dot, exp, float, length, mix, mx_noise_float, smoothstep, texture, uniform, uv, vec2, vec3, vec4, screenCoordinate } from './tsl';
+import { Fn, If, dot, exp, float, length, smoothstep, texture, uniform, uv, vec3, vec4, screenCoordinate } from './tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { MusicState } from '../music/tracker';
-import type { Scene } from '../scenes/scene';
-import { SCENES } from '../scenes';
-import { Guard } from './guard';
+import type { Scene, SceneFactory } from '../scenes/scene';
+import { createSwarm } from '../scenes/swarm';
+import { Wipe } from './wipe';
 import { grain } from './noise';
 import { rehearse } from './rehearse';
 import { Shelf } from './shelf';
@@ -12,10 +12,19 @@ import type { Rgb } from './palette';
 import type { Node } from './tsl';
 import { MusicUniforms } from './uniforms';
 
-export interface StageOptions { forceWebGL: boolean; reducedMotion?: boolean; quality?: 'high' | 'low'; /** Off only to see what the guard does. */ guarded?: boolean; onLost?: (reason: unknown) => void }
+export interface StageOptions {
+  forceWebGL: boolean;
+  reducedMotion?: boolean;
+  quality?: 'high' | 'low';
+  onLost?: (reason: unknown) => void;
+  /** When specified, only this scene must be available at creation. Wait for ready before switching. */
+  firstScene?: string;
+}
 
 /** Scenes kept ready. Each holds several full-size pictures in graphics memory. */
 const KEEP = 5;
+
+const buildsVolume = (scene: Scene) => scene.name === 'lava' || scene.name === 'mercury';
 
 /** Owns the renderer. Runs the current scene, blends into the next one, and grades the result. */
 export class Stage {
@@ -28,10 +37,11 @@ export class Stage {
   /** The scene whose shaders are being built, and whether they are done. */
   private rehearsal: { scene: Scene; over: boolean } | null = null;
   /** A scene that was asked for before it was ready. */
-  private awaited: { name: string; seconds: number } | null = null;
+  private awaited: { name: string; seconds: number; onStart?: () => void } | null = null;
   private blendSeconds = 0;
   private readonly blend = uniform(0);
   private readonly wipeSeed = uniform(0);
+  private readonly wipe = new Wipe();
   private readonly from: Node = texture(emptyTarget().texture);
   private readonly to: Node = texture(emptyTarget().texture);
   private readonly mixed = emptyTarget();
@@ -39,9 +49,11 @@ export class Stage {
   private readonly held = [emptyTarget(), emptyTarget()];
   private readonly mixer: QuadMesh;
   private readonly grade: RenderPipeline;
-  private readonly guard: Guard | null;
-  private readonly show: RenderPipeline | null = null;
   private readonly glow: ReturnType<typeof bloom>;
+
+  private factories: ReadonlyMap<string, SceneFactory> = new Map([['swarm', createSwarm]]);
+  /** One request for all other scenes, independent of which one Auto picks. */
+  readonly ready = import('../scenes/factories').then(({ FACTORIES }) => { this.factories = FACTORIES; });
 
   static async create(canvas: HTMLCanvasElement, opts: StageOptions): Promise<Stage> {
     const renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL: opts.forceWebGL, powerPreference: 'high-performance' });
@@ -52,7 +64,10 @@ export class Stage {
     };
     await renderer.init();
     renderer.frameAutoUpdate = false; // the glow is drawn once a frame, and `render` knows best when one begins
-    return new Stage(renderer, opts);
+    const stage = new Stage(renderer, opts);
+    // Scene tools and recovery can start anywhere in the catalog.
+    if (!opts.firstScene || !stage.factories.has(opts.firstScene)) await stage.ready;
+    return stage;
   }
 
   private constructor(readonly renderer: WebGPURenderer, opts: StageOptions) {
@@ -62,6 +77,9 @@ export class Stage {
     renderer.toneMapping = NoToneMapping;
 
     const material = new NodeMaterial();
+    // Both inputs show the same texture when the shader first compiles.
+    // Keep separate bindings or a later blend samples the outgoing scene twice.
+    this.from.mergeable = this.to.mergeable = false;
     material.fragmentNode = this.mixNode();
     this.mixer = new QuadMesh(material);
 
@@ -69,25 +87,19 @@ export class Stage {
     this.glow = bloom(image, 0.5, 0.65, 0.55);
     this.grade = new RenderPipeline(renderer);
     this.grade.outputNode = this.gradeNode(image, this.glow as Node);
-    this.guard = opts.guarded === false ? null : new Guard();
-    if (this.guard) {
-      this.grade.outputColorTransform = false; // goes into a picture first, and only then on the screen
-      this.show = new RenderPipeline(renderer);
-      this.show.outputNode = this.guard.output;
-    }
   }
 
   get sceneName(): string | null {
     return this.awaited?.name ?? (this.incoming ?? this.current)?.name ?? null;
   }
 
-  /** Blends to a scene, or shows it at once if `seconds` is 0. A blend waits until the scene is ready. */
-  setScene(name: string, seconds: number): void {
+  /** A blend and its palette change wait together. Replacing a pending request drops its callback too. */
+  setScene(name: string, seconds: number, onStart?: () => void): void {
     if (name === this.sceneName) return;
     this.awaited = null;
     if (name === this.sceneName) return;
     if (this.current && seconds > 0 && !this.isReady(name)) {
-      this.awaited = { name, seconds };
+      this.awaited = { name, seconds, onStart };
       return;
     }
     const scene = this.scene(name);
@@ -98,6 +110,7 @@ export class Stage {
     if (!this.current || seconds <= 0) {
       this.incoming = scene;
       this.finishBlend();
+      onStart?.();
       return;
     }
     if (this.incoming) this.hold(this.current, this.incoming);
@@ -105,6 +118,7 @@ export class Stage {
     this.blendSeconds = seconds;
     this.blend.value = 0;
     this.wipeSeed.value = (this.wipeSeed.value + 7.3) % 97;
+    onStart?.();
   }
 
   isReady(name: string): boolean {
@@ -117,7 +131,7 @@ export class Stage {
     const scene = this.scene(name);
     const rehearsal = { scene, over: false };
     this.rehearsal = rehearsal;
-    rehearse(this.renderer, (standIn) => scene.update(m, standIn))
+    rehearse(this.renderer, (standIn) => scene.update(m, standIn, undefined, 'rehearsal'))
       // If it cannot be built, showing it will say so.
       .catch((error: unknown) => console.warn(`Could not prepare ${name}.`, error))
       .finally(() => { rehearsal.over = true; });
@@ -132,10 +146,10 @@ export class Stage {
       scene.update(m, this.renderer);
     }
     if (!this.awaited) return;
-    const { name, seconds } = this.awaited;
+    const { name, seconds, onStart } = this.awaited;
     if (!this.isReady(name)) return this.prepare(name, m);
     this.awaited = null;
-    this.setScene(name, seconds);
+    this.setScene(name, seconds, onStart);
   }
 
   set reducedMotion(wanted: boolean) {
@@ -152,7 +166,6 @@ export class Stage {
     const h = Math.max(2, Math.round(height * scale));
     this.renderer.setSize(w, h, false);
     this.mixed.setSize(w, h);
-    this.guard?.resize(w, h);
     this.uniforms.resolution.value.set(w, h);
     this.uniforms.aspect.value = w / h;
     for (const scene of this.scenes.values()) scene.resize(w, h);
@@ -163,14 +176,15 @@ export class Stage {
     this.renderer.updateFrame(m.dt);
     this.uniforms.update(m);
     this.bringOn(m);
-    // Submit the sky before building the other scene's 3D texture on the CPU.
+    // Let the GPU draw the other scene while the CPU builds a volume texture.
     // Only the draw order changes. The wipe still samples current and incoming in that order.
     const incoming = this.incoming;
-    const skyFirst = incoming?.name === 'aurora' && (this.current.name === 'lava' || this.current.name === 'mercury');
-    if (skyFirst) incoming.update(m, this.renderer);
-    this.current.update(m, this.renderer);
+    const incomingFirst = incoming && buildsVolume(this.current) && !buildsVolume(incoming);
+    if (incomingFirst) incoming.update(m, this.renderer);
+    this.current.update(m, this.renderer, this.blend.value);
     if (incoming) {
-      if (!skyFirst) incoming.update(m, this.renderer);
+      if (!incomingFirst) incoming.update(m, this.renderer);
+      this.wipe.update(this.current, this.blend.value, this.blendSeconds);
       this.blend.value = Math.min(1, this.blend.value + m.dt / this.blendSeconds);
     }
     this.from.value = this.current.output;
@@ -179,14 +193,7 @@ export class Stage {
     this.mixer.render(this.renderer);
     this.renderer.setRenderTarget(null);
     this.glow.strength.value = 0.42 + 0.25 * m.drop;
-    if (this.guard) {
-      this.renderer.setRenderTarget(this.guard.picture);
-      this.grade.render();
-      this.guard.watch(this.renderer, m.dt);
-      this.show!.render();
-    } else {
-      this.grade.render();
-    }
+    this.grade.render();
     if (this.incoming && this.blend.value >= 1) this.finishBlend();
   }
 
@@ -217,26 +224,24 @@ export class Stage {
   }
 
   private build(name: string): Scene {
-    const entry = SCENES.find((s) => s.name === name);
-    if (!entry) throw new Error(`No scene called ${name}`);
-    const scene = entry.make({ uniforms: this.uniforms, quality: this.quality });
+    const make = this.factories.get(name);
+    if (!make) throw new Error(`No scene called ${name}`);
+    const scene = make({ uniforms: this.uniforms, quality: this.quality });
     const { x, y } = this.uniforms.resolution.value;
     scene.resize(x, y);
     return scene;
   }
 
-  /** The new scene soaks in through a cloudy edge, brightest parts first. */
   private mixNode(): Node {
     return Fn(() => {
       // One invalid pixel would spread across the whole screen through the bloom.
-      const a = this.from.sample(uv()).rgb.clamp(0, 40).toVar();
-      const b = this.to.sample(uv()).rgb.clamp(0, 40).toVar();
-      const p = uv().mul(vec2(this.uniforms.aspect, 1)).mul(2.2);
-      const cloud = mx_noise_float(vec3(p, this.wipeSeed)).add(mx_noise_float(vec3(p.mul(2.7), this.wipeSeed)).mul(0.5));
-      const lead = cloud.mul(0.35).add(0.5).add(dot(b, vec3(0.2, 0.5, 0.1)).min(1).mul(0.25)).clamp(0, 1);
-      const edge = this.blend.mul(1.5).sub(0.25);
-      const k = smoothstep(edge.add(0.25), edge.sub(0.25), lead.oneMinus());
-      return vec4(mix(a, b, k), 1);
+      const colour = this.from.sample(uv()).rgb.clamp(0, 40).toVar();
+      // A single scene bypasses all wipes and the second texture read.
+      If(this.blend.greaterThan(0), () => {
+        const b = this.to.sample(uv()).rgb.clamp(0, 40).toVar();
+        this.wipe.mix(colour, b, this.blend, this.uniforms, this.wipeSeed);
+      });
+      return vec4(colour, 1);
     })() as Node;
   }
 

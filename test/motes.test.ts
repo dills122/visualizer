@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { Constellation, LAYERS, Moods, STYLES, Wardrobe } from '../src/scenes/motes';
+import { Constellation, LAYERS, Moods, POLES, STYLES, Wardrobe } from '../src/scenes/motes';
 
 const music = (over: object = {}) => ({
   dt: 1 / 60, spectrum: new Float32Array(64), lead: 0, pitch: 0.47, drop: 0, kick: 0, beatPulse: 0, intensity: 0.6, phrase: 0, flow: 0, snare: 0, ...over,
@@ -10,6 +10,35 @@ const run = (c: Constellation, seconds: number, over: object = {}) => {
 };
 
 describe('the motes', () => {
+  test.each([260, 420])('every frequency has motes at a count of %i', (count) => {
+    const c = new Constellation(count);
+    for (let bin = 0; bin < 64; bin++) {
+      const spectrum = new Float32Array(64);
+      spectrum[bin] = 1;
+      c.state.fill(0);
+      c.step(music({ spectrum }), 0);
+      const awake = loudness(c).filter((l) => l > 0).length;
+      expect(awake).toBeGreaterThan(0);
+      expect(awake).toBeLessThan(10);
+    }
+  });
+
+  test('the active magnets share all frequencies, including the seven in dust', () => {
+    for (let poles = 3; poles <= POLES; poles++) {
+      for (let bin = 0; bin < 64; bin++) {
+        const c = new Constellation(1);
+        c.poles = poles;
+        const spectrum = new Float32Array(64);
+        spectrum[bin] = 1;
+        c.step(music({ spectrum }), 0);
+        const heard = c.magnets.slice(0, poles).map((p) => p[3]);
+        expect(heard.filter((x) => x > 0)).toHaveLength(1);
+        if (bin === 0) expect(heard[0]).toBeGreaterThan(0);
+        if (bin === 63) expect(heard.at(-1)).toBeGreaterThan(0);
+      }
+    }
+  });
+
   test('each listen to one pitch, so a chord wakes a few and leaves the rest', () => {
     const c = new Constellation(200);
     const spectrum = new Float32Array(64);
